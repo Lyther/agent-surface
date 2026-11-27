@@ -88,14 +88,17 @@ class TaskImageTests(unittest.TestCase):
 class BenchLayerTests(unittest.TestCase):
     def test_root_or_unset_user_emits_no_user_directives(self):
         for user in ("", "0", "root", "0:0", "root:root"):
-            dockerfile = bench_layer("vendor/bench:1", user=user)
+            dockerfile = bench_layer("vendor/bench:1", HOST, user=user)
             self.assertNotIn("USER ", dockerfile, msg=f"unexpected USER for {user!r}")
 
     def test_non_root_user_runs_install_as_root_and_restores_user(self):
-        for user in ("1000:1000", "appuser"):
-            lines = bench_layer("vendor/bench:1", user=user).splitlines()
+        codex_host = {"host": "codex", "tag": "sq-host/codex:1"}
+        for host, user in ((HOST, "1000:1000"), (codex_host, "appuser")):
+            lines = bench_layer("vendor/bench:1", host, user=user).splitlines()
             self.assertEqual(lines[0], "FROM vendor/bench:1")
             self.assertEqual(lines[1], "USER root")
+            if host["host"] == "codex":
+                self.assertTrue(any(line.startswith("COPY --from=sq-host/codex:1 ") for line in lines))
             run_idx = next(i for i, line in enumerate(lines) if line.startswith("RUN "))
             self.assertLess(1, run_idx)
             self.assertEqual(lines[run_idx + 1], f"USER {user}")
