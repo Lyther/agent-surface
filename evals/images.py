@@ -120,7 +120,26 @@ def scenario_tag(template: Path, host: str) -> str:
     return f"sq-scn/{template.name}:{host}"
 
 
-DOCKER_IMAGE_LINE = re.compile(r"^docker_image\s*=.*$", flags=re.M)
+DOCKER_IMAGE_LINE = re.compile(r"^docker_image[ \t]*=.*$", flags=re.M)
+TABLE_HEADER = re.compile(r"^\[", flags=re.M)
+
+
+def named_image(config: str) -> str | None:
+    """The image a task.toml's `[environment]` names, if any. Another table's `docker_image`, such as `[verifier.environment]`'s, is not it."""
+    return tomllib.loads(config).get("environment", {}).get("docker_image")
+
+
+def with_environment_image(config: str, image: str) -> str:
+    """`config` with `image` as its `[environment]` table's docker_image and every other table as it was."""
+    header = re.search(r"^\[environment\][ \t]*(?:#[^\r\n]*)?\r?\n", config, flags=re.M)
+    if header is None:
+        raise ValueError("task.toml has no [environment] table to name its image in")
+    after = TABLE_HEADER.search(config, header.end())
+    end = after.start() if after else len(config)
+    table, line = config[header.end():end], f'docker_image = "{image}"'
+    named = DOCKER_IMAGE_LINE.search(table)
+    table = table[:named.start()] + line + table[named.end():] if named else f"{line}\n{table}"
+    return config[:header.end()] + table + config[end:]
 
 
 def task_image(template: Path, host: str) -> str | None:
@@ -128,7 +147,7 @@ def task_image(template: Path, host: str) -> str | None:
 
     A task brings one with an `environment/Dockerfile` or a `docker_image` it names, the two cases `write_task` refuses without their image.
     """
-    own = (template / "environment" / "Dockerfile").exists() or bool(DOCKER_IMAGE_LINE.search((template / "task.toml").read_text()))
+    own = (template / "environment" / "Dockerfile").exists() or bool(named_image((template / "task.toml").read_text()))
     return scenario_tag(template, host) if own else None
 
 
@@ -172,8 +191,7 @@ def build_scenario_image(template: Path, host: dict, proxy: str | None) -> dict:
 def bench_base(template: Path, proxy: str | None) -> str:
     """The image a benchmark task runs on as published: the `docker_image` its task.toml names (pulled when missing), else its own
     `environment/Dockerfile` built as it is."""
-    environment = tomllib.loads((template / "task.toml").read_text()).get("environment", {})
-    if ref := environment.get("docker_image"):
+    if ref := named_image((template / "task.toml").read_text()):
         if not docker("image", "inspect", "--format", "{{.Id}}", ref, check=False):
             docker("pull", "-q", ref)
         return ref
@@ -241,16 +259,11 @@ def write_task(template: Path, host: dict, dest: Path, subs: dict[str, str] | No
     dockerfile = dest / "environment" / "Dockerfile"
     config = dest / "task.toml"
     text = config.read_text()
-    named = DOCKER_IMAGE_LINE.search(text)
-    if (dockerfile.exists() or named) and not image:
+    if (dockerfile.exists() or named_image(text)) and not image:
         raise ValueError(f"{template} has its own environment; build it with the host CLI first (`images scenarios` or `images bench`)")
     if dockerfile.exists():
         shutil.rmtree(dest / "environment")
-    line = f'docker_image = "{image or host["tag"]}"'
-    if named:
-        text = text[:named.start()] + line + text[named.end():]
-    else:
-        text = re.sub(r"^\[environment\]\n", f"[environment]\n{line}\n", text, count=1, flags=re.M)
+    text = with_environment_image(text, image or host["tag"])
     if agent_timeout is not None:
         text, changed = re.subn(r"(^\[agent\]\ntimeout_sec = )[0-9.]+", rf"\g<1>{float(agent_timeout)}", text, count=1, flags=re.M)
         if not changed:

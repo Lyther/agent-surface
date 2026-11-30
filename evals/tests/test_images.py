@@ -1,4 +1,5 @@
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -67,6 +68,21 @@ class TaskImageTests(unittest.TestCase):
             self.assertEqual(task_image(own, "droid"), scenario_tag(own, "droid"))
             self.assertEqual(task_image(bench, "droid"), scenario_tag(bench, "droid"))
             write_task(bench, HOST, root / "out", None, task_image(bench, "droid"))  # the pair the cohort passes no longer raises
+
+    def test_an_image_the_verifier_table_names_stays_the_verifiers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            verifier = '[verifier.environment]\ndocker_image = "vendor/verifier:1"\n\n'
+            only, both = template(root, "only", False), template(root, "both", False)
+            (only / "task.toml").write_text(verifier + CONFIG)
+            (both / "task.toml").write_text(verifier + CONFIG.replace("[environment]\n", '[environment]\ndocker_image = "vendor/bench:1"\n'))
+            self.assertIsNone(task_image(only, "droid"))
+            self.assertEqual(task_image(both, "droid"), scenario_tag(both, "droid"))
+            for source, image in ((only, HOST["tag"]), (both, scenario_tag(both, "droid"))):
+                dest = write_task(source, HOST, root / f"{source.name}-out", None, task_image(source, "droid"))
+                config = tomllib.loads((dest / "task.toml").read_text())
+                self.assertEqual(config["environment"]["docker_image"], image)
+                self.assertEqual(config["verifier"]["environment"]["docker_image"], "vendor/verifier:1")
 
 
 if __name__ == "__main__":
