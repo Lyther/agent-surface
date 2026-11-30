@@ -3,7 +3,7 @@
 // and MCP/Kilo config merges) into a host root. Both drive the shared producer
 // engine in targets.mjs; neither owns rendering or validation.
 import { randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, readFile, rename, rmdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -24,21 +24,26 @@ import { assertJsonPropertyType, isMcpLauncherCommand, MCP_ENV_LAUNCH_SCRIPT, mc
 import { pinnedNodePath } from "./mcp-shims.mjs";
 import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
-import { assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
+import { assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, readTargetRegistry, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin } from "./roots.mjs";
-import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, retiredInstallTargets, selectedMcpServiceEntries, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
+import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, retiredInstallTargets, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
 import { argValue, fail, isPathInside, isSafeRelativePath, isSafeTargetName, splitArgValues, uniqueStrings } from "./util.mjs";
 
 export async function build(args) {
   const target = argValue(args, "--target") ?? "all";
   const dryRun = args.includes("--dry-run");
+  const registry = await readTargetRegistry();
 
   if (target !== "all") {
     if (!isSafeTargetName(target)) fail(`unsafe build target: ${target}`);
     if (!Object.hasOwn(targets, target)) fail(`unsupported build target: ${target}`);
+    // Build renders the full user-scope output, which an unbuildable target's host cannot load.
+    if (!registry[target].build_supported) fail(`${target} is not buildable: install it with --target ${target} and a selection its host can load`);
   }
 
-  const selected = target === "all" ? Object.keys(targets) : [target];
+  const excluded = target === "all" ? deprecatedTargets(registry) : [];
+  const selected = target === "all" ? Object.keys(targets).filter((item) => !excluded.includes(item)) : [target];
+  for (const item of excluded) console.log(`${item}: excluded from --target all (deprecated${registry[item].build_supported ? "" : "; not buildable"})`);
   const catalog = await exportableCatalog();
   const sourceKindsConfig = await readSourceKinds();
   const today = localDate();
@@ -91,13 +96,14 @@ export async function install(args) {
   const allTargetsSelected = installTargetsIncludeAll(args);
   const scope = argValue(args, "--scope") ?? "project";
   const dest = argValue(args, "--dest");
+  const excludedTargets = allTargetsSelected ? deprecatedTargets(await readTargetRegistry()) : [];
   // `install --target all` is the documented default run, and its default scope is project: a host
   // with no project layout would fail the whole plan ("codex install supports --scope user only"),
   // so `all` leaves it out and says so, while naming it explicitly still fails. --dest gives it a root.
   const homeOnlyExcluded = allTargetsSelected && scope === "project" && !dest
-    ? Object.keys(targets).filter((target) => targets[target].installRoot?.homeOnly === true)
+    ? Object.keys(targets).filter((target) => targets[target].installRoot?.homeOnly === true && !excludedTargets.includes(target))
     : [];
-  const selectedTargets = selectedInstallTargets(args).filter((target) => !homeOnlyExcluded.includes(target));
+  const selectedTargets = selectedInstallTargets(args).filter((target) => !excludedTargets.includes(target) && !homeOnlyExcluded.includes(target));
   const dryRun = args.includes("--dry-run");
   const allowScopeRoot = args.includes("--allow-scope-root");
   const categoryFilter = installCategoryFilter(args);
@@ -189,6 +195,9 @@ export async function install(args) {
   const unprovisionable = provisioning.blockers.length > 0
     ? `missing required prerequisites with no ${PLATFORM} recipe: ${provisioning.blockers.map((item) => `${item.service}/${item.id}`).join(", ")}`
     : null;
+  for (const target of excludedTargets) {
+    console.log(`${target}: excluded from --target all (deprecated); its installed files and manifest stay as they are; name --target ${target} to install it`);
+  }
   for (const target of homeOnlyExcluded) {
     console.log(`${target}: excluded from --target all at project scope (no project layout); use --scope user or --dest, or name --target ${target}`);
   }
@@ -335,6 +344,11 @@ async function buildInstallPlans(context) {
   protectCrossPlanLiveOutputs(plans);
   resolveSharedOwnership(plans);
   return plans;
+}
+
+// Deprecated targets stay addressable by name; `all` leaves them out and says so (contract, Selection).
+function deprecatedTargets(registry) {
+  return Object.keys(targets).filter((target) => registry[target].status === "deprecated");
 }
 
 function installTargetsIncludeAll(args) {
@@ -895,7 +909,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   if (documentsDir && relativeDocuments !== "" && !isSafeRelativePath(relativeDocuments)) {
     warnings.push(`DOCUMENTS_OUTSIDE_HOME: the OS Documents folder ${documentsDir} is outside the home, so ${target}'s user workflows and rules stay under ~/Documents only; the editor extensions that read the OS folder will not see them`);
   }
-  const outputs = (await targetOutputs(adapter, catalog, {
+  const outputContext = {
     target,
     scope,
     mode: "install",
@@ -907,7 +921,10 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     launchWiring,
     envFilePath: options.envFilePath ?? null,
     documentsDir,
-  })).filter((output) => outputAppliesToCategory(output, categoryFilter));
+  };
+  const outputs = (await targetOutputs(adapter, catalog, outputContext)).filter((output) => outputAppliesToCategory(output, categoryFilter));
+  const assetRoots = uniqueStrings(targetAssetRoots(adapter, outputContext).map((assetRoot) => path.resolve(installRoot, assetRoot)))
+    .filter((assetRoot) => assetRoot !== installRoot && isPathInside(installRoot, assetRoot));
   const writes = [];
   const managed = [];
   const nonApplicable = [];
@@ -1201,6 +1218,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     services: optionalServices ? [...optionalServices].sort() : null,
     writes,
     staleRemovalActions,
+    assetRoots,
     configMerges,
     hookMerges,
     blocked,
@@ -1976,6 +1994,7 @@ async function applyInstallPlan(plan) {
     if (item.action !== "remove") continue;
     await assertInstallPath(plan.installRoot, item.output, `stale managed output ${item.relativeOutput}`);
     await rm(item.output, { force: true });
+    await removeEmptiedDirs(plan.assetRoots, item.output);
     removed += 1;
   }
 
@@ -2019,6 +2038,30 @@ async function writeManifestFile(plan, manifest) {
   await mkdir(path.dirname(plan.manifestPath), { recursive: true });
   await assertInstallPath(plan.installRoot, plan.manifestPath, "manifest path");
   await replaceFile(plan.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+// A pruned file can leave directories empty. Only directories beneath the deepest asset root that holds
+// the file are removed, so the root and everything above it stay. The file is already gone, so a
+// directory that cannot be removed is reported and the install goes on; rmdir removes only empty
+// directories, so a directory with entries is left as it is.
+async function removeEmptiedDirs(assetRoots, file) {
+  const assetRoot = assetRoots
+    .filter((candidate) => candidate !== file && isPathInside(candidate, file))
+    .sort((left, right) => right.length - left.length)[0];
+  if (assetRoot === undefined) return;
+  let dir = path.dirname(file);
+  while (dir !== assetRoot && isPathInside(assetRoot, dir)) {
+    try {
+      await rmdir(dir);
+    } catch (error) {
+      if (error?.code === "ENOTEMPTY" || error?.code === "EEXIST") return;
+      if (error?.code !== "ENOENT") {
+        console.error(`warning: empty directory ${dir} was not removed (${error?.code ?? error?.message})`);
+        return;
+      }
+    }
+    dir = path.dirname(dir);
+  }
 }
 
 async function assertInstallPath(safetyRoot, candidate, label) {

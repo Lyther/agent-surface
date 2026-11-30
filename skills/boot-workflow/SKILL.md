@@ -135,7 +135,7 @@ Artifact shapes live with their owning skills; load the owner instead of duplica
 
 ## Runtime Control
 
-Use the `workflow-runtime` skill only when the selected profile delegates to a runtime that has not already passed a current task-shaped probe. That skill owns CLI/version/help checks, resolved model identity, repository read/command/write/artifact probes, permission and output-shape evidence, provider-family independence, and liveness and cancellation behavior. Keep no volatile model catalog in this map; re-probe model and provider availability.
+Use the `workflow-runtime` skill only when the selected profile delegates to a runtime that has not already passed a current task-shaped probe. That skill owns CLI/help checks, resolved model identity, repository read/command/write/artifact probes, permission and output-shape evidence, provider-family independence, and liveness and cancellation behavior. Keep no volatile model catalog in this map; re-probe model and provider availability.
 
 ## Command Protocol
 

@@ -16,8 +16,14 @@ import {
 } from "../lib/helpers.mjs";
 
 const buildAll = run(["build", "--target", "all"]);
-const generated = files(path.join(root, "dist"));
 
+// A deprecated target leaves `all` visibly, and `openhands` is deprecated but buildable, so `all`
+// leaves it out while an explicit build still renders it.
+assert.match(buildAll, /^openhands: excluded from --target all \(deprecated\)$/m);
+assert.equal(existsSync(path.join(root, "dist", "openhands")), false, "an all-target build writes no deprecated openhands output");
+run(["build", "--target", "openhands"]);
+assert.ok(existsSync(path.join(root, "dist", "openhands", ".openhands", "mcp.json")), "an explicit openhands build renders its output");
+const generated = files(path.join(root, "dist"));
 // Served anthropic packs must not leak into host skill catalogs.
 assert.equal(generated.some((file) => file.includes(`${path.sep}agent-surface-cybersecurity${path.sep}`)), false);
 assert.equal(generated.some((file) => file.includes(`${path.sep}conducting-cloud-penetration-testing${path.sep}`)), false);

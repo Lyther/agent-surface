@@ -23,7 +23,8 @@
             "type": "string",
             "enum": [
               "implemented",
-              "planned"
+              "planned",
+              "deprecated"
             ]
           },
           "build_supported": {
