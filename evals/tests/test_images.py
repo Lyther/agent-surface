@@ -3,7 +3,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
-from evals.images import scenario_tag, task_image, write_task
+from evals.images import bench_layer, scenario_tag, task_image, write_task
 
 HOST = {"host": "droid", "tag": "sq-host/droid:1"}
 CONFIG = '[metadata]\nx = 1\n\n[agent]\ntimeout_sec = 900.0\n\n[environment]\ncpus = 1\n'
@@ -83,6 +83,22 @@ class TaskImageTests(unittest.TestCase):
                 config = tomllib.loads((dest / "task.toml").read_text())
                 self.assertEqual(config["environment"]["docker_image"], image)
                 self.assertEqual(config["verifier"]["environment"]["docker_image"], "vendor/verifier:1")
+
+
+class BenchLayerTests(unittest.TestCase):
+    def test_root_or_unset_user_emits_no_user_directives(self):
+        for user in ("", "0", "root", "0:0", "root:root"):
+            dockerfile = bench_layer("vendor/bench:1", user=user)
+            self.assertNotIn("USER ", dockerfile, msg=f"unexpected USER for {user!r}")
+
+    def test_non_root_user_runs_install_as_root_and_restores_user(self):
+        for user in ("1000:1000", "appuser"):
+            lines = bench_layer("vendor/bench:1", user=user).splitlines()
+            self.assertEqual(lines[0], "FROM vendor/bench:1")
+            self.assertEqual(lines[1], "USER root")
+            run_idx = next(i for i, line in enumerate(lines) if line.startswith("RUN "))
+            self.assertLess(1, run_idx)
+            self.assertEqual(lines[run_idx + 1], f"USER {user}")
 
 
 if __name__ == "__main__":

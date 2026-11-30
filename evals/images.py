@@ -200,20 +200,33 @@ def bench_base(template: Path, proxy: str | None) -> str:
     return tag
 
 
-def bench_layer(base: str) -> str:
+ROOT_USERS = {"", "0", "root", "0:0", "root:root", "0:root", "root:0"}
+
+
+def image_user(ref: str) -> str:
+    """The USER configured on `ref` (empty string when unset / default root)."""
+    return docker("image", "inspect", "--format", "{{.Config.User}}", ref).strip()
+
+
+def bench_layer(base: str, user: str = "") -> str:
     """The layer that puts droid and the skill-open watcher's tools on a benchmark task's own image.
 
     Nothing else of the task's image changes: its user, workdir and entrypoint stay, apt lists are removed again when the image had none,
     and python3 is not added. Without the task's own python3 the watcher (`stamp.py`) stops at its first event, so loads are read from
-    droid's own record alone.
+    droid's own record alone. When the base image sets a non-root USER, switch to root for apt/chmod and restore that USER afterward.
     """
+    user = user.strip()
+    switch_root = ["USER root"] if user not in ROOT_USERS else []
+    restore_user = [f"USER {user}"] if user not in ROOT_USERS else []
     return "\n".join([
         f"FROM {base}",
+        *switch_root,
         "COPY droid /usr/local/bin/droid",
         f"COPY stamp.py {STAMP}",
         "RUN set -e; chmod 755 /usr/local/bin/droid; had=$(ls /var/lib/apt/lists 2>/dev/null | grep -v -x -e lock -e partial | head -1); "
         f"apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends {APT_DEPS} >/dev/null; "
         '[ -n "$had" ] || rm -rf /var/lib/apt/lists/*; for c in bash inotifywait pgrep droid; do command -v $c >/dev/null; done; droid --version',
+        *restore_user,
         "",
     ])
 
@@ -240,7 +253,7 @@ def build_bench_image(template: Path, host: dict, proxy: str | None, droid: Path
         context = Path(tmp)
         shutil.copy2(droid, context / "droid")
         shutil.copy(EVALS_DIR / "stamp.py", context / "stamp.py")
-        (context / "Dockerfile").write_text(bench_layer(base))
+        (context / "Dockerfile").write_text(bench_layer(base, user=image_user(base)))
         seconds = classic_build(context, tag, proxy, {"sq.host_image": host["image_id"], "sq.bench_base": base})
     python3 = docker("run", "--rm", "--entrypoint", "sh", tag, "-c", "command -v python3 || true")
     return {"scenario": template.name, "host": host["host"], "tag": tag, "image_id": image_id(tag), "base": base, "base_id": image_id(base),
