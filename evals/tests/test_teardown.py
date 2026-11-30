@@ -102,6 +102,51 @@ class TeardownTest(unittest.TestCase):
         self.assertIn("the gateway forwarder or its proof failed (exit 1)", str(caught.exception))
         self.assertEqual(notes(caught.exception), [f"the gateway forwarder sq-forwarder-c0ffee was not removed: {NO_DAEMON.decode()}"])
 
+    def test_forwarder_does_not_hang_waiting_on_live_run_when_rm_fails(self):
+        killed = []
+
+        class LiveForwarder:
+            returncode = None
+            stdin = Stdin()
+
+            def __init__(self):
+                self._done = asyncio.Event()
+
+            def kill(self):
+                killed.append(True)
+                self.returncode = -9
+                self._done.set()
+
+            async def wait(self):
+                await self._done.wait()
+                return self.returncode
+
+        class FailedRm:
+            returncode = 1
+
+            async def communicate(self):
+                return b"", b"permission denied"
+
+        async def spawn(*args, **kwargs):
+            return LiveForwarder() if args[1] == "run" else FailedRm()
+
+        for proof_code in (0, 1):
+            killed.clear()
+            with mock.patch.dict(os.environ, ENV), mock.patch.object(agents, "_in_netns", netns({agents.FORWARDER_PROOF: proof_code})), \
+                    mock.patch.object(agents.asyncio, "create_subprocess_exec", spawn):
+                with self.assertRaises(RuntimeError) as caught:
+                    asyncio.run(asyncio.wait_for(self._enter_and_exit_forwarder(), timeout=2))
+            self.assertEqual(killed, [True])
+            if proof_code == 0:
+                self.assertEqual(str(caught.exception), "the gateway forwarder sq-forwarder-c0ffee was not removed: permission denied")
+            else:
+                self.assertIn("the gateway forwarder or its proof failed (exit 1)", str(caught.exception))
+                self.assertEqual(notes(caught.exception), ["the gateway forwarder sq-forwarder-c0ffee was not removed: permission denied"])
+
+    async def _enter_and_exit_forwarder(self):
+        async with agents.gateway_forwarder("c0ffee", self.log):
+            pass
+
 
 if __name__ == "__main__":
     unittest.main()

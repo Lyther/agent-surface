@@ -244,9 +244,22 @@ async def gateway_forwarder(container: str, log: Path):
     async def remove(setup_failure: BaseException | None = None) -> None:
         rm = await asyncio.create_subprocess_exec("docker", "rm", "-f", name, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
         _, err = await rm.communicate()
-        await proc.wait()
         if rm.returncode != 0:
+            if proc.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(proc.wait(), timeout=5)
             _teardown_failed(f"the gateway forwarder {name} was not removed: {err.decode(errors='replace').strip()}", setup_failure)
+            return
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=10)
+        except TimeoutError:
+            if proc.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(proc.wait(), timeout=5)
 
     try:
         proc.stdin.write(f"{key}\n".encode())
