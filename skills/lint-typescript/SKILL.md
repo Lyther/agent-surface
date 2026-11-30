@@ -1,6 +1,6 @@
 ---
 name: lint-typescript
-description: "Apply strict TypeScript soundness, async, boundary-validation, UI, and tsc/ESLint rules with examples. Use when writing, reviewing, or checking TypeScript or TSX code."
+description: "Use when writing, reviewing, or checking TypeScript or TSX code to apply strict soundness, async, boundary-validation, UI, and tsc/ESLint rules."
 ---
 
 ## Baseline

@@ -1,6 +1,6 @@
 ---
 name: lint-go
-description: "Apply strict Go error-handling, concurrency, typing, and golangci-lint/test rules with examples. Use when writing, reviewing, or checking Go code or module config."
+description: "Use when writing, reviewing, or checking Go code or module config to apply strict error-handling, concurrency, typing, and golangci-lint/test rules."
 ---
 
 ## Baseline

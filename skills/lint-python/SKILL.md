@@ -1,6 +1,6 @@
 ---
 name: lint-python
-description: "Apply strict Python correctness, typing, async, and toolchain rules with examples. Use when writing, reviewing, or checking Python code or config."
+description: "Use when writing, reviewing, or checking Python code or config to apply strict correctness, typing, async, and toolchain rules."
 ---
 
 ## Baseline

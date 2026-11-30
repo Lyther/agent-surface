@@ -1,6 +1,6 @@
 ---
 name: boot-new
-description: "Create a new repository or reorganize an existing layout with Git, conventions, and runnable baseline checks. Use when bootstrapping or restructuring a project."
+description: "Use when bootstrapping a new repository or restructuring an existing project layout with Git, conventions, and runnable baseline checks."
 ---
 
 ## Objective

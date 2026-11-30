@@ -1,6 +1,6 @@
 ---
 name: lint-kernel
-description: "Apply Linux kernel patch and C review discipline."
+description: "Use when writing, linting, or reviewing Linux kernel C patches or modules to apply upstream kernel submission and C discipline."
 ---
 
 ## Objective

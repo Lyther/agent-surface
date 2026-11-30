@@ -1,6 +1,6 @@
 ---
 name: lint-rust
-description: "Apply strict Rust ownership, error-handling, async, unsafe, and Clippy/Cargo rules with examples. Use when writing, reviewing, or checking Rust code or Cargo config."
+description: "Use when writing, reviewing, or checking Rust code or Cargo config to apply strict ownership, error-handling, async, unsafe, and Clippy/Cargo rules."
 ---
 
 ## Baseline

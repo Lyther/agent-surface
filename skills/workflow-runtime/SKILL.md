@@ -1,6 +1,6 @@
 ---
 name: workflow-runtime
-description: "Prove skill or workflow discovery, full-autonomy tool execution, and task-shaped materialization before assigning a CLI, extension, provider, or model to a workflow role."
+description: "Use before assigning a CLI, extension, provider, or model to a role to prove skill discovery, full-autonomy tool execution, and task-shaped materialization."
 ---
 
 ## PHASE GATE - EVALUATE FIRST
