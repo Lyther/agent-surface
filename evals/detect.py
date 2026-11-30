@@ -42,6 +42,11 @@ SKILL_TOKEN = re.compile(r"[^\s'\"=;|&<>()]*SKILL\.md\b")
 SCRIPT_CALL = re.compile(r"tools\.([A-Za-z_]\w*)\s*\(")
 SCRIPT_HEREDOC = re.compile(r"[ \t]*//[ \t]*@input:[ \t]*[A-Za-z_]\w*[ \t]*<<[ \t]*(['\"]?)([A-Za-z_]\w*)\1[ \t]*\r?(?:\n|$)")
 SCRIPT_FIELD = re.compile(r"""["']?([A-Za-z_]\w*)["']?\s*:\s*("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|\$(?!\{)|[^`\\$])*`)""")
+REGEX_KEYWORDS = frozenset({
+    "return", "throw", "case", "delete", "void", "typeof", "in", "instanceof",
+    "new", "of", "await", "yield", "do", "else",
+})
+CONTROL_PARENS = frozenset({"if", "while", "for", "with"})
 
 
 def _json_lines(path: Path):
@@ -106,87 +111,171 @@ def _after_heredoc(script: str, pos: int, delim: str) -> int:
     return n
 
 
-def _skip_non_code(script: str, i: int) -> int | None:
-    if (i == 0 or script[i - 1] == "\n") and (heredoc := SCRIPT_HEREDOC.match(script, i)):
-        return _after_heredoc(script, heredoc.end(), heredoc.group(2))
-    if script.startswith("//", i):
-        nl = script.find("\n", i + 2)
-        return nl + 1 if nl != -1 else len(script)
-    if script.startswith("/*", i):
-        end = script.find("*/", i + 2)
-        return end + 2 if end != -1 else len(script)
-    if script[i] in "'\"":
-        return _skip_quoted(script, i)
+def _skip_regex(script: str, i: int) -> int | None:
+    j, in_class, n = i + 1, False, len(script)
+    while j < n:
+        ch = script[j]
+        if ch in "\r\n":
+            return None
+        if ch == "\\":
+            if j + 1 >= n or script[j + 1] in "\r\n":
+                return None
+            j += 2
+            continue
+        if ch == "[":
+            in_class = True
+        elif ch == "]":
+            in_class = False
+        elif ch == "/" and not in_class:
+            j += 1
+            while j < n and script[j].isascii() and script[j].isalpha():
+                j += 1
+            return j
+        j += 1
     return None
 
 
-def _step_template(script: str, i: int, braces: list[str]) -> tuple[int, bool]:
-    ch = script[i]
-    if ch == "\\":
-        return i + 2, True
-    if ch == "`":
-        return i + 1, False
-    if script.startswith("${", i):
-        braces.append("${")
-        return i + 2, False
-    return i + 1, True
+def _scan_code(script: str, start: int = 0):
+    """Yield `(pos, token)` for delimiters and top-level `tools.<Name>(` starts, skipping heredocs, comments, strings, templates, and regexes."""
+    in_template, braces, parens = False, [], []
+    regex_ok, prev_dot, last_kw = True, False, ""
+    i, n = start, len(script)
+    while i < n:
+        ch = script[i]
+        if in_template:
+            if ch == "\\":
+                i += 2
+            elif ch == "`":
+                i += 1
+                in_template = regex_ok = prev_dot = False
+                last_kw = ""
+            elif script.startswith("${", i):
+                braces.append("${")
+                yield i, "${"
+                i += 2
+                in_template, regex_ok, prev_dot, last_kw = False, True, False, ""
+            else:
+                i += 1
+            continue
+        if (i == 0 or script[i - 1] == "\n") and (heredoc := SCRIPT_HEREDOC.match(script, i)):
+            i = _after_heredoc(script, heredoc.end(), heredoc.group(2))
+            continue
+        if ch.isspace():
+            i += 1
+            continue
+        if script.startswith("//", i):
+            nl = script.find("\n", i + 2)
+            i = nl + 1 if nl != -1 else n
+            continue
+        if script.startswith("/*", i):
+            end = script.find("*/", i + 2)
+            i = end + 2 if end != -1 else n
+            continue
+        if ch in "'\"":
+            i = _skip_quoted(script, i)
+            regex_ok = prev_dot = False
+            last_kw = ""
+            continue
+        if ch == "`":
+            i += 1
+            in_template, prev_dot, last_kw = True, False, ""
+            continue
+        if ch == "/" and regex_ok and (nxt := _skip_regex(script, i)) is not None:
+            i = nxt
+            regex_ok = prev_dot = False
+            last_kw = ""
+            continue
+        if ch.isalpha() or ch in "_$":
+            if not prev_dot and (match := SCRIPT_CALL.match(script, i)):
+                yield i, "call"
+                parens.append(False)
+                yield match.end() - 1, "("
+                i = match.end()
+                regex_ok, prev_dot, last_kw = True, False, ""
+                continue
+            j = i + 1
+            while j < n and (script[j].isalnum() or script[j] in "_$"):
+                j += 1
+            ident = script[i:j]
+            regex_ok = (not prev_dot) and (ident in REGEX_KEYWORDS)
+            last_kw = ident if not prev_dot else ""
+            prev_dot = False
+            i = j
+            continue
+        if ch.isdigit():
+            j = i + 1
+            while j < n and (script[j].isalnum() or script[j] in "._"):
+                j += 1
+            regex_ok = prev_dot = False
+            last_kw = ""
+            i = j
+            continue
+        if script.startswith("...", i):
+            i += 3
+            regex_ok, prev_dot, last_kw = True, False, ""
+            continue
+        if script.startswith(("++", "--"), i):
+            i += 2
+            regex_ok = prev_dot = False
+            last_kw = ""
+            continue
+        if ch == "(":
+            parens.append(last_kw in CONTROL_PARENS)
+            yield i, "("
+            regex_ok, prev_dot, last_kw = True, False, ""
+        elif ch == ")":
+            yield i, ")"
+            regex_ok = parens.pop() if parens else False
+            prev_dot = False
+            last_kw = ""
+        elif ch == "[":
+            yield i, "["
+            regex_ok, prev_dot, last_kw = True, False, ""
+        elif ch == "]":
+            yield i, "]"
+            regex_ok = prev_dot = False
+            last_kw = ""
+        elif ch == "{":
+            braces.append("{")
+            yield i, "{"
+            regex_ok, prev_dot, last_kw = True, False, ""
+        elif ch == "}":
+            yield i, "}"
+            if braces and braces.pop() == "${":
+                in_template = True
+            else:
+                regex_ok = True
+            prev_dot, last_kw = False, ""
+        elif ch == ".":
+            regex_ok, prev_dot, last_kw = False, True, ""
+        else:
+            regex_ok, prev_dot, last_kw = True, False, ""
+        i += 1
 
 
 def _argument(script: str, start: int) -> str:
-    """The text from `start` to the parenthesis that closes the call opened just before it, skipping heredocs, comments, and strings."""
-    depth, in_template, braces, i, n = 1, False, [], start, len(script)
-    while i < n:
-        if in_template:
-            prev_braces = len(braces)
-            i, in_template = _step_template(script, i, braces)
-            if len(braces) > prev_braces:
-                depth += 1
-            continue
-        if (nxt := _skip_non_code(script, i)) is not None:
-            i = nxt
-            continue
-        ch = script[i]
-        if ch == "`":
-            in_template = True
-        elif ch in "([{":
+    """The text from `start` to the parenthesis that closes the call opened just before it, skipping heredocs, comments, strings, and regexes."""
+    depth = 1
+    for pos, kind in _scan_code(script, start):
+        if kind in ("(", "[", "{", "${"):
             depth += 1
-            if ch == "{":
-                braces.append("{")
-        elif ch in ")]}":
+        elif kind in (")", "]", "}"):
             depth -= 1
             if depth == 0:
-                return script[start:i]
-            if ch == "}" and braces and braces.pop() == "${":
-                in_template = True
-        i += 1
+                return script[start:pos]
     return script[start:]
 
 
 def _script_calls(script) -> list[dict]:
-    """The `tools.<Name>(...)` calls in a Droid Script's code (ignoring heredocs, comments, and strings), each with its string-literal arguments."""
+    """The `tools.<Name>(...)` calls in a Droid Script's code (ignoring heredocs, comments, strings, and regexes), each with its string-literal arguments."""
     if not isinstance(script, str):
         return []
-    calls, in_template, braces, i, n = [], False, [], 0, len(script)
-    while i < n:
-        if in_template:
-            i, in_template = _step_template(script, i, braces)
-            continue
-        if (nxt := _skip_non_code(script, i)) is not None:
-            i = nxt
-            continue
-        ch = script[i]
-        if ch == "`":
-            in_template = True
-        elif ch == "{":
-            braces.append("{")
-        elif ch == "}" and braces and braces.pop() == "${":
-            in_template = True
-        elif (i == 0 or not (script[i - 1].isalnum() or script[i - 1] in "_$.")) and (match := SCRIPT_CALL.match(script, i)):
+    calls = []
+    for pos, kind in _scan_code(script):
+        if kind == "call":
+            match = SCRIPT_CALL.match(script, pos)
             fields = SCRIPT_FIELD.findall(_argument(script, match.end()))
             calls.append({"tool": match.group(1), "params": {key: value for key, literal in fields if (value := _js_string(literal)) is not None}})
-            i = match.end()
-            continue
-        i += 1
     return calls
 
 
