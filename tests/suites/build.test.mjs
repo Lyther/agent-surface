@@ -198,6 +198,16 @@ for (const name of ruleSources) {
     assert.ok(document.includes(`## ${name}\n\n${ruleText}\n`), `${label}: the rules document carries ${name} whole`);
   }
 }
+for (const [label, document] of [["claude-code", claudeRules], ["codex", codexInstructions]]) {
+  assert.ok(
+    document.indexOf("## tool.md\n") < document.indexOf("## code.md\n"),
+    `${label}: tool.md appears before code.md in bundled rules`,
+  );
+  assert.ok(
+    document.indexOf("## tool.md\n") < document.indexOf("## core.md\n"),
+    `${label}: tool.md appears before core.md in bundled rules`,
+  );
+}
 assert.equal(existsSync(path.join(root, "dist", "claude-code", ".claude", "agent-surface", "references")), false);
 assert.equal(existsSync(path.join(root, "dist", "claude-code", ".claude", "rules")), false);
 
