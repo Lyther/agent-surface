@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.images import scenario_tag, write_task
+from evals.images import scenario_tag, task_image, write_task
 
 HOST = {"host": "droid", "tag": "sq-host/droid:1"}
 CONFIG = '[metadata]\nx = 1\n\n[agent]\ntimeout_sec = 900.0\n\n[environment]\ncpus = 1\n'
@@ -55,6 +55,18 @@ class WriteTaskTests(unittest.TestCase):
         self.assertIn('docker_image = "sq-scn/bench:droid"', text)
         with self.assertRaises(ValueError):  # the published image has no host CLI in it
             write_task(source, HOST, self.root / "out2")
+
+
+class TaskImageTests(unittest.TestCase):
+    def test_a_task_that_names_only_its_published_image_runs_on_its_scenario_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plain, own, bench = template(root, "plain", False), template(root, "own", True), template(root, "bench", False)
+            (bench / "task.toml").write_text(CONFIG.replace("[environment]\n", '[environment]\ndocker_image = "vendor/bench:1"\n'))
+            self.assertIsNone(task_image(plain, "droid"))
+            self.assertEqual(task_image(own, "droid"), scenario_tag(own, "droid"))
+            self.assertEqual(task_image(bench, "droid"), scenario_tag(bench, "droid"))
+            write_task(bench, HOST, root / "out", None, task_image(bench, "droid"))  # the pair the cohort passes no longer raises
 
 
 if __name__ == "__main__":

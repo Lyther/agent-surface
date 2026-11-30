@@ -32,7 +32,7 @@ from evals.arms import SKILL_DIRS, load_arms
 from evals.detect import verdict
 from evals.endreason import attempt_end
 from evals.gateway import CLAUDE_MODEL, GATEWAY_HOSTS, KEY_ENV, NO_PROXY_ENV, URL_ENV, gateway_url, no_proxy
-from evals.images import scenario_tag, write_task
+from evals.images import task_image, write_task
 from evals.queries import TEMPLATE as TRIGGER_TEMPLATE, ledger_fields, load_queries, unit_name
 from evals.scrub import Secret, load_known, parse_secrets, scan_receipt
 from evals.served import FIELDS as SERVED_FIELDS, compare as compare_served, identity as served_identity, ledger_value, probe_droid, probe_gateway
@@ -323,7 +323,7 @@ async def attempt(cell: tuple, attempt_no: int, args, images: dict, arms: dict, 
     skill_file = f"/root/{SKILL_DIRS[host][0]}/dev-fix/SKILL.md"
     unit = args.units[scenario]
     template = unit.template
-    own_image = scenario_tag(template, host) if (template / "environment" / "Dockerfile").exists() else None
+    own_image = task_image(template, host)
     caps = limits(args, unit)
     task = write_task(template, image, args.out / "tasks" / name, {"skill_file": skill_file, **unit.subs}, own_image, caps["agent_timeout_sec"])
     env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "USER") if k in os.environ}

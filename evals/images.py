@@ -120,6 +120,18 @@ def scenario_tag(template: Path, host: str) -> str:
     return f"sq-scn/{template.name}:{host}"
 
 
+DOCKER_IMAGE_LINE = re.compile(r"^docker_image\s*=.*$", flags=re.M)
+
+
+def task_image(template: Path, host: str) -> str | None:
+    """The scenario image a task runs on when it brings its own environment, else None for the host image.
+
+    A task brings one with an `environment/Dockerfile` or a `docker_image` it names, the two cases `write_task` refuses without their image.
+    """
+    own = (template / "environment" / "Dockerfile").exists() or bool(DOCKER_IMAGE_LINE.search((template / "task.toml").read_text()))
+    return scenario_tag(template, host) if own else None
+
+
 def classic_build(context: Path, tag: str, proxy: str | None, labels: dict[str, str]) -> float:
     """Build `context` as `tag` and return the seconds it took.
 
@@ -229,7 +241,7 @@ def write_task(template: Path, host: dict, dest: Path, subs: dict[str, str] | No
     dockerfile = dest / "environment" / "Dockerfile"
     config = dest / "task.toml"
     text = config.read_text()
-    named = re.search(r"^docker_image\s*=.*$", text, flags=re.M)
+    named = DOCKER_IMAGE_LINE.search(text)
     if (dockerfile.exists() or named) and not image:
         raise ValueError(f"{template} has its own environment; build it with the host CLI first (`images scenarios` or `images bench`)")
     if dockerfile.exists():
