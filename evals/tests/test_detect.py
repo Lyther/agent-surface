@@ -184,6 +184,31 @@ class Constructed(unittest.TestCase):
         command = f"cd /root/{SKILL_DIRS['droid']}/qa-review && cat SKILL.md"
         self.assertEqual(verdict(self.attempt("droid", [("Execute", {"command": command})]), "droid")["loaded"], ["qa-review"])
 
+    def test_droid_script_ignores_non_code_calls_and_keeps_template_interpolations(self):
+        script = "\n".join([
+            "// @input: patch <<'PATCH'",
+            "*** Begin Patch",
+            "*** Update File: /app/notes.js",
+            "+tools.Skill({skill: \"qa-review\"});",
+            "+tools.Read({file_path: \"/root/.agents/skills/qa-review/SKILL.md\"});",
+            "PATCH",
+            "// tools.Skill({skill: \"qa-review\"})",
+            "/* tools.Read({file_path: \"/root/.agents/skills/qa-review/SKILL.md\"}) */",
+            "const msg = \"tools.Skill({skill: 'qa-review'})\";",
+            "my_tools.Skill({skill: 'qa-review'});",
+            "obj.tools.Skill({skill: 'qa-review'});",
+            "await tools.ApplyPatch(inputs.patch);",
+            "await tools.Execute({command: `echo \"tools.Skill({skill: 'qa-review'})\" ${await tools.Read({file_path: '/root/.agents/skills/dev-fix/SKILL.md'})}`});",
+        ])
+        got = verdict(
+            self.attempt("droid", [("Script", {"script": script})], installed=("qa-review", "dev-fix"), opens=[(1002.0, "dev-fix")]),
+            "droid",
+        )
+        self.assertEqual(got["loaded"], ["dev-fix"])
+        self.assertEqual(got["evidence"], {"dev-fix": "Script: Read of SKILL.md"})
+        self.assertEqual(got["failed_lookups"], [])
+        self.assertEqual(got["first_load"], {"ts": 1001.0, "calls_before": 2})
+
     def test_unresolvable_path_counts_only_with_audit_proof(self):
         command = f"cd /tmp && cd /var && cat {SKILL_DIRS['droid']}/qa-review/SKILL.md"
         calls = [("Execute", {"command": command})]
