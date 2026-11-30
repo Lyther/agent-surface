@@ -5,7 +5,8 @@ file, Droid three times), so a file-open audit alone cannot tell a load from tha
 therefore taken from the host's own execution record, and the audit only confirms it:
 
 - A load is a tool call that names an installed skill (OpenCode `skill`, Droid `Skill`), or a read-class tool
-  call or shell command whose target resolves to an installed `<skill>/SKILL.md`. Installed means listed in
+  call or shell command whose target resolves to an installed `<skill>/SKILL.md`. A Droid `Script` call counts as
+  the `tools.<Name>({...})` calls its JavaScript makes, labelled `Script: <Name>`. Installed means listed in
   the attempt's `arm-skills.txt`; `~`, `$HOME` and relative paths are resolved first (a relative path against
   the call's working directory when the host records one, or a single leading `cd DIR &&`). A path that cannot
   be resolved counts only when the audit shows the installed file opened after the scan.
@@ -35,6 +36,12 @@ SKILL_TOOLS = {"opencode": {"skill": "name"}, "droid": {"Skill": "skill"}, "clau
 READ_TOOLS = {"opencode": {"read": "filePath"}, "droid": {"Read": "file_path"}, "claude-code": {"Read": "file_path"}, "codex": {}}
 # A command-line token ending in SKILL.md (quotes, redirects and separators end a token).
 SKILL_TOKEN = re.compile(r"[^\s'\"=;|&<>()]*SKILL\.md\b")
+# Droid's Script tool runs model-written JavaScript that calls other tools as `tools.<Name>({...})` (GPT models route
+# most calls through it), and its recorded result is not the calls' output, so the script text is the evidence. Only
+# string-literal arguments are read: a name or path held in a variable stays unresolved.
+SCRIPT_CALL = re.compile(r"tools\.([A-Za-z_]\w*)\s*\(")
+SCRIPT_HEREDOC = re.compile(r"[ \t]*//[ \t]*@input:[ \t]*[A-Za-z_]\w*[ \t]*<<[ \t]*(['\"]?)([A-Za-z_]\w*)\1[ \t]*\r?(?:\n|$)")
+SCRIPT_FIELD = re.compile(r"""["']?([A-Za-z_]\w*)["']?\s*:\s*("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|\$(?!\{)|[^`\\$])*`)""")
 
 
 def _json_lines(path: Path):
@@ -63,8 +70,132 @@ def _codex_params(arguments) -> dict:
     return params
 
 
+def _js_string(literal: str) -> str | None:
+    """The value of a JavaScript string literal without interpolation, or None when an escape has no JSON equivalent."""
+    quote, body = literal[0], literal[1:-1]
+    if quote != '"':
+        body = body.replace("\\" + quote, quote).replace('"', '\\"')
+    try:
+        return json.loads('"' + body.replace("\\'", "'").replace("\n", "\\n").replace("\t", "\\t") + '"')
+    except ValueError:
+        return None
+
+
+def _skip_quoted(script: str, i: int) -> int:
+    quote, n = script[i], len(script)
+    i += 1
+    while i < n:
+        ch = script[i]
+        if ch == "\\":
+            i += 2
+        elif ch == quote:
+            return i + 1
+        else:
+            i += 1
+    return n
+
+
+def _after_heredoc(script: str, pos: int, delim: str) -> int:
+    n = len(script)
+    while pos < n:
+        nl = script.find("\n", pos)
+        line_end = nl + 1 if nl != -1 else n
+        if script[pos:line_end].rstrip("\r\n") == delim:
+            return line_end
+        pos = line_end
+    return n
+
+
+def _skip_non_code(script: str, i: int) -> int | None:
+    if (i == 0 or script[i - 1] == "\n") and (heredoc := SCRIPT_HEREDOC.match(script, i)):
+        return _after_heredoc(script, heredoc.end(), heredoc.group(2))
+    if script.startswith("//", i):
+        nl = script.find("\n", i + 2)
+        return nl + 1 if nl != -1 else len(script)
+    if script.startswith("/*", i):
+        end = script.find("*/", i + 2)
+        return end + 2 if end != -1 else len(script)
+    if script[i] in "'\"":
+        return _skip_quoted(script, i)
+    return None
+
+
+def _step_template(script: str, i: int, braces: list[str]) -> tuple[int, bool]:
+    ch = script[i]
+    if ch == "\\":
+        return i + 2, True
+    if ch == "`":
+        return i + 1, False
+    if script.startswith("${", i):
+        braces.append("${")
+        return i + 2, False
+    return i + 1, True
+
+
+def _argument(script: str, start: int) -> str:
+    """The text from `start` to the parenthesis that closes the call opened just before it, skipping heredocs, comments, and strings."""
+    depth, in_template, braces, i, n = 1, False, [], start, len(script)
+    while i < n:
+        if in_template:
+            prev_braces = len(braces)
+            i, in_template = _step_template(script, i, braces)
+            if len(braces) > prev_braces:
+                depth += 1
+            continue
+        if (nxt := _skip_non_code(script, i)) is not None:
+            i = nxt
+            continue
+        ch = script[i]
+        if ch == "`":
+            in_template = True
+        elif ch in "([{":
+            depth += 1
+            if ch == "{":
+                braces.append("{")
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0:
+                return script[start:i]
+            if ch == "}" and braces and braces.pop() == "${":
+                in_template = True
+        i += 1
+    return script[start:]
+
+
+def _script_calls(script) -> list[dict]:
+    """The `tools.<Name>(...)` calls in a Droid Script's code (ignoring heredocs, comments, and strings), each with its string-literal arguments."""
+    if not isinstance(script, str):
+        return []
+    calls, in_template, braces, i, n = [], False, [], 0, len(script)
+    while i < n:
+        if in_template:
+            i, in_template = _step_template(script, i, braces)
+            continue
+        if (nxt := _skip_non_code(script, i)) is not None:
+            i = nxt
+            continue
+        ch = script[i]
+        if ch == "`":
+            in_template = True
+        elif ch == "{":
+            braces.append("{")
+        elif ch == "}" and braces and braces.pop() == "${":
+            in_template = True
+        elif (i == 0 or not (script[i - 1].isalnum() or script[i - 1] in "_$.")) and (match := SCRIPT_CALL.match(script, i)):
+            fields = SCRIPT_FIELD.findall(_argument(script, match.end()))
+            calls.append({"tool": match.group(1), "params": {key: value for key, literal in fields if (value := _js_string(literal)) is not None}})
+            i = match.end()
+            continue
+        i += 1
+    return calls
+
+
 def tool_calls(attempt: Path, host: str) -> list[dict]:
-    """Normalised tool calls from the host's record: {ts (epoch seconds), tool, params}."""
+    """Normalised tool calls from the host's record: {ts (epoch seconds), tool, params}.
+
+    A Droid Script call is replaced by the calls its script makes, each marked `via: "Script"`; a script that calls
+    no tool stays one Script call.
+    """
     calls = []
     if host == "opencode":
         for log in attempt.rglob("opencode.txt"):
@@ -76,7 +207,9 @@ def tool_calls(attempt: Path, host: str) -> list[dict]:
         for log in attempt.rglob("droid.jsonl"):
             for event in _json_lines(log):
                 if event.get("type") == "tool_call":
-                    calls.append({"ts": event["timestamp"] / 1000, "tool": event.get("toolName"), "params": event.get("parameters") or {}})
+                    ts, tool, params = event["timestamp"] / 1000, event.get("toolName"), event.get("parameters") or {}
+                    nested = _script_calls(params.get("script")) if tool == "Script" else []
+                    calls += [{"ts": ts, **call, "via": "Script"} for call in nested] or [{"ts": ts, "tool": tool, "params": params}]
     elif host == "claude-code":
         for log in attempt.rglob("claude.jsonl"):
             for event in _json_lines(log):
@@ -180,15 +313,16 @@ def record_loads(attempt: Path, host: str, audit_files: set[str] | None = None) 
 
     for index, call in enumerate(tool_calls(attempt, host)):
         tool, params = call["tool"], call["params"]
+        label = f"{call['via']}: {tool}" if call.get("via") else tool
         named = SKILL_TOOLS[host].get(tool)
         if named and params.get(named):
             name = str(params[named])
             if name in names:
-                note_load(name, f"{tool} tool call", index, call["ts"])
+                note_load(name, f"{label} tool call", index, call["ts"])
             else:
-                failed.append({"tool": tool, "name": name})
+                failed.append({"tool": label, "name": name})
             continue
-        how = f"{tool.lower() if host == 'opencode' else tool} of SKILL.md"
+        how = f"{label.lower() if host == 'opencode' else label} of SKILL.md"
         param = READ_TOOLS[host].get(tool)
         command = params.get("command") if isinstance(params.get("command"), str) else ""
         tokens = [str(params[param])] if param and params.get(param) else SKILL_TOKEN.findall(command)
@@ -201,7 +335,7 @@ def record_loads(attempt: Path, host: str, audit_files: set[str] | None = None) 
             if resolved in installed or (resolved is None and name in audit_files):
                 note_load(name, how, index, call["ts"])
             else:
-                workspace.append({"tool": tool, "path": resolved or token})
+                workspace.append({"tool": label, "path": resolved or token})
     return {"loads": loads, "workspace": workspace, "failed": failed, "first_load": first, "first_loads": first_loads}
 
 
