@@ -2,7 +2,7 @@
 
 Generates OpenHands AgentSkills, instructions, external AgentSkills, and user-scope MCP wiring.
 
-Status: upstream no longer actively maintains the OpenHands V1 CLI this adapter targets ([project status](https://github.com/OpenHands/OpenHands-CLI#project-status)). The target stays implemented, selectable and included in `--target all` for existing CLI users; it does not target Agent Canvas or the SDK. Install and build plans show the `OPENHANDS_CLI_LEGACY` notice.
+Status: deprecated 2026-11-24. Upstream no longer maintains the OpenHands V1 CLI this adapter targets ([project status](https://github.com/OpenHands/OpenHands-CLI#project-status); the docs say the same in OpenHands/docs PR #1059) and recommends Agent Canvas (`@openhands/agent-canvas`, BETA), which this adapter does not target. `--target all` leaves it out; an explicit `--target openhands` still installs and builds it for existing CLI users, and existing installs and manifests stay in place. The adapter does not write Agent Canvas MCP config: Canvas keeps MCP servers in its server's settings API, not `~/.openhands/mcp.json`. Install and build plans show the `OPENHANDS_DEPRECATED` notice.
 
 ## Outputs
 
@@ -14,6 +14,21 @@ Status: upstream no longer actively maintains the OpenHands V1 CLI this adapter 
 - Project: `AGENTS.md`
 - Project: `.openhands/references/rules/<rule>.md`
 - External skills: user/project `.agents/skills/<external-skill>/...`
+
+## Existing installs
+
+agent-surface leaves an existing OpenHands install in place. `--target all` does not touch it, and an explicit `--target openhands` only rewrites what it still renders.
+
+- Shared and kept: `~/.agents/skills` and `<project>/.agents/skills` (other targets write there too, and Agent Canvas reads them), and `<project>/AGENTS.md`.
+- The install record is `~/.agent-surface/openhands-manifest.json` for user scope and `<project>/.agent-surface/openhands-manifest.json` for project scope. `scripts/agent-surface/install.mjs` defines the path (`manifestPath`).
+- To drop the OpenHands-specific install, run these steps in order, with the scope the install was made with. Paths in steps 2 and 3 are relative to `~` for user scope and to `<project>` for project scope.
+  1. Run `install --target openhands` at that scope (user: `--scope user --allow-scope-root`; project: `--scope project --dest <project>`). It prunes the skills and references this record claims that the repo no longer has.
+  2. Delete the OpenHands-only files that remain:
+     - user scope: `.openhands/skills/agent-surface-rules.md`; the entries for the ids listed in the record's `config_entries` for `.openhands/mcp.json` (`synapse` and `grimoire` in a default install) from `.openhands/mcp.json`, keeping other servers; and `.openhands/references/rules/*.md` if present.
+     - project scope: `.openhands/references/rules/*.md` if present. Project scope writes no `.openhands/mcp.json` and no `.openhands/skills/` file.
+     - Read the `config_entries` ids before step 3 deletes the record.
+  3. Delete the install record: `.agent-surface/openhands-manifest.json` under the same root.
+- Until step 1 runs, this record keeps the files openhands wrote for a skill removed from the repo, such as `.agents/skills/<name>/SKILL.md`. Every `--target all` run retains them as claimed by openhands.
 
 ## Notes
 
