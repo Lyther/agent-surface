@@ -106,6 +106,25 @@ class ScrubTest(unittest.TestCase):
         hits, _, _ = scrub.scan_paths([self.root], [])
         self.assertEqual(hits, [])
 
+    def test_base64_signature_blobs_with_fk_do_not_trigger_factory_key(self):
+        blobs = (
+            b"<signature>AbCdEf0123-fk-" + b"A" * 40 + b"xyz</signature>\n"
+            b"<signature>AbCdEf0123+fk-" + b"B" * 40 + b"==</signature>\n"
+            b"<signature>AbCdEf0123/fk-" + b"C" * 40 + b"__</signature>\n"
+        )
+        (self.root / "sig.jsonl").write_bytes(blobs)
+        hits, _, _ = scrub.scan_paths([self.root], [])
+        self.assertEqual(hits, [])
+
+    def test_factory_key_matches_realistic_delimiters(self):
+        key = b"fk-" + (b"a1B2-c3D4_" * 6) + b"efGh"
+        for i, chunk in enumerate((key, b" " + key + b"\n", b"KEY=" + key, b"token:" + key, b'"' + key + b'"')):
+            with self.subTest(i=i):
+                p = self.root / f"fk_{i}.txt"
+                p.write_bytes(chunk)
+                hits, _, _ = scrub.scan_paths([p], [])
+                self.assertEqual([h.name for h in hits], ["factory-key"])
+
     def test_a_pattern_hit_carries_the_hash_of_its_bytes_and_an_exact_hit_none(self):
         sample = b"ghp_" + b"C" * 36
         (self.root / "p.txt").write_bytes(b"token " + sample + b" end")

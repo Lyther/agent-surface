@@ -1,4 +1,4 @@
-"""Arm tests on a tiny constructed source tree: dropped skills, path independence and reproducible packing.
+"""Arm tests on a tiny constructed source tree: dropped skills and rules, the rules-only arm, path independence and reproducible packing.
 
 The installer is not run here (it needs the full sources and node dependencies); the real arms are checked
 by `evals.images arms` on the lab host. These tests cover the lab's own code around it.
@@ -12,8 +12,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.arms import (DESC_SKILLS, PACK_MTIME, PROFILES, add_operator_files, check_arms, check_desc_arms, load_desc_texts, pack, prepare_all,
-                        prepare_source, set_description)
+from evals.arms import (DESC_SKILLS, PACK_MTIME, PROFILES, add_operator_files, check_arms, check_desc_arms, check_rules_arms, keep_rules_document,
+                        load_desc_texts, pack, prepare_all, prepare_source, set_description)
 
 REPO = Path(__file__).resolve().parents[2]
 WORLD = REPO / "evals" / "world.py"
@@ -38,6 +38,18 @@ class PrepareSourceTest(unittest.TestCase):
             self.assertEqual(json.loads((out / "registry" / "development-assets.json").read_text())["skills"], ["qa-review"])
             self.assertTrue((src / "skills" / "dev-fix" / "SKILL.md").exists())
             self.assertEqual(json.loads((src / "registry" / "development-assets.json").read_text())["skills"], ["dev-fix", "qa-review"])
+
+    def test_dropped_rule_is_removed_without_touching_the_source_and_a_missing_one_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = make_source(Path(tmp) / "src")
+            (src / "rules").mkdir()
+            for name in ("code.md", "tool.md"):
+                (src / "rules" / name).write_text(f"# {name}\n")
+            out = prepare_source(src, (), Path(tmp) / "work", drop_rules=("tool.md",))
+            self.assertEqual(sorted(p.name for p in (out / "rules").iterdir()), ["code.md"])
+            self.assertTrue((src / "rules" / "tool.md").exists())
+            with self.assertRaises(FileNotFoundError):
+                prepare_source(src, (), Path(tmp) / "work2", drop_rules=("absent.md",))
 
 
 # SUBSTITUTE_JUSTIFICATION
@@ -94,8 +106,10 @@ class PackTest(unittest.TestCase):
 
 class ProfilesTest(unittest.TestCase):
     def test_profiles_are_the_named_arms(self):
-        self.assertEqual(list(PROFILES), ["none", "dev-minus-dev-fix", "dev", "full", "full-minus-dev-fix", "full-descB", "full-descC"])
+        self.assertEqual(list(PROFILES), ["none", "dev-minus-dev-fix", "dev", "full", "full-minus-dev-fix", "full-descB", "full-descC", "rules"])
         self.assertEqual([n for n, p in PROFILES.items() if not p.installed], ["none"])
+        self.assertEqual([n for n, p in PROFILES.items() if p.rules_only or p.drop_rules], ["rules"])
+        self.assertEqual((PROFILES["rules"].installs, PROFILES["rules"].drop_rules), ((), ("tool.md",)))
         self.assertEqual([PROFILES[n].desc_arm for n in ("full", "full-descB", "full-descC")], ["A", "B", "C"])
         self.assertEqual(PROFILES["full-descB"].installs, PROFILES["full"].installs)
         self.assertEqual(PROFILES["full"].installs, ("external", "development,cybersecurity,private"))
@@ -126,6 +140,72 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual(check_arms(arms), [])
         problems = check_arms(dict(arms, **{"h-none": self.arm("h", "none", ["dev-fix"])}))
         self.assertTrue(any("h-none" in p and "installs nothing" in p for p in problems), problems)
+
+    def test_check_accepts_a_rules_only_arm_without_skills_and_flags_one_with_skills(self):
+        rules = dict(self.arm("h", "rules", []), rules_only=True)
+        self.assertEqual(check_arms({"h-rules": rules}), [])
+        problems = check_arms({"h-rules": dict(rules, skills=["dev-fix"])})
+        self.assertTrue(any("h-rules" in p and "only the rules document" in p for p in problems), problems)
+
+
+DOC_HEAD = "# AGENTS.md - rules\n\n> Generated from `rules/*.md`.\n\n"
+SECTIONS = {"code.md": "## code.md\n\n# Coding Style\n\n## Language-Specific Rules\n\n- no bare except\n",
+            "task.md": "## task.md\n\n# Task Workflows\n",
+            "tool.md": "## tool.md\n\n# Tools\n\n## Skills\n\nLoad matching skills first.\n"}
+MANIFEST = ".agent-surface/codex-manifest.json"
+
+
+def rules_doc(*names: str) -> str:
+    return DOC_HEAD + "\n".join(SECTIONS[name] for name in names)
+
+
+def write_home(home: Path, files: dict[str, str]) -> Path:
+    for rel, body in files.items():
+        (home / rel).parent.mkdir(parents=True, exist_ok=True)
+        (home / rel).write_text(body)
+    return home
+
+
+def manifest(*outputs: str) -> str:
+    return json.dumps({"target": "codex", "generated_at": "now", "managed": [{"output": o, "source": "x"} for o in outputs]})
+
+
+class RulesArmTest(unittest.TestCase):
+    def test_keep_rules_document_leaves_the_document_and_its_manifest_entry_alone(self):
+        rendered = {".codex/AGENTS.md": rules_doc("code.md", "task.md"), ".agents/skills/ops-ask/SKILL.md": "x", ".codex/agents/worker.toml": "x",
+                    ".codex/config.toml": "x", MANIFEST: manifest(".codex/AGENTS.md", ".agents/skills/ops-ask/SKILL.md", ".codex/agents/worker.toml")}
+        with tempfile.TemporaryDirectory() as tmp:
+            home = write_home(Path(tmp) / "home", rendered)
+            keep_rules_document(home, "codex")
+            self.assertEqual(sorted(str(p.relative_to(home)) for p in home.rglob("*") if p.is_file()), [MANIFEST, ".codex/AGENTS.md"])
+            self.assertEqual((home / ".codex" / "AGENTS.md").read_text(), rendered[".codex/AGENTS.md"])
+            self.assertEqual([e["output"] for e in json.loads((home / MANIFEST).read_text())["managed"]], [".codex/AGENTS.md"])
+
+    def build(self, tmp: Path, rules_files: dict[str, str]) -> dict:
+        full = {".codex/AGENTS.md": rules_doc("code.md", "task.md", "tool.md"), ".agents/skills/a/SKILL.md": "x", MANIFEST: manifest(".codex/AGENTS.md")}
+        arms = {}
+        for name, files, extra in (("full", full, {}), ("rules", rules_files, {"rules_only": True, "dropped_rules": ["tool.md"]})):
+            pack(write_home(tmp / name / "home", files), tmp / f"{name}.tgz")
+            arms[f"codex-{name}"] = {"host": "codex", "profile": name, "tarball": f"{name}.tgz", **extra}
+        return arms
+
+    def test_the_full_document_without_the_dropped_rule_passes_and_any_other_difference_fails(self):
+        good = {".codex/AGENTS.md": rules_doc("code.md", "task.md"), MANIFEST: manifest(".codex/AGENTS.md")}
+        cases = {
+            "changed": (dict(good, **{".codex/AGENTS.md": rules_doc("code.md", "task.md").replace("bare", "silent")}), "in ['code.md']"),
+            "kept tool.md": (dict(good, **{".codex/AGENTS.md": rules_doc("code.md", "task.md", "tool.md")}), "in ['tool.md']"),
+            "head": (dict(good, **{".codex/AGENTS.md": "# Note\n\n" + rules_doc("code.md", "task.md")}), "in ['(head)']"),
+            "extra file": (dict(good, **{".codex/config.toml": "x"}), "expected only"),
+            "manifest": (dict(good, **{MANIFEST: manifest(".codex/AGENTS.md", ".codex/config.toml")}), "its manifest lists"),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(check_rules_arms(self.build(Path(tmp) / "good", good), Path(tmp) / "good"), [])
+            for case, (files, expected) in cases.items():
+                base = Path(tmp) / case.replace(" ", "-")
+                problems = check_rules_arms(self.build(base, files), base)
+                self.assertTrue(any(expected in p for p in problems), (case, problems))
+            alone = {k: v for k, v in self.build(Path(tmp) / "alone", good).items() if k == "codex-rules"}
+            self.assertTrue(any("no codex-full arm" in p for p in check_rules_arms(alone, Path(tmp) / "alone")))
 
 
 class NoneArmTest(unittest.TestCase):

@@ -46,7 +46,9 @@ PATTERNS: dict[str, re.Pattern[bytes]] = {
     "github-token": re.compile(rb"\bgh[pousr]_[A-Za-z0-9]{36,255}\b|\bgithub_pat_[A-Za-z0-9_]{22,255}"),
     "aws-access-key-id": re.compile(rb"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     "google-api-key": re.compile(rb"\bAIza[A-Za-z0-9_-]{35}\b"),
-    "factory-key": re.compile(rb"\bfk-[A-Za-z0-9_-]{20,200}"),
+    # Base64/base64url thinking signatures contain `-fk-` / `+fk-` / `/fk-` substrings, which triggered `\b` and caused
+    # false-positive quarantines in ab2 (2026-11-29); disallow token and base64url neighbors around `fk-...`.
+    "factory-key": re.compile(rb"(?<![A-Za-z0-9_+/\-])fk-[A-Za-z0-9_-]{20,200}(?![A-Za-z0-9_+/\-])"),
     "pem-private-key": re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"),
     "authorization-bearer": re.compile(rb"(?i)authorization[\"']?\s*[:=]\s*[\"']?bearer\s+[A-Za-z0-9._~+/=-]{16,512}"),
     "x-api-key-header": re.compile(rb"(?i)x-api-key[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9._~+/=-]{16,512}"),

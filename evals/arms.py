@@ -5,7 +5,9 @@ every non-MCP output into `--dest` and builds, wires and writes nothing else. Th
 its directory stays empty, the arm without agent-surface. The rendered directory holds no
 absolute path (`render` is run at two paths and the results compared in `evals/tests`), so it is packed once into
 a tarball and extracted into the attempt container's HOME before the agent starts. The sources checkout is never
-edited: a profile without a skill renders from a hard-linked copy with that skill and its registry entries removed.
+edited: a profile without a skill renders from a hard-linked copy with that skill and its registry entries removed,
+and a profile without a rule renders from a copy without that rule file. A rules-only profile keeps the host's
+rules document from the general sync and nothing else: no skill, agent or config file.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -59,6 +62,10 @@ class Profile:
     desc_arm: str = "A"
     # False runs no installer at all, not even the general sync, and adds no operator file.
     installed: bool = True
+    # Files under rules/ left out of the copied sources, so the rules document renders without them.
+    drop_rules: tuple[str, ...] = ()
+    # True keeps only the host's rules document from the render, with a manifest that lists only it.
+    rules_only: bool = False
 
 
 FULL_INSTALLS = ("external", "development,cybersecurity,private")
@@ -70,7 +77,11 @@ PROFILES = {
     "full-minus-dev-fix": Profile("full-minus-dev-fix", FULL_INSTALLS, ("dev-fix",)),
     "full-descB": Profile("full-descB", FULL_INSTALLS, desc_arm="B"),
     "full-descC": Profile("full-descC", FULL_INSTALLS, desc_arm="C"),
+    # tool.md is the rule that points the agent at skills, MCP servers and agents, none of which this arm installs.
+    "rules": Profile("rules", (), drop_rules=("tool.md",), rules_only=True),
 }
+# The rules document a rules-only arm keeps, relative to HOME, for each host it is rendered for.
+RULES_DOCS = {"codex": ".codex/AGENTS.md"}
 
 
 def load_desc_texts(path: Path) -> dict[str, dict[str, str]]:
@@ -133,8 +144,9 @@ def strip_registry(src: Path, drop: set[str]) -> dict[str, bytes]:
 
 
 
-def prepare_source(src: Path, drop: tuple[str, ...], dest: Path, descriptions: dict[str, str] | None = None) -> Path:
-    """A hard-linked copy of the sources without the dropped skills and with replaced descriptions; `src` itself is never written.
+def prepare_source(src: Path, drop: tuple[str, ...], dest: Path, descriptions: dict[str, str] | None = None,
+                   drop_rules: tuple[str, ...] = ()) -> Path:
+    """A hard-linked copy of the sources without the dropped skills and rule files and with replaced descriptions; `src` itself is never written.
 
     Files that change are unlinked first, so the write cannot reach the shared inode.
     """
@@ -148,6 +160,8 @@ def prepare_source(src: Path, drop: tuple[str, ...], dest: Path, descriptions: d
         for rel, body in strip_registry(dest, set(drop)).items():
             (dest / rel).unlink()
             (dest / rel).write_bytes(body)
+    for name in drop_rules:
+        (dest / "rules" / name).unlink()  # a missing rule raises: the profile names a rule this source does not have
     for skill, text in (descriptions or {}).items():
         set_description(dest / "skills" / skill / "SKILL.md", text)
     return dest
@@ -160,6 +174,8 @@ def render(src: Path, host: str, profile: Profile, home: Path, node: str = "node
     home.mkdir(parents=True, exist_ok=True)
     if not profile.installed:
         return
+    if profile.rules_only and host not in RULES_DOCS:
+        raise ValueError(f"profile {profile.name}: no rules document is known for {host}")
     # Resolve the real binary first: a version-manager shim would look for its own state under the new HOME.
     node = subprocess.run([node, "-p", "process.execPath"], capture_output=True, text=True, check=True).stdout.strip()
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(home), "LANG": "C.UTF-8"}
@@ -170,7 +186,26 @@ def render(src: Path, host: str, profile: Profile, home: Path, node: str = "node
         done = subprocess.run(cmd, cwd=src, env=env, capture_output=True, text=True)
         if done.returncode != 0:
             raise RuntimeError(f"install {host} {category or 'general'} failed ({done.returncode}): {done.stdout[-400:]}{done.stderr[-400:]}")
+    if profile.rules_only:
+        keep_rules_document(home, host)
     add_operator_files(home, host)
+
+
+def keep_rules_document(home: Path, host: str) -> None:
+    """Reduce a rendered home to the host's rules document and the installer's manifest entry for it.
+
+    The attempt setup keeps the manifest of every installed arm, so the manifest stays, listing only the file that does.
+    """
+    rel = RULES_DOCS[host]
+    manifest_path = home / ".agent-surface" / f"{host}-manifest.json"
+    body, manifest = (home / rel).read_bytes(), json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["managed"] = [entry for entry in manifest["managed"] if entry.get("output") == rel]
+    if len(manifest["managed"]) != 1:
+        raise ValueError(f"{manifest_path}: expected one entry for {rel}, found {len(manifest['managed'])}")
+    shutil.rmtree(home)
+    for path, data in ((home / rel, body), (manifest_path, (json.dumps(manifest, indent=2) + "\n").encode())):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
 
 
 # Operator steps the installer documents but never does. Claude Code loads the rules document through an import
@@ -227,7 +262,8 @@ def prepare_all(src: Path, hosts: list[str], profiles: list[str], out: Path, des
         descriptions = (desc_texts or {}).get(profile.desc_arm) if profile.desc_arm != "A" else None
         if profile.desc_arm != "A" and not descriptions:
             raise ValueError(f"profile {name} needs description texts for arm {profile.desc_arm}")
-        source = prepare_source(src, profile.drop_skills, work / name, descriptions) if profile.drop_skills or descriptions else src
+        edited = profile.drop_skills or descriptions or profile.drop_rules
+        source = prepare_source(src, profile.drop_skills, work / name, descriptions, profile.drop_rules) if edited else src
         for host in hosts:
             home = out / name / host / "home"
             if home.exists():
@@ -239,7 +275,7 @@ def prepare_all(src: Path, hosts: list[str], profiles: list[str], out: Path, des
             arms[f"{host}-{name}"] = {
                 "profile": name, "host": host, "tarball": str(tarball.relative_to(out)), "arm_sha256": digest, "source_commit": commit,
                 "dropped_skills": list(profile.drop_skills), "skills": installed_skills(home, host), "desc_arm": profile.desc_arm,
-                "installed": profile.installed,
+                "installed": profile.installed, "dropped_rules": list(profile.drop_rules), "rules_only": profile.rules_only,
                 "desc_sha256": {k: hashlib.sha256(v.encode()).hexdigest() for k, v in (descriptions or {}).items()},
             }
     shutil.rmtree(work, ignore_errors=True)
@@ -253,6 +289,10 @@ def check_arms(arms: dict) -> list[str]:
         if not arm["installed"]:
             if arm["skills"]:
                 problems.append(f"{key}: installs nothing but has {len(arm['skills'])} skills")
+            continue
+        if arm.get("rules_only"):  # its contents are checked against the host's full arm by check_rules_arms
+            if arm["skills"]:
+                problems.append(f"{key}: keeps only the rules document but has {len(arm['skills'])} skills")
             continue
         if not arm["skills"]:
             problems.append(f"{key}: rendered with no skills")
@@ -271,6 +311,52 @@ def check_arms(arms: dict) -> list[str]:
             problems.append(f"{host}: dev-minus-dev-fix differs from dev by more than dev-fix")
         if full and full_minus and set(full["skills"]) - set(full_minus["skills"]) != {"dev-fix"}:
             problems.append(f"{host}: full-minus-dev-fix differs from full by more than dev-fix")
+    return problems
+
+
+# The heading the installer puts before each rule file's text in the rules document.
+RULE_HEADING = re.compile(r"^## ([\w.-]+\.md)$", re.MULTILINE)
+
+
+def rule_sections(text: str) -> tuple[str, dict[str, str]]:
+    """The rules document's text before the first rule file, and each rule file's section by name, trailing newlines dropped."""
+    marks = list(RULE_HEADING.finditer(text))
+    ends = [m.start() for m in marks[1:]] + [len(text)]
+    head = text[: marks[0].start()] if marks else text
+    return head, {m.group(1): text[m.start():end].rstrip("\n") for m, end in zip(marks, ends)}
+
+
+def check_rules_arms(arms: dict, base: Path) -> list[str]:
+    """Each rules-only arm holds the rules document and its manifest entry alone, and the document is the host's `full`
+    document without the dropped rule files: every other rule file's section byte for byte, so the arm carries no second treatment."""
+    problems = []
+    for key, arm in sorted(arms.items()):
+        if not arm.get("rules_only"):
+            continue
+        host, full = arm["host"], arms.get(f"{arm['host']}-full")
+        if not full:
+            problems.append(f"{key}: no {host}-full arm to compare against")
+            continue
+        rel, manifest_rel = RULES_DOCS[host], f".agent-surface/{host}-manifest.json"
+        ours, theirs = tar_files(base / arm["tarball"]), tar_files(base / full["tarball"])
+        files = sorted(name for name, body in ours.items() if body is not None)
+        if files != sorted([rel, manifest_rel]):
+            problems.append(f"{key}: holds {files}, expected only {rel} and {manifest_rel}")
+            continue
+        outputs = [entry.get("output") for entry in json.loads(ours[manifest_rel])["managed"]]
+        if outputs != [rel]:
+            problems.append(f"{key}: its manifest lists {outputs}, expected only {rel}")
+        if theirs.get(rel) is None:
+            problems.append(f"{key}: {host}-full has no {rel}")
+            continue
+        (head, kept), (full_head, sections) = rule_sections(ours[rel].decode()), rule_sections(theirs[rel].decode())
+        missing = [name for name in arm["dropped_rules"] if name not in sections]
+        if missing:
+            problems.append(f"{key}: {host}-full's rules document has no section for {missing}")
+        expected = {name: body for name, body in sections.items() if name not in arm["dropped_rules"]}
+        changed = (["(head)"] if head != full_head else []) + sorted(n for n in kept.keys() | expected.keys() if kept.get(n) != expected.get(n))
+        if changed:
+            problems.append(f"{key}: rules document differs from {host}-full without {arm['dropped_rules']} in {changed}")
     return problems
 
 

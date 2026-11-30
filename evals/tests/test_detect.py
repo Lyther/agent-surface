@@ -192,6 +192,9 @@ class Constructed(unittest.TestCase):
             "+tools.Skill({skill: \"qa-review\"});",
             "+tools.Read({file_path: \"/root/.agents/skills/qa-review/SKILL.md\"});",
             "PATCH",
+            "  // @input: patch2 <<'EOF'",
+            "+tools.Skill({skill: \"qa-review\"});",
+            "EOF",
             "// tools.Skill({skill: \"qa-review\"})",
             "/* tools.Read({file_path: \"/root/.agents/skills/qa-review/SKILL.md\"}) */",
             "const msg = \"tools.Skill({skill: 'qa-review'})\";",
@@ -208,6 +211,43 @@ class Constructed(unittest.TestCase):
         self.assertEqual(got["evidence"], {"dev-fix": "Script: Read of SKILL.md"})
         self.assertEqual(got["failed_lookups"], [])
         self.assertEqual(got["first_load"], {"ts": 1001.0, "calls_before": 2})
+
+    def test_droid_script_handles_regex_literals_without_desync_or_false_calls(self):
+        script = "\n".join([
+            r"""const r1 = /'"{}\/tools\.Skill(\{skill: 'qa-review'\})/g;""",
+            r"""const r2 = /[/'")}]/g.test(line);""",
+            r"""if (a / b) /['"{}]/.test(s);""",
+            r"""function fn() { return /['"]tools\.Skill(\{skill:'qa-review'\})/.test(s); }""",
+            r"""const ratio = (a + b) / 2 + arr[0] / 2 + x++ / 2 + obj.return / 2 + tools.Execute({command: 'true'}) / 2;""",
+            r"""const ratio2 = a / b / c;""",
+            r"""obj?.tools.Skill({skill: 'qa-review'});""",
+            r"""const t = `prefix ${/['}]/g.test(s)} suffix`;""",
+            r"""await tools.Execute({command: 'true', note: /\)['"{}]/});""",
+            r"""const res = [...tools.Read({file_path: '/root/.agents/skills/dev-fix/SKILL.md'})];""",
+        ])
+        got = verdict(
+            self.attempt("droid", [("Script", {"script": script})], installed=("qa-review", "dev-fix"), opens=[(1002.0, "dev-fix")]),
+            "droid",
+        )
+        self.assertEqual(got["loaded"], ["dev-fix"])
+        self.assertEqual(got["evidence"], {"dev-fix": "Script: Read of SKILL.md"})
+        self.assertEqual(got["failed_lookups"], [])
+        self.assertEqual(got["first_load"], {"ts": 1001.0, "calls_before": 2})
+
+    def test_droid_script_does_not_treat_division_after_values_as_regex(self):
+        script = "\n".join([
+            "const a = (x + y) / 2 + tools.Execute({command: '1'}).len / 2;",
+            "const b = arr[0] / 2 + tools.Execute({command: '2'}).len / 2;",
+            "const c = x++ / 2 + tools.Execute({command: '3'}).len / 2;",
+            "const d = obj.return / 2 + tools.Read({file_path: '/root/.agents/skills/dev-fix/SKILL.md'}).len / 2;",
+        ])
+        got = verdict(
+            self.attempt("droid", [("Script", {"script": script})], installed=("dev-fix",), opens=[(1002.0, "dev-fix")]),
+            "droid",
+        )
+        self.assertEqual(got["loaded"], ["dev-fix"])
+        self.assertEqual(got["evidence"], {"dev-fix": "Script: Read of SKILL.md"})
+        self.assertEqual(got["first_load"], {"ts": 1001.0, "calls_before": 3})
 
     def test_unresolvable_path_counts_only_with_audit_proof(self):
         command = f"cd /tmp && cd /var && cat {SKILL_DIRS['droid']}/qa-review/SKILL.md"
