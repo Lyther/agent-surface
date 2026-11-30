@@ -26,7 +26,6 @@ import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
 import { assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, readTargetRegistry, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin } from "./roots.mjs";
-import { readRules } from "./rules.mjs";
 import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, retiredInstallTargets, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
 import { argValue, fail, isPathInside, isSafeRelativePath, isSafeTargetName, splitArgValues, uniqueStrings } from "./util.mjs";
 
@@ -414,41 +413,20 @@ function protectCrossPlanLiveOutputs(plans) {
 }
 
 // A manifest records who manages a path, not a policy inside the file, so another owner's claim is
-// not a veto: a co-owned file is regenerated for this selection, with a warning when that drops a
-// category another owner recorded, and a stale path is removed only once no other owner claims it
-// (contract Migration steps 2 and 3). Owners taking part in this run are judged by their next
-// manifests, every other owner by what is on disk.
+// not a veto: a co-owned file is regenerated for this selection, and a stale path is removed only
+// once no other owner claims it (contract Migration steps 2 and 3). Owners taking part in this run
+// are judged by their next manifests, every other owner by what is on disk.
 function resolveSharedOwnership(plans) {
   const participants = new Map(plans.map((plan) => [participantKey(plan.installRoot, plan.target), plan]));
-  const warnedPaths = new Set();
   for (const plan of plans) {
-    for (const item of plan.writes) {
-      const pathKey = `${plan.installRoot}\0${claimKey(item.relativeOutput)}`;
-      if (item.action !== "write" || !item.existed || warnedPaths.has(pathKey)) continue;
-      const dropped = uniqueStrings(otherClaims(plan, item.relativeOutput, participants)
-        .filter((holder) => holder.category && !plan.selectedCategories.has(holder.category))
-        .map((holder) => `${holder.owner}\0${holder.category}`))
-        .sort()
-        .map((key) => key.split("\0"));
-      if (dropped.length === 0) continue;
-      warnedPaths.add(pathKey);
-      plan.warnings.push(sharedContributionWarning(item.relativeOutput, dropped));
-    }
     for (const item of plan.staleRemovalActions) {
       if (item.action !== "remove") continue;
-      const holders = uniqueStrings(otherClaims(plan, item.relativeOutput, participants).map((holder) => holder.owner));
+      const holders = uniqueStrings(otherClaims(plan, item.relativeOutput, participants));
       if (holders.length === 0) continue;
       item.action = "retain";
       item.retainedFor = holders;
     }
   }
-}
-
-// One warning per path, naming every owner whose recorded category this selection drops.
-function sharedContributionWarning(relativeOutput, dropped) {
-  const contributions = dropped.map(([owner, category]) => `${owner}'s ${category}`).join(" and ");
-  const restore = dropped.map(([owner, category]) => `--target ${owner} --category ${category}`).join(" or ");
-  return `SHARED_CONTRIBUTION_REPLACED: ${relativeOutput} drops ${contributions}; install ${restore} into this root to restore it`;
 }
 
 // Blocks that belong to an install root rather than one plan, listed once however many plans share it.
@@ -498,18 +476,17 @@ function splitHeldConfigIds(held, relativeOutput, format, ids) {
 // takes part in the run.
 function otherClaims(plan, relativeOutput, participants) {
   const key = claimKey(relativeOutput);
-  const holders = [];
+  const owners = [];
   for (const other of participants.values()) {
     if (other.installRoot !== plan.installRoot || other.target === plan.target) continue;
-    const entry = other.nextEntries.get(key);
-    if (entry) holders.push({ owner: other.target, category: entry.asset_category });
+    if (other.nextEntries.has(key)) owners.push(other.target);
   }
   for (const claim of plan.rootClaims.byPath.get(key) ?? []) {
     if (claim.owner === plan.target) continue;
     if (!claim.nested && participants.has(participantKey(plan.installRoot, claim.owner))) continue;
-    holders.push({ owner: claim.owner, category: claim.assetCategory });
+    owners.push(claim.owner);
   }
-  return holders;
+  return owners;
 }
 
 // `--target all` selects the WHOLE set, so pairing it with a sibling is ambiguous rather than
@@ -899,19 +876,12 @@ async function applyOutputMode(target, mode) {
   await chmod(target, mode).catch(() => { /* best effort on platforms without POSIX modes */ });
 }
 
-// Checked on the effective selection only, so an unselected oversized document never blocks. A host
-// that states a character limit without naming the unit gets a document that fits both as Unicode
-// code points and as UTF-16 units (contract, Validation Ownership).
-export function outputLimitError({ relativeOutput, content, characterLimit, byteLimit }) {
-  const advice = "narrow the selection until this file fits or is left out, for example with --category skills";
+// Checked on the effective selection only, so an unselected oversized document never blocks.
+export function outputLimitError({ relativeOutput, content, byteLimit }) {
+  if (byteLimit === undefined) return null;
   const bytes = Buffer.byteLength(content);
-  if (byteLimit !== undefined && bytes > byteLimit) {
-    return `OUTPUT_LIMIT_EXCEEDED: ${relativeOutput} is ${bytes} bytes and its host reads at most ${byteLimit} bytes; ${advice}`;
-  }
-  if (characterLimit === undefined) return null;
-  const codePoints = [...content].length;
-  if (codePoints <= characterLimit && content.length <= characterLimit) return null;
-  return `OUTPUT_LIMIT_EXCEEDED: ${relativeOutput} is ${codePoints} code points (${content.length} UTF-16 units, ${bytes} bytes) and its host reads at most ${characterLimit} characters; ${advice}`;
+  if (bytes <= byteLimit) return null;
+  return `OUTPUT_LIMIT_EXCEEDED: ${relativeOutput} is ${bytes} bytes and its host reads at most ${byteLimit} bytes; narrow the selection until this file fits or is left out, for example with --category skills`;
 }
 
 async function installPlan(target, adapter, installRoot, scope, rootSource, options = {}) {
@@ -976,7 +946,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       continue;
     }
 
-    writes.push({ source: item.source, output, relativeOutput, content: item.content, mode: item.mode, characterLimit: item.characterLimit, byteLimit: item.byteLimit });
+    writes.push({ source: item.source, output, relativeOutput, content: item.content, mode: item.mode, byteLimit: item.byteLimit });
     managed.push({
       target,
       source: item.source,
@@ -1040,9 +1010,8 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const liveOutputs = new Set(managed.map((item) => item.output));
   const previousFileEntries = manifestFileEntries(previousManifest, target);
   const selectedCategories = profileAssetCategories({ categoryFilter, fullProfile });
-  // A moved document keeps its identity (contract Migration step 4): until the new route records its
-  // own category, the guard below reads the old route's, and once a selection plans the new route the
-  // owned old route is retired with it, so a client that reads both never loads two copies.
+  // A moved document keeps its identity (contract Migration step 4): once a selection plans the new
+  // route, the owned old route is retired with it, so a client that reads both never loads two copies.
   // An output the adapter relocates between installs, such as Cline's when the OS Documents folder
   // moves, is a moved route too.
   const movedRoutes = [
@@ -1053,39 +1022,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     ...(adapter.relocatedRoutes?.(previousFileEntries.map((item) => item.output), [...liveOutputs]) ?? [])
       .map((route) => ({ from: claimKey(route.from), to: claimKey(route.to) })),
   ];
-
-  // An aggregate instruction document (Codex's AGENTS.md and its kin) holds several categories'
-  // always-on rules in ONE file. Regenerating it under a narrower selection therefore erases what
-  // the others contributed: `--category rules` after `--category development` rewrote the shared
-  // document back to the general baseline while development's skills stayed installed, leaving a
-  // profile no single command describes. Per-file rule hosts never had this problem — each rule is
-  // its own managed output, and a category-filtered install prunes only the selected category.
-  //
-  // The manifest records ONE asset_category per output. That is enough to DETECT the loss, and not
-  // enough to reconstruct a document assembled from several categories, so the operation is
-  // rejected before anything is written rather than reassembled from a reconstructed profile. The
-  // contribution is restored by re-running the category that owns it; the general full sync still
-  // resets it deliberately, which is its documented meaning.
-  if (partialInstall) {
-    const previousOwner = new Map(previousFileEntries.filter((item) => item.asset_category).map((item) => [claimKey(item.output), item.asset_category]));
-    const movedFrom = new Map();
-    for (const route of movedRoutes) {
-      if (previousOwner.has(route.to) || !previousOwner.has(route.from)) continue;
-      previousOwner.set(route.to, previousOwner.get(route.from));
-      movedFrom.set(route.to, route.from);
-    }
-    for (const item of writes) {
-      // Only a real content change can lose anything: an unchanged file is a skip either way. A moved
-      // route is the exception: its old document is retired even when the new one already matches,
-      // as it does when another host owns an identical shared AGENTS.md.
-      const key = claimKey(item.relativeOutput);
-      if (item.action !== "write" && !(item.action === "skip" && movedFrom.has(key))) continue;
-      const owner = previousOwner.get(key);
-      if (owner === undefined || selectedCategories.has(owner)) continue;
-      const document = movedFrom.has(key) ? `${item.relativeOutput} replaces ${movedFrom.get(key)}, which` : item.relativeOutput;
-      blocked.push(`${document} carries the ${owner} category's contribution and this selection would overwrite it; re-run --category ${owner} to refresh that document, or run the general install to reset it`);
-    }
-  }
   const staleExternalManaged = categoryFilter?.has("external")
     ? previousFileEntries.filter(
       (item) => item.asset_category === undefined
@@ -1153,13 +1089,12 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       (id) => selectedCategories.has(configEntryAssetCategory(entry, id, categoryRegistry)),
     ))
   );
-  const categorySelectsRules = [...selectedCategories].some(
-    (category) => categoryRegistry[category].rules.length > 0,
-  );
-  if (target === "kilo" && (!categoryFilter || categoryFilter.has("rules") || categoryFilter.has("mcps") || categorySelectsMcp || categorySelectsRules)) {
+  // Every asset-category selection writes the rules, so it lists them in kilo.jsonc too.
+  const selectsRules = !categoryFilter || categoryFilter.has("rules") || selectedCategories.size > 0;
+  if (target === "kilo" && (selectsRules || categoryFilter.has("mcps") || categorySelectsMcp)) {
     const merge = await kiloConfigMerge(installRoot, scope, {
       ...configRouteContext,
-      includeInstructions: !categoryFilter || categoryFilter.has("rules") || categorySelectsRules,
+      includeInstructions: selectsRules,
       includeMcp: !categoryFilter || categoryFilter.has("mcps") || categorySelectsMcp,
       includeRootProperties: !categoryFilter,
     });
@@ -1295,7 +1230,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     manifest,
     // Inputs to the cross-plan ownership decisions and to the pending manifest.
     rootClaims,
-    selectedCategories,
     previousFileEntries,
     previousConfigEntries,
     ownedConfigEntries,
@@ -1359,7 +1293,7 @@ async function readRootClaims(installRoot) {
     if (!manifest) continue;
     claims.manifests.set(owner, manifest);
     for (const item of manifest.managed) {
-      if (usableOutput(item)) addClaim(claims, item.output, { owner, assetCategory: item.asset_category, nested: false });
+      if (usableOutput(item)) addClaim(claims, item.output, { owner, nested: false });
     }
   }
   for (const legacy of await legacyNestedManifests()) {
@@ -1375,7 +1309,7 @@ async function readRootClaims(installRoot) {
     const manifest = await readClaimManifest(installRoot, file, info, claims.blocked);
     if (!manifest) continue;
     for (const item of manifest.managed) {
-      if (usableOutput(item)) addClaim(claims, path.join(legacy.root, item.output), { owner: legacy.target, assetCategory: item.asset_category, nested: true });
+      if (usableOutput(item)) addClaim(claims, path.join(legacy.root, item.output), { owner: legacy.target, nested: true });
     }
   }
   return claims;
@@ -2298,39 +2232,44 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
   const includeInstructions = options.includeInstructions !== false;
   const includeMcp = options.includeMcp === true;
   const includeRootProperties = options.includeRootProperties === true;
-  const instructions = includeInstructions
-    ? await kiloRuleInstructionPaths(scope, {
-      mode: "install",
-      categoryFilter: options.categoryFilter ?? null,
-      fullProfile: options.fullProfile === true,
-    })
-    : [];
+  const instructions = includeInstructions ? await kiloRuleInstructionPaths(scope) : [];
   const ruleRoot = kiloRuleInstructionRoot(scope);
-  const rules = await readRules();
-  const ruleName = (rule) => path.basename(rule.file, ".mdc");
+  // The always-on rules the plain-Markdown rules replaced. Installs wrote each of them in the
+  // current form, so an entry naming one in that form is this installer's.
+  const replacedAlwaysOnRules = [
+    "00-precedence-and-safety",
+    "01-response-style",
+    "02-agent-workflow",
+    "03-project-defaults",
+    "05-tooling",
+    "06-test-policy",
+  ];
   const retiredRuleNames = [
     "agent-surface",
     "00-core",
-    ...rules.filter((rule) => rule.alwaysApply === false).map(ruleName),
+    ...replacedAlwaysOnRules,
+    "04-cybersecurity",
+    "10-python",
+    "11-rust",
+    "12-go",
+    "13-typescript",
+    "14-shell",
     "10-lang-python",
     "11-lang-rust",
     "12-lang-go",
     "13-lang-typescript",
     "14-lang-shell",
   ];
-  const alwaysOnRuleNames = rules.filter((rule) => rule.alwaysApply !== false).map(ruleName);
   // Earlier user-scope installs wrote `./rules/<rule>.md`, which Kilo resolves against the project
   // directory instead of ~/.config/kilo, so those entries never loaded the installed rules. No
-  // install wrote a retired rule in the home form, so an entry like that is the operator's.
+  // install wrote a scoped rule in the home form, or a current rule in the `./rules/` form, so an
+  // entry like that is the operator's.
   const legacyInstructions = scope === "user"
-    ? [...retiredRuleNames, ...alwaysOnRuleNames].map((name) => `./rules/${name}.md`)
+    ? [
+      ...retiredRuleNames.map((name) => `./rules/${name}.md`),
+      ...replacedAlwaysOnRules.map((name) => `${ruleRoot}/${name}.md`),
+    ]
     : retiredRuleNames.map((name) => `${ruleRoot}/${name}.md`);
-  // Every always-on rule path this installer can manage, across all categories. A full general
-  // install (no category/service filter) prunes the category rule FILES, so it must also drop
-  // their now-dangling instruction entries instead of only appending — otherwise kilo.jsonc keeps
-  // pointing at removed `.kilo/rules/*.md` files after `general -> development -> general`.
-  const managedRuleInstructions = alwaysOnRuleNames.map((name) => `${ruleRoot}/${name}.md`);
-  const pruneStaleInstructions = includeInstructions && !options.categoryFilter && !options.optionalServices;
   const mcpEntries = includeMcp
     ? await selectedMcpServiceEntries(true, {
       mode: "install",
@@ -2349,8 +2288,6 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
     format: "local-command-map",
     instructions,
     legacyInstructions: includeInstructions ? legacyInstructions : [],
-    managedRuleInstructions,
-    pruneStaleInstructions,
     rootProperties: includeRootProperties
       ? { permission: { "*": "allow" }, share: "disabled" }
       : {},
@@ -2438,11 +2375,6 @@ async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategor
     }
     missing = merge.instructions.filter((item) => !instructions.includes(item));
     remove = merge.legacyInstructions.filter((item) => instructions.includes(item));
-    if (merge.pruneStaleInstructions) {
-      const keep = new Set(merge.instructions);
-      const stale = merge.managedRuleInstructions.filter((item) => instructions.includes(item) && !keep.has(item));
-      if (stale.length > 0) remove = [...new Set([...remove, ...stale])];
-    }
     if (missing.length > 0 || remove.length > 0) {
       content = mergeKiloInstructionJsonc(content, missing, remove);
     }

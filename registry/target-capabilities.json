@@ -75,7 +75,7 @@
             "~/.claude/agent-surface/rules.md",
             ".claude/agent-surface/rules.md"
           ],
-          "notes": "One always-on document plus scoped rules as references. Claude Code loads it through `@agent-surface/rules.md` in .claude/CLAUDE.md, which stays user-owned; the plan names a missing import (code.claude.com/docs/en/memory, 2026-11-03). Not written to .claude/rules, which VS Code also applies to every request."
+          "notes": "One always-on document. Claude Code loads it through `@agent-surface/rules.md` in .claude/CLAUDE.md, which stays user-owned; the plan names a missing import (code.claude.com/docs/en/memory, 2026-11-03). Not written to .claude/rules, which VS Code also applies to every request."
         },
         "external": {
           "support": "native",
@@ -407,10 +407,9 @@
           ],
           "paths": [
             "~/.grok/AGENTS.md",
-            "AGENTS.md",
-            ".grok/references/rules/<rule>.md"
+            "AGENTS.md"
           ],
-          "notes": "User installs write ~/.grok/AGENTS.md, which Grok loads as global instructions outside folder trust; project installs use the shared root AGENTS.md, loaded once the folder is trusted. Scoped policies remain separate references."
+          "notes": "User installs write ~/.grok/AGENTS.md, which Grok loads as global instructions outside folder trust; project installs use the shared root AGENTS.md, loaded once the folder is trusted."
         },
         "subagents": {
           "support": "native",
@@ -765,7 +764,7 @@
             "~/Documents/Cline/Rules/agent-surface.md",
             ".clinerules/agent-surface.md"
           ],
-          "notes": "Always-on rules are bundled into one file under the CLI/extension global rules directory. The pre-SDK extension reads it under the OS Documents folder, so a moved folder gets a copy too, or the only copy when it is a OneDrive Documents folder the SDK bundle also scans. Scoped rules remain reference-only because Cline's rules loader does not recursively discover the references directory."
+          "notes": "Always-on rules are bundled into one file under the CLI/extension global rules directory. The pre-SDK extension reads it under the OS Documents folder, so a moved folder gets a copy too, or the only copy when it is a OneDrive Documents folder the SDK bundle also scans."
         },
         "subagents": {
           "support": "native",
@@ -961,13 +960,11 @@
             "project"
           ],
           "paths": [
-            "~/.config/kilo/rules/*.md",
-            "~/.config/kilo/references/rules/*.md",
-            ".kilo/rules/*.md",
-            ".kilo/references/rules/*.md",
+            "~/.config/kilo/rules/agent-surface-*.md",
+            ".kilo/rules/agent-surface-*.md",
             "kilo.jsonc"
           ],
-          "notes": "Always-on rules are emitted as files and registered through the instructions array; scoped language rules are emitted as references."
+          "notes": "Rules are emitted as files and registered through the instructions array."
         },
         "subagents": {
           "support": "native",
@@ -1088,11 +1085,9 @@
           ],
           "paths": [
             "$KIMI_CODE_HOME/AGENTS.md",
-            "$KIMI_CODE_HOME/references/rules/<rule>.md",
-            "AGENTS.md",
-            ".kimi-code/references/rules/<rule>.md"
+            "AGENTS.md"
           ],
-          "notes": "Always-on rules render into Kimi's instruction file; scoped language rules remain reference files until a matching workflow attaches them. Kimi reads both .kimi-code/AGENTS.md and AGENTS.md in each project directory, so project installs share the root AGENTS.md with the other AGENTS.md hosts rather than load the rules twice."
+          "notes": "Always-on rules render into Kimi's instruction file. Kimi reads both .kimi-code/AGENTS.md and AGENTS.md in each project directory, so project installs share the root AGENTS.md with the other AGENTS.md hosts rather than load the rules twice."
         },
         "subagents": {
           "support": "native",
@@ -1256,7 +1251,7 @@
             "~/.qoder/AGENTS.md",
             "AGENTS.md"
           ],
-          "notes": "Always-on rules use Qoder's user and project instruction files; scoped rules remain references."
+          "notes": "Always-on rules use Qoder's user and project instruction files."
         },
         "subagents": {
           "support": "native",
@@ -1361,7 +1356,7 @@
             "~/.qwen/QWEN.md",
             "AGENTS.md"
           ],
-          "notes": "Always-on rules use Qwen Code's native context files; scoped rules remain references. Qwen reads both QWEN.md and AGENTS.md, so project installs share the root AGENTS.md with the other AGENTS.md hosts rather than add a QWEN.md that loads the rules twice."
+          "notes": "Always-on rules use Qwen Code's native context files. Qwen reads both QWEN.md and AGENTS.md, so project installs share the root AGENTS.md with the other AGENTS.md hosts rather than add a QWEN.md that loads the rules twice."
         },
         "subagents": {
           "support": "native",
@@ -1479,8 +1474,8 @@
             "project"
           ],
           "paths": [
-            "~/.kiro/steering/<rule>.md",
-            ".kiro/steering/<rule>.md"
+            "~/.kiro/steering/agent-surface-<rule>.md",
+            ".kiro/steering/agent-surface-<rule>.md"
           ],
           "notes": "Always and fileMatch inclusion modes preserve the source rule scope where Kiro applies steering itself, which Kiro documents for the IDE and Kiro CLI V3, generated agents included (see subagents)."
         },
@@ -1607,7 +1602,7 @@
       ]
     },
     "antigravity-cli": {
-      "summary": "The Antigravity CLI target packages agent-surface as an agy plugin with skills, agents, always-on rules, scoped references, and external skills.",
+      "summary": "The Antigravity CLI target packages agent-surface as an agy plugin with skills, agents, always-on rules, and external skills.",
       "generated_render_tokens": [
         "plugins",
         "skills",
@@ -1667,10 +1662,9 @@
             "user"
           ],
           "paths": [
-            "~/.gemini/antigravity-cli/plugins/agent-surface/rules/<always-on-rule>.md",
-            "~/.gemini/antigravity-cli/plugins/agent-surface/references/rules/<scoped-rule>.md"
+            "~/.gemini/antigravity-cli/plugins/agent-surface/rules/<rule>.md"
           ],
-          "notes": "Always-on rules render as plugin rules; scoped language/security policies render as references selected by project-aware commands."
+          "notes": "Always-on rules render as plugin rules."
         },
         "mcp": {
           "support": "native",
@@ -1933,7 +1927,7 @@
           "kind": "compatibility",
           "surface": "skills",
           "message": "The OpenHands CLI ignores disable-model-invocation. The explicit-only skills agent-surface writes for its high-impact workflows are listed among the skills the model may load, and the invoke_skill tool OpenHands attaches can load them without the user selecting them. Each skill body still says the workflow must be selected explicitly.",
-          "action": "Where a workflow must not load without explicit invocation, leave out the asset categories that carry high-impact commands: development. OpenHands reads user skills from the shared ~/.agents/skills root, and a skill another target there (for example codex, vscode or zed) still claims is kept when only OpenHands drops it, so every target installed into that root must leave the categories out. To remove skills an earlier install wrote, rerun the general install of each of those targets, or delete only the explicit-only skill directories (boot-facade, ops-nuke, ship-commit, ship-deploy, and ship-release) once no other target needs them.",
+          "action": "Where a workflow must not load without explicit invocation, leave out the asset categories that carry high-impact commands: development. OpenHands reads user skills from the shared ~/.agents/skills root, and a skill another target there (for example codex, vscode or zed) still claims is kept when only OpenHands drops it, so every target installed into that root must leave the categories out. To remove skills an earlier install wrote, rerun the general install of each of those targets, or delete only the explicit-only skill directories (ops-nuke, ship-commit, ship-deploy, and ship-release) once no other target needs them.",
           "source_url": "https://docs.openhands.dev/overview/skills",
           "checked_at": "2026-10-19"
         }
@@ -1973,10 +1967,9 @@
             "user"
           ],
           "paths": [
-            "prompts/agent-surface.instructions.md",
-            "prompts/agent-surface-<scoped-rule>.instructions.md"
+            "prompts/agent-surface.instructions.md"
           ],
-          "notes": "Local agent only; relative to stable VS Code's default-profile Code/User directory. The instruction folder read there is `prompts` (the profile's promptsHome, appended next to the `chat.instructionsFilesLocations` defaults `.github/instructions`, `.claude/rules`, `~/.claude/rules` and `~/.copilot/instructions`); `Code/User/instructions`, written until 1.116 was read, is not a discovery location. Scoped language rules are instruction files of their own, attached when one of their `applyTo` globs matches a file in the request. Agent Host sessions read their harness folders (~/.copilot/instructions, ~/.copilot/copilot-instructions.md, ~/.claude/rules) instead, and a co-installed copilot target writes the same shared documents."
+          "notes": "Local agent only; relative to stable VS Code's default-profile Code/User directory. The instruction folder read there is `prompts` (the profile's promptsHome, appended next to the `chat.instructionsFilesLocations` defaults `.github/instructions`, `.claude/rules`, `~/.claude/rules` and `~/.copilot/instructions`); `Code/User/instructions`, written until 1.116 was read, is not a discovery location. Agent Host sessions read their harness folders (~/.copilot/instructions, ~/.copilot/copilot-instructions.md, ~/.claude/rules) instead, and a co-installed copilot target writes the same shared documents."
         },
         "mcp": {
           "support": "native",
@@ -2059,7 +2052,7 @@
             "user"
           ],
           "paths": [
-            "~/.cursor/rules/*.mdc"
+            "~/.cursor/rules/agent-surface-*.mdc"
           ],
           "notes": "MDC files under the home-only root. Cursor documents .cursor/rules as project rules and User Rules as a settings entry; loading from ~/.cursor/rules is undocumented and unverified. Existing files are retained."
         },
@@ -2256,10 +2249,9 @@
           "paths": [
             "~/.copilot/copilot-instructions.md",
             ".github/copilot-instructions.md",
-            "prompts/agent-surface.instructions.md",
-            "prompts/agent-surface-<scoped-rule>.instructions.md"
+            "prompts/agent-surface.instructions.md"
           ],
-          "notes": "CLI-native instructions are generated at user/project scope; user installs also write the VS Code profile documents, shared with the vscode target, that only VS Code's Local agent reads. Those land in `Code/User/prompts`, the folder VS Code discovers, and the scoped rules there are instruction files VS Code attaches by their `applyTo` globs. The Copilot Agent Host reads ~/.copilot/copilot-instructions.md, which is not qualified here."
+          "notes": "CLI-native instructions are generated at user/project scope; user installs also write the VS Code profile documents, shared with the vscode target, that only VS Code's Local agent reads. Those land in `Code/User/prompts`, the folder VS Code discovers. The Copilot Agent Host reads ~/.copilot/copilot-instructions.md, which is not qualified here."
         },
         "mcp": {
           "support": "native",
@@ -2316,7 +2308,7 @@
       }
     },
     "trae": {
-      "summary": "Trae international IDE (TraeCode), which reads ~/.trae, the documented ~/.trae-cn/agents and the project .trae directory: agent-surface generates skills, explicit-only compatibility skills, the user_rules.md rules file, subagents and MCP. The CN IDE (trae-cn) and Trae CLI 2.0 (trae-cli) read other roots and are separate targets; ~/.trae/skills and ~/.trae/references/rules are co-owned with trae-cli and ~/.trae-cn/agents with trae-cn.",
+      "summary": "Trae international IDE (TraeCode), which reads ~/.trae, the documented ~/.trae-cn/agents and the project .trae directory: agent-surface generates skills, explicit-only compatibility skills, the user_rules.md rules file, subagents and MCP. The CN IDE (trae-cn) and Trae CLI 2.0 (trae-cli) read other roots and are separate targets; ~/.trae/skills is co-owned with trae-cli and ~/.trae-cn/agents with trae-cn.",
       "generated_render_tokens": [
         "skills",
         "rules",
@@ -2352,7 +2344,7 @@
           ],
           "paths": [
             "~/.trae/user_rules.md",
-            ".trae/rules/<name>.md"
+            ".trae/rules/agent-surface-<name>.md"
           ],
           "notes": "User installs write the single user_rules.md, which the locally installed 3.5.25 build loads beside the documented ~/.trae/user_rules/ folder (read from its app bundle); current documentation describes only the folder, and newer builds are unverified. Loading both would duplicate the rules. Projects get per-rule files every edition reads."
         },
@@ -2442,8 +2434,8 @@
             "project"
           ],
           "paths": [
-            "~/.trae-cn/user_rules/<name>.md",
-            ".trae/rules/<name>.md"
+            "~/.trae-cn/user_rules/agent-surface-<name>.md",
+            ".trae/rules/agent-surface-<name>.md"
           ],
           "notes": "Per-rule files in the documented user_rules folder; projects share .trae/rules with the other Trae targets."
         },
@@ -2529,8 +2521,8 @@
             "project"
           ],
           "paths": [
-            "~/.trae/rules/<name>.md",
-            ".trae/rules/<name>.md"
+            "~/.trae/rules/agent-surface-<name>.md",
+            ".trae/rules/agent-surface-<name>.md"
           ],
           "notes": "traecli 0.207.1 and 0.209.1 load ~/.trae/rules as they load a project's .trae/rules, inlining always-apply rules and listing glob-scoped ones on demand (offline prompt render, 2026-10-19). They also read ~/.trae/AGENTS.md, which agent-surface leaves to the user, and neither IDE's user_rules route."
         },
@@ -2596,118 +2588,6 @@
           "notes": "Reviewed external Agent Skill packs use the same skill root."
         }
       }
-    },
-    "windsurf": {
-      "summary": "Cascade, the legacy harness of Windsurf (renamed Devin Desktop on 2026-06-02), supports workflows, rule files, skills, and MCP configuration; agent-surface generates workflows, rules, external skills, and first-party MCP wiring (Synapse + Grimoire).",
-      "generated_render_tokens": [
-        "skills",
-        "commands-as-workflows",
-        "rules",
-        "external",
-        "mcps"
-      ],
-      "evidence": [
-        {
-          "label": "Devin Desktop Cascade memories and rules",
-          "url": "https://docs.devin.ai/desktop/cascade/memories"
-        },
-        {
-          "label": "Devin Desktop Cascade workflows",
-          "url": "https://docs.devin.ai/desktop/cascade/workflows"
-        },
-        {
-          "label": "Devin Desktop Cascade skills",
-          "url": "https://docs.devin.ai/desktop/cascade/skills"
-        }
-      ],
-      "surfaces": {
-        "commands-as-workflows": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            "~/.codeium/windsurf/global_workflows/<command>.md",
-            ".windsurf/workflows/<command>.md"
-          ],
-          "notes": "Available high-impact commands remain native workflows; safe reusable procedures are native skills."
-        },
-        "rules": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            "~/.codeium/windsurf/memories/global_rules.md",
-            ".devin/rules/agent-surface.md"
-          ],
-          "notes": "Project rules use the Devin/Windsurf rules directory."
-        },
-        "external": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            "~/.codeium/windsurf/skills/<skill>/...",
-            ".windsurf/skills/<skill>/..."
-          ],
-          "notes": "External Agent Skills mirror into Windsurf skill roots."
-        },
-        "mcp": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            "~/.codeium/windsurf/mcp_config.json",
-            ".windsurf/mcp_config.json"
-          ],
-          "notes": "First-party secretless MCP services are generated/merged; external or secret-bearing MCPs remain opt-in."
-        },
-        "skills": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            "~/.codeium/windsurf/skills/<name>/SKILL.md",
-            ".windsurf/skills/<name>/SKILL.md"
-          ],
-          "notes": "Canonical skills are emitted unchanged for automatic skill discovery. Available high-impact commands remain native workflows."
-        }
-      },
-      "notices": [
-        {
-          "code": "WINDSURF_CASCADE_LEGACY",
-          "kind": "retirement",
-          "surface": "target",
-          "message": "Devin Desktop removed the Cascade harness in 3.9.19. This adapter targets legacy Cascade installs only; it is not Devin Local or CLI support, and --target all no longer selects it.",
-          "action": "Name --target windsurf only for an existing Cascade install.",
-          "source_url": "https://docs.devin.ai/desktop/changelog",
-          "checked_at": "2026-09-28",
-          "effective_on": "2026-09-08"
-        },
-        {
-          "code": "WINDSURF_RULE_SIZE_LIMITS",
-          "kind": "compatibility",
-          "surface": "rules",
-          "message": "Cascade documents a 6,000-character limit for the global rules file and 12,000 characters per workspace rule file. agent-surface's user-scope rules and any development rules exceed them, so the installer refuses a selection that includes them (OUTPUT_LIMIT_EXCEEDED) and writes nothing.",
-          "action": "For complete rules in Cascade, use a project-scope general install, whose rules file fits one workspace file; at user scope leave rules out, for example with --category skills,commands-as-workflows,external,mcps.",
-          "source_url": "https://docs.devin.ai/desktop/cascade/memories",
-          "checked_at": "2026-09-28"
-        }
-      ]
     },
     "zed": {
       "summary": "Zed supports AGENTS.md instructions, Agent Skills, external agents, and MCP context servers; agent-surface generates skills, instructions, external skill packs, and first-party MCP wiring (Synapse + Grimoire) in Zed's per-OS config directory: ~/.config/zed on macOS and Linux (Linux Zed also honors XDG_CONFIG_HOME, which agent-surface does not follow) and the roaming AppData directory on Windows (%APPDATA%\\Zed by default), resolved from the profile home; a redirected %APPDATA% is not followed.",

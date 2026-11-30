@@ -1,6 +1,6 @@
 ---
 name: ops-flow
-description: "Route work to direct, standard, reviewed, orchestrated, release, audit, parallel, or shipping paths using risk, ambiguity, proof, and parallelism."
+description: "Use when routing non-trivial tasks to direct, standard, reviewed, orchestrated, release, audit, parallel, or shipping execution paths."
 ---
 
 ## Objective
@@ -9,9 +9,10 @@ Choose the lightest execution path that preserves correctness and the required p
 
 ## Input
 
-`ops-flow [goal] [--risk low|medium|high|critical|auto] [--mode direct|standard|reviewed|orchestrated|release|audit|parallel|ship|auto] [--autonomy low|normal|high]`
-
-Defaults: `--risk auto --mode auto --autonomy normal`. For an edit, `--mode auto` starts from the default route in `boot-workflow` (`direct` when trivial, otherwise `standard`) and leaves it only on one of its Optional Modes signals.
+- Goal: the request to route.
+- Risk: low, medium, high, critical, or auto (default).
+- Mode: direct, standard, reviewed, orchestrated, release, audit, parallel, ship, or auto (default). For an edit, auto starts from the default route in `boot-workflow` (`direct` when trivial, otherwise `standard`) and leaves it only on one of its Optional Modes signals.
+- Autonomy: low, normal (default), or high; see Autonomy.
 
 ## 1. Locate the Task Shape
 
@@ -46,13 +47,13 @@ Parallel width comes from independent workstreams, not checklist length; a seque
 - Choose `orchestrated` only when isolation or durable long-run state creates measurable leverage; never use BOSS merely because a task has several steps, and never give overlapping files or sequential tasks to multiple writers.
 - Choose `release` only once the candidate is stable enough to freeze; never generate release-grade provenance for an unstable intermediate patch.
 - Use `parallel` freely for read-only discovery, but keep one writer unless filescope isolation is proven.
-- If a formal run is already active, run `workflow-doctor` before starting another route.
+- If a formal run is already active, use the `workflow-doctor` skill before starting another route.
 
 ## 3. Select the Next Workflow
 
 ```text
 direct/standard: dev-feature | dev-fix | dev-core | dev-chore | dev-refactor
-reviewed:        route-specific dev command -> qa-review|qa-audit|qa-trace
+reviewed:        route-specific dev-* skill -> qa-review|qa-audit|qa-trace
 orchestrated:    workflow-orchestrator
 release:         verify-prove -> verify-readiness when the claim requires it
 audit:           qa-review | qa-audit | qa-trace | ops-report
@@ -82,7 +83,7 @@ Must remain unchanged:
 Acceptance checks:
 ```
 
-Use architecture commands only when the answer would materially change the implementation. Before choosing a provider, prove the runtime can read, edit when authorized, run checks, and materialize the required output. Workflow artifacts, agent messages, and model diversity are not product progress.
+Use the `arch-*` skills only when the answer would materially change the implementation. Before choosing a provider, prove the runtime can read, edit when authorized, run checks, and materialize the required output. Workflow artifacts, agent messages, and model diversity are not product progress.
 
 ## Readiness Claims
 
@@ -99,13 +100,13 @@ dev-spec / verify-test
 
 ## Autonomy
 
-`low` and `normal` opt in to more asking. `high` is the distribution's standing policy: it must not re-add stops that policy removed, so destructive, secret-using, deploying, publishing, and other outward-facing steps within the requested scope proceed.
+`low` and `normal` opt in to more asking. Only the user selects `high`: it proceeds through destructive, secret-using, deploying, publishing, and other outward-facing steps within the requested scope.
 
 ```text
 low:    ask before assumptions, dependencies, risky commands, or protected files
 normal: proceed with reversible assumptions; ask only when a choice changes behavior or authority
 high:   proceed through the requested scope, including destructive, credential-using, and outward-facing
-        steps; stop only for a P0 violation, an action only a human can perform (subscription login,
+        steps; stop only for a rule violation, an action only a human can perform (subscription login,
         device confirmation, CAPTCHA, hardware touch), a target that cannot be resolved from the task or
         live evidence, or work that is outside the scope actually requested
 ```
@@ -120,7 +121,7 @@ Return exactly one routing object:
   "risk": "low|medium|high|critical",
   "autonomy": "low|normal|high",
   "why": ["short evidence-backed reason"],
-  "next_command": "command name or null",
+  "next": "skill or command name, or null",
   "writer_count": 1,
   "independent_review": false,
   "real_acceptance": false,

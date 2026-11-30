@@ -4,9 +4,6 @@
     "ops-pentest-report"
   ],
   "commands": [],
-  "rules": [
-    "04-cybersecurity"
-  ],
   "subagents": [],
   "services": [
     "anthropic-cybersecurity-skills",

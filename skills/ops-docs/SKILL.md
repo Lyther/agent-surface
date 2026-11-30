@@ -1,6 +1,6 @@
 ---
 name: ops-docs
-description: "Align, restructure, and rewrite repository docs, including moves, merges, deletions, and missing docs, or write one requested handoff, technical report, whitepaper, product SOP, or runbook. Security engagement reports go to ops-pentest-report."
+description: "Use when aligning repository docs (moves, merges, rewrites) or writing technical reports, SOPs, or runbooks. Security reports use ops-pentest-report."
 ---
 
 ## Objective
@@ -10,7 +10,7 @@ Make documentation true, usable, and proportionate to its audience. Choose the m
 - Repository mode maintains the canonical doc set: align claims, remove drift and duplication, restructure files, and write missing docs.
 - Standalone mode produces one self-contained handoff, technical report, whitepaper, or project dossier that reads outside the repository.
 
-A request to create, write, produce, hand off, or publish a document authorizes drafting it now; return only a plan or outline when asked for one. For an ambiguous repository-wide cleanup, propose the concrete plan first; `--write` or `--apply` executes it. Never silently turn a repository cleanup into a handoff or publication.
+A request to create, write, produce, hand off, or publish a document authorizes drafting it now; return only a plan or outline when asked for one. For an ambiguous repository-wide cleanup, propose the concrete plan first and execute it when the user asks. Never silently turn a repository cleanup into a handoff or publication.
 
 ## Rules
 

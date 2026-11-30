@@ -1,6 +1,6 @@
 ---
 name: boot-workflow
-description: "Show the risk-adaptive agent-surface workflow map, execution profiles, formal-ledger boundary, and next-command rules without starting implementation."
+description: "Use when checking which workflow route, formal ledger rule, or next step applies before starting multi-step implementation."
 ---
 
 ## Objective
@@ -54,8 +54,8 @@ done-check -> narrow read -> smallest change -> cheapest check that can see the 
 2. Read only the target files, their callers, and the tests that cover them.
 3. Make the smallest change that meets the outcome.
 4. Run the cheapest check that can observe the likely failure. For a behavior change with no such check, reproduce the problem first and use that as the check.
-5. Repair from the check's output. When the same check keeps failing, stop at the repeated-failure limit already set in `02-agent-workflow` and the `dev-*` commands, and ask instead of patching again.
-6. Before reporting, run the broader checks the change needs under `05-tooling`, then review your own diff against the done-check. Report exact results, anything that did not run, and what remains, with the status words defined in `02-agent-workflow`.
+5. Repair from the check's output. When the same check fails three times (initial run plus two focused fixes, as in the `dev-*` skills), stop and ask (`rules/hitl.md`) instead of patching again.
+6. Before reporting, run the broader checks the change needs (`rules/test.md`, `rules/code.md`), then review your own diff against the done-check (`rules/core.md`). Report exact results, anything that did not run, and what remains (`COMPLETE`, `IMPLEMENTED BUT UNVERIFIED`, or `BLOCKED`).
 7. Leave the default only for a signal in Optional Modes, and say which signal fired.
 
 ## Optional Modes
@@ -96,7 +96,7 @@ arch-roadmap [family A] -> dev-spec [fresh family B] -> dev-core [family A, xhig
 
 The first spec covers the runnable core slice; repeat `dev-spec` for later slices when independence is worth the handoff cost.
 
-Invoke `ops-flow` for the evidence-backed routing object. High risk normally upgrades `standard` to `reviewed`; it does not automatically create several writers. Orchestration is for real parallel width or durable long-running/release state.
+Use the `ops-flow` skill for the evidence-backed routing object. High risk normally upgrades `standard` to `reviewed`; it does not automatically create several writers. Orchestration is for real parallel width or durable long-running/release state.
 
 ## Formal Ledger
 
@@ -131,11 +131,11 @@ agent-surface workflow doctor --run <run_id>
 - `agents.json` is mutable runtime state under `workflow.monitor.v2`; it records liveness and materialized outputs, not product acceptance.
 - A stalled session is an execution failure; it does not make the product task human-blocked.
 
-Artifact shapes live with their owning commands; load the owner instead of duplicating them here: `workflow-boss` (spec and task queue), the route-specific `dev-*` worker (worker artifact), `workflow-reviewer` (independent per-task verdict), `workflow-judger` (repeated-failure decision), `workflow-rescue` (exceptional recovery or human escalation), `workflow-close` (terminal run transition), and `workflow-doctor` (CLI schema, event-chain, task-state, and liveness checks, plus the manual checks the CLI skips).
+Artifact shapes live with their owning skills; load the owner instead of duplicating them here: `workflow-boss` (spec and task queue), the route-specific `dev-*` worker (worker artifact), `workflow-reviewer` (independent per-task verdict), `workflow-judger` (repeated-failure decision), `workflow-rescue` (exceptional recovery or human escalation), `workflow-close` (terminal run transition), and `workflow-doctor` (CLI schema, event-chain, task-state, and liveness checks, plus the manual checks the CLI skips).
 
 ## Runtime Control
 
-Invoke `workflow-runtime` only when the selected profile delegates to a runtime that has not already passed a current task-shaped probe. That command owns CLI/help checks, resolved model identity, repository read/command/write/artifact probes, permission and output-shape evidence, provider-family independence, and liveness and cancellation behavior. Keep no volatile model catalog in this map; re-probe model and provider availability.
+Use the `workflow-runtime` skill only when the selected profile delegates to a runtime that has not already passed a current task-shaped probe. That skill owns CLI/help checks, resolved model identity, repository read/command/write/artifact probes, permission and output-shape evidence, provider-family independence, and liveness and cancellation behavior. Keep no volatile model catalog in this map; re-probe model and provider availability.
 
 ## Command Protocol
 
@@ -158,5 +158,5 @@ Why: <short evidence>
 Roles: <minimal required roles>
 Formal ledger: yes|no
 Runtime probe: required|not required
-Next: <one command>
+Next: <one skill or command>
 ```

@@ -2,7 +2,7 @@
 
 Write your coding-agent setup **once**, render it into **every** agent host.
 
-Reusable workflows, rules, subagents, external skill packs, ignore files, and first-party MCP services live once in this repo's source tree. `agent-surface` compiles them into native formats for 28 registry targets (26 implemented, including the `codex-plugin` export, plus the deprecated `openhands` and `windsurf`) - Claude Code, Codex, Cursor, Droid, Kilo, Kimi Code, Qoder, Qwen Code, Kiro, DSH, Zed, OpenCode, OpenHands, and more - so you maintain one source instead of editing each host's config by hand.
+Reusable workflows, rules, subagents, external skill packs, ignore files, and first-party MCP services live once in this repo's source tree. `agent-surface` compiles them into native formats for 27 registry targets (26 implemented, including the `codex-plugin` export, plus the deprecated `openhands`) - Claude Code, Codex, Cursor, Droid, Kilo, Kimi Code, Qoder, Qwen Code, Kiro, DSH, Zed, OpenCode, OpenHands, and more - so you maintain one source instead of editing each host's config by hand.
 
 It is a **source compiler**, not an app: there is no `src/`. Typed source primitives in → host-native surfaces out, validated by `check` and tracked by per-target manifests.
 
@@ -39,12 +39,12 @@ The `install` step wires each host's MCP *config* to point at `~/.local/bin/syna
 
 - **Compiles source primitives** — `skills/`, manual-only `commands/`, `rules/`, `subagents/`, external packs, and `ignores/` become per-target outputs via explicit producers.
 - **Speaks each host natively** — each target gets the surfaces it understands: commands, workflows, skills, instructions, plugins, rules, subagents, MCP config, or ignore files.
-- **Wires first-party MCP** - Synapse (shared memory) and Grimoire (just-in-time skill retrieval) auto-merge, secretlessly and non-destructively, into all 25 MCP-capable hosts (JSON, TOML, and YAML config families).
+- **Wires first-party MCP** - Synapse (shared memory) and Grimoire (just-in-time skill retrieval) auto-merge, secretlessly and non-destructively, into all 24 MCP-capable hosts (JSON, TOML, and YAML config families).
 - **Installs deterministically** — dry-run previews, project-scope gating, manifest tracking, generated-file strict-sync, and non-destructive config merges that preserve unknown sibling entries.
 
 ## Supported targets
 
-Twenty-five implemented host targets and the deprecated `openhands` and `windsurf`, ranked 1–5 by how much of the source model maps to native surfaces. The general sync delivers the six general-purpose skills and the first-party MCP wiring; with `--category development` (see [Install behavior](#install-behavior)) full adapters receive the canonical skill catalog, configured external skill packs, and every high-impact manual command; the intentionally limited DSH adapter receives skills only. Commands use a native explicit surface where one exists and an explicit-invocation compatibility skill otherwise.
+Twenty-five implemented host targets and the deprecated `openhands`, ranked 1–5 by how much of the source model maps to native surfaces. The general sync delivers the six general-purpose skills and the first-party MCP wiring; with `--category development` (see [Install behavior](#install-behavior)) full adapters receive the canonical skill catalog, configured external skill packs, and every high-impact manual command; the intentionally limited DSH adapter receives skills only. Commands use a native explicit surface where one exists and an explicit-invocation compatibility skill otherwise.
 
 **Full matrix - per-target surfaces and MCP wiring: [docs/reference/targets.md](docs/reference/targets.md).**
 
@@ -57,7 +57,7 @@ Planned and out-of-scope hosts are listed at the end of [docs/reference/targets.
 ```text
 skills/      - Vanilla Agent Skills, model-invocable by default; a skill is a directory and may carry the reference material its SKILL.md points at
 commands/    - High-impact workflows that require explicit user invocation
-rules/       - Always-on or scoped behavior policy
+rules/       - Always-on behavior policy
 subagents/   - Normalized subagent definitions
 mcps/        - First-party MCP services (synapse, grimoire)
 ignores/     - Project ignore templates
@@ -70,12 +70,13 @@ tests/       - Suites behind `npm test`: build, check, install matrix, MCP wirin
 external/    - Reviewed git-submodule sources; registries decide what is distributed or indexed
 ```
 
-The development profile includes five subagent roles:
+The development profile includes six subagent roles:
 
 | Role | Useful assignment |
 |---|---|
 | `explorer` | Locate and explain code, interfaces, and call paths. |
 | `researcher` | Resolve a question using current primary sources and relevant probes. |
+| `specifier` | Lock behavioral expectations with failing RED specs before implementation. |
 | `worker` | Deliver an implementation or artifact and check its behavior. |
 | `reviewer` | Independently assess a change, design, or assumption. |
 | `verifier` | Run a specific acceptance scenario or substantial test task. |
@@ -100,12 +101,12 @@ node scripts/agent-surface.mjs install --target <t> --scope user --dry-run
 
 - Sync-oriented: existing managed files are overwritten; manifests let stale outputs be pruned on the next install.
 - Ownership comes from every manifest in the install root. An existing file that no manifest claims blocks the install (`UNOWNED_DESTINATION`) instead of being overwritten; move or remove it and rerun. A file several targets own stays until the last owner releases it, and an interrupted install can be rerun to finish.
-- `--target all` at project scope (the default) leaves out the hosts that only install into the home directory (codex, vscode, cursor, antigravity, antigravity-cli, trae, trae-cn, trae-cli) and prints one line for each; name one explicitly, or pass `--dest`, to plan it. `--target all` also leaves out deprecated targets (`openhands`, `windsurf`) at every scope and prints one line for each; naming one still plans or builds it.
+- `--target all` at project scope (the default) leaves out the hosts that only install into the home directory (codex, vscode, cursor, antigravity, antigravity-cli, trae, trae-cn, trae-cli) and prints one line for each; name one explicitly, or pass `--dest`, to plan it. `--target all` also leaves out deprecated targets (`openhands`) at every scope and prints one line for each; naming one still plans or builds it.
 - A plan prints `counts:` per target and a `plan total:` over several; it lists only the files it would write or whose permissions it would change (execute bits only, from the file's own mode) and counts the unchanged ones and the stale paths already gone (`already gone`, apart from `remove`), so a re-run on an installed root is short.
 - Project-only artifacts (`ignores/`) are skipped on user-scope installs — pass `--dest <project>` to write them.
 - A live write to the real scope root needs `--allow-scope-root` (or an explicit `--dest`) after a dry-run.
 - First-party secretless MCPs (Synapse, Grimoire) are generated by default for MCP-capable targets and **merged** into existing host config. Categorized MCPs require their asset category; other external/secret-bearing MCPs require `--category mcps --service <id>`.
-- A full install establishes the general baseline. `--category everything` is the full profile in one command; omitting `--category` is still the general reset. From a clean profile it matches the three steps below. On an existing profile it is a single pass with no intermediate removal: each host keeps the fields its merge does not render (Codex keeps compatible operator fields such as `enabled = false` and `startup_timeout_sec` on a managed entry, which the sequence loses; transport keys such as `url` and `http_headers` are cleared when the entry returns to stdio), resets the fields its renderer writes (Kilo and OpenCode `enabled`; Goose `enabled` and `timeout`), and keeps unmanaged sibling entries. Otherwise `--category external` adds optional general skill packs; `--category development` adds coding workflows, development rules, subagents, and tools; `--category cybersecurity` adds the declared CTF/red-team packs and cybersecurity MCPs; `--category private` remains explicit. To build the profile in steps, run the general install first and then each desired category. A later general install intentionally removes previously managed opt-in files and config entries so the sequence defines the final profile. Large `source-pack` catalogs (`anthropic-cybersecurity-skills`, `rev-skills`, `hack-skills`) are not emitted into startup skill roots and are served just-in-time by Grimoire instead. Grimoire stays one on-demand index over every registered source pack; categories control native files and MCP selection, not row-level visibility inside that index.
+- A full install establishes the general baseline. `--category everything` is the full profile in one command; omitting `--category` is still the general reset. From a clean profile it matches the three steps below. On an existing profile it is a single pass with no intermediate removal: each host keeps the fields its merge does not render (Codex keeps compatible operator fields such as `enabled = false` and `startup_timeout_sec` on a managed entry, which the sequence loses; transport keys such as `url` and `http_headers` are cleared when the entry returns to stdio), resets the fields its renderer writes (Kilo and OpenCode `enabled`; Goose `enabled` and `timeout`), and keeps unmanaged sibling entries. Otherwise `--category external` adds optional general skill packs; `--category development` adds coding workflows, subagents, and tools; `--category cybersecurity` adds the declared CTF/red-team packs and cybersecurity MCPs; `--category private` remains explicit. To build the profile in steps, run the general install first and then each desired category. A later general install intentionally removes previously managed opt-in files and config entries so the sequence defines the final profile. Large `source-pack` catalogs (`anthropic-cybersecurity-skills`, `rev-skills`, `hack-skills`) are not emitted into startup skill roots and are served just-in-time by Grimoire instead. Grimoire stays one on-demand index over every registered source pack; categories control native files and MCP selection, not row-level visibility inside that index.
 - Install manifests in `.agent-surface/<target>-manifest.json` track generated files and owned MCP config entries. Full installs overwrite current generated assets, remove previously owned stale assets, and preserve unknown sibling config entries. Merged host policy fields are persistent operator settings, not reverse-restored lifecycle state.
 
 For all assets with only the two primary MCPs, run the three steps instead of `everything`: the general full sync, then `--category external`, then `--category development,cybersecurity,private --service synapse,grimoire`. The initial full sync removes previously managed optional MCP entries; a service-filtered install by itself is additive and does not uninstall unselected services.
@@ -114,7 +115,7 @@ For all assets with only the two primary MCPs, run the three steps instead of `e
 
 ## First-party MCP services
 
-Built from `mcps/`, installed once, then auto-wired (non-destructive merge) into all 25 MCP-capable hosts across JSON/TOML/YAML config families - see [docs/reference/targets.md](docs/reference/targets.md):
+Built from `mcps/`, installed once, then auto-wired (non-destructive merge) into all 24 MCP-capable hosts across JSON/TOML/YAML config families - see [docs/reference/targets.md](docs/reference/targets.md):
 
 - **Synapse** — shared multi-agent memory + file-lock coordination.
 - **Grimoire** — read-only, just-in-time retrieval over large Agent-Skill packs (`anthropic-cybersecurity-skills`, `rev-skills`, and `hack-skills`) so the model searches instead of loading those catalogs at startup.
@@ -127,7 +128,7 @@ Built from `mcps/`, installed once, then auto-wired (non-destructive merge) into
 
 Architecture-heavy work can stage model independence without the formal ledger: `arch-roadmap` (family A) -> `dev-spec` (fresh family B) -> `dev-core` (family A at xhigh/max) -> pause -> `dev-feature` (family A at lower effort or family C). `dev-core` proves one runnable architectural spine and stops before feature breadth.
 
-`workflow-runtime` treats generated artifacts, skill discovery, provider authentication, permission mode, tool execution, world-state materialization, output shape, and MCP calls as separate gates. Generated subagents take the session's tools and permission mode on every host. Kilo and OpenCode config explicitly disables automatic session sharing. Kimi Code uses terminal Auto mode and the extension's highest persistent mode, YOLO. Codex receives canonical and manual workflows through its standard `.agents/skills` root: canonical skills, including the private `ops-server` skill when installed, allow implicit invocation, while the five committed high-impact workflows set `allow_implicit_invocation: false` and remain available through explicit `$<name>` invocation.
+`workflow-runtime` treats generated artifacts, skill discovery, provider authentication, permission mode, tool execution, world-state materialization, output shape, and MCP calls as separate gates. Generated subagents take the session's tools and permission mode on every host. Kilo and OpenCode config explicitly disables automatic session sharing. Kimi Code uses terminal Auto mode and the extension's highest persistent mode, YOLO. Codex receives canonical and manual workflows through its standard `.agents/skills` root: canonical skills, including the private `ops-server` skill when installed, allow implicit invocation, while the four committed high-impact workflows set `allow_implicit_invocation: false` and remain available through explicit `$<name>` invocation.
 
 ## More
 

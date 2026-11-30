@@ -17,22 +17,13 @@ import {
 
 const buildAll = run(["build", "--target", "all"]);
 
-// A deprecated target leaves `all` visibly, and build refuses it by name instead of writing rules its
-// host cannot load (contract, Selection and Compatibility).
-assert.match(buildAll, /^windsurf: excluded from --target all \(deprecated; not buildable\)$/m);
-assert.equal(existsSync(path.join(root, "dist", "windsurf")), false, "an all-target build writes no deprecated target");
-// openhands is deprecated but buildable, so `all` leaves it out with the plain reason and an explicit build still renders it.
+// A deprecated target leaves `all` visibly, and `openhands` is deprecated but buildable, so `all`
+// leaves it out while an explicit build still renders it.
 assert.match(buildAll, /^openhands: excluded from --target all \(deprecated\)$/m);
 assert.equal(existsSync(path.join(root, "dist", "openhands")), false, "an all-target build writes no deprecated openhands output");
-const windsurfBuild = status(["build", "--target", "windsurf"]);
-assert.notEqual(windsurfBuild.status, 0);
-assert.match(windsurfBuild.stderr, /windsurf is not buildable/);
-assert.equal(existsSync(path.join(root, "dist", "windsurf")), false, "a refused build writes nothing");
-assert.ok(existsSync(path.join(root, "dist", "codex")), "a refused build leaves the existing dist in place");
 run(["build", "--target", "openhands"]);
 assert.ok(existsSync(path.join(root, "dist", "openhands", ".openhands", "mcp.json")), "an explicit openhands build renders its output");
 const generated = files(path.join(root, "dist"));
-
 // Served anthropic packs must not leak into host skill catalogs.
 assert.equal(generated.some((file) => file.includes(`${path.sep}agent-surface-cybersecurity${path.sep}`)), false);
 assert.equal(generated.some((file) => file.includes(`${path.sep}conducting-cloud-penetration-testing${path.sep}`)), false);
@@ -92,11 +83,11 @@ const mustExist = [
   ["trae", path.join(".trae", "user_rules.md")],
   ["trae-cn", path.join(".trae-cn", "agents", "explorer.md")],
   ["trae-cn", path.join(".trae-cn", "skills", "workflow-runtime", "SKILL.md")],
-  ["trae-cn", path.join(".trae-cn", "user_rules", "00-precedence-and-safety.md")],
+  ["trae-cn", path.join(".trae-cn", "user_rules", "agent-surface-core.md")],
   ["trae-cli", path.join(".trae", "agents", "explorer.md")],
   ["trae-cli", path.join(".trae", "skills", "workflow-runtime", "SKILL.md")],
   ["trae-cli", path.join(".trae", "traecli.toml")],
-  ["trae-cli", path.join(".trae", "rules", "00-precedence-and-safety.md")],
+  ["trae-cli", path.join(".trae", "rules", "agent-surface-core.md")],
   ["grok-build", path.join(".grok", "agents", "explorer.md")],
   ["grok-build", path.join(".grok", "AGENTS.md")],
   ["openhands", path.join(".openhands", "mcp.json")],
@@ -201,20 +192,32 @@ assert.match(
   /^disable-model-invocation: true$/m,
 );
 
-// Claude Code gets one always-on document that CLAUDE.md imports, and scoped rules as references; nothing
-// lands in .claude/rules, which VS Code also reads.
+// Claude Code gets one always-on document that CLAUDE.md imports, and Codex one AGENTS.md; each carries
+// every rule whole. Nothing lands in .claude/rules, which VS Code also reads, and no rule is a reference.
 const claudeRules = readFileSync(path.join(root, "dist", "claude-code", ".claude", "agent-surface", "rules.md"), "utf8");
-assert.match(claudeRules, /^## 00-precedence-and-safety\.mdc$/m);
-assert.doesNotMatch(claudeRules, /^## 10-python\.mdc$/m);
-assert.ok(existsSync(path.join(root, "dist", "claude-code", ".claude", "agent-surface", "references", "rules", "10-python.md")));
+const codexInstructions = readFileSync(path.join(root, "dist", "codex", ".codex", "AGENTS.md"), "utf8");
+const ruleSources = readdirSync(path.join(root, "rules")).filter((name) => name.endsWith(".md")).sort();
+assert.ok(ruleSources.length > 0, "rules/ holds rule sources");
+for (const name of ruleSources) {
+  const ruleText = readFileSync(path.join(root, "rules", name), "utf8").trim();
+  for (const [label, document] of [["claude-code", claudeRules], ["codex", codexInstructions]]) {
+    assert.ok(document.includes(`## ${name}\n\n${ruleText}\n`), `${label}: the rules document carries ${name} whole`);
+  }
+}
+for (const [label, document] of [["claude-code", claudeRules], ["codex", codexInstructions]]) {
+  assert.ok(
+    document.indexOf("## tool.md\n") < document.indexOf("## code.md\n"),
+    `${label}: tool.md appears before code.md in bundled rules`,
+  );
+  assert.ok(
+    document.indexOf("## tool.md\n") < document.indexOf("## core.md\n"),
+    `${label}: tool.md appears before core.md in bundled rules`,
+  );
+}
+assert.equal(existsSync(path.join(root, "dist", "claude-code", ".claude", "agent-surface", "references")), false);
 assert.equal(existsSync(path.join(root, "dist", "claude-code", ".claude", "rules")), false);
 
-// Substitute-policy contract lands in always-on Codex instructions + verify-test skill.
-const codexInstructions = readFileSync(path.join(root, "dist", "codex", ".codex", "AGENTS.md"), "utf8");
-assert.match(codexInstructions, /SUBSTITUTE_JUSTIFICATION/);
-assert.match(codexInstructions, /A test substitute stands in for something the code under test calls/);
-assert.doesNotMatch(codexInstructions, /## 04-cybersecurity\.mdc/);
-assert.doesNotMatch(codexInstructions, /## 10-python\.mdc/);
+// The substitute-policy contract lands in the verify-test skill.
 const codexVerifyTest = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "verify-test", "SKILL.md"), "utf8");
 assert.match(codexVerifyTest, /No substitute-backed proof of a replaced boundary/);
 
@@ -250,8 +253,8 @@ for (const [target, adapter] of Object.entries(targets)) {
 const roleNames = async (target) => (await subagentOutputs(targets[target])).map((output) => path.basename(output.source, ".md")).sort();
 // Droid's built-in explorer and worker run on its light and medium subagent models, and a custom droid of
 // the same name replaces the built-in and runs on the parent's model (droid 1.12.1), so neither is generated.
-assert.deepEqual(await roleNames("droid"), ["researcher", "reviewer", "verifier"]);
-assert.deepEqual(await roleNames("deepagents"), ["explorer", "researcher", "reviewer", "verifier", "worker"]);
+assert.deepEqual(await roleNames("droid"), ["researcher", "reviewer", "specifier", "verifier"]);
+assert.deepEqual(await roleNames("deepagents"), ["explorer", "researcher", "reviewer", "specifier", "verifier", "worker"]);
 
 // First-party MCP auto-wire across host config families (sample of each shape).
 const mcpAbs = {

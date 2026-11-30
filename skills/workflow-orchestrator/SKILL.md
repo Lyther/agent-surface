@@ -1,6 +1,6 @@
 ---
 name: workflow-orchestrator
-description: "Run risk-adaptive development, review, multi-agent, and release workflows with runtime preflight, bounded retries, liveness checks, isolated writers, and evidence-backed handoffs."
+description: "Use when coordinating multi-step, reviewed, or orchestrated workflows with runtime preflight, bounded retries, liveness checks, and clean handoffs."
 ---
 
 ## Objective
@@ -9,7 +9,7 @@ Control the execution shape without becoming the implementer, reviewer, or relea
 
 ## 1. Admission Control (required)
 
-Run `ops-flow` against the request and repository evidence, and record its routing object before spawning anything. The default route and the signals for leaving it live in the `boot-workflow` map; do not restate them here. Follow exactly one profile:
+Use the `ops-flow` skill on the request and repository evidence, and record its routing object before spawning anything. The default route and the signals for leaving it live in the `boot-workflow` map; do not restate them here. Follow exactly one profile:
 
 ```text
 direct      -> return to the current session for the bounded edit
@@ -19,10 +19,10 @@ orchestrated-> BOSS -> isolated workers -> integration -> reviewer using workflo
 release     -> freeze candidate -> build/prove -> independent release QA using workflow.v3 when durable state is needed
 audit       -> read-only QA/analysis; no implementation without a new route decision
 parallel    -> bounded read-only probes or isolated proposals; one owner consolidates
-ship        -> route to the requested shipping command after accepted evidence exists
+ship        -> route to the requested ship-* command or skill after accepted evidence exists
 ```
 
-- `direct` or `standard`: collapse the workflow immediately; never open `.agent-surface/workflows/` merely because this command was invoked.
+- `direct` or `standard`: collapse the workflow immediately; never open `.agent-surface/workflows/` merely because this skill was invoked.
 - `reviewed`: a lightweight loop whose handoff is the Git diff and check output. Create no BOSS, judger, or rescue artifacts. Allow at most two rework cycles (three review rounds); repeated disagreement needs a human decision or a fresh route classification.
 - Only `orchestrated` and `release` may create or rehydrate the formal workflow ledger.
 
@@ -39,14 +39,14 @@ Filescope:
 Acceptance checks:
 ```
 
-For an orchestrated or release run, invoke `workflow-boss` (at most five tasks per batch, normally three or fewer). BOSS must prove that at least two writable tasks are independent and isolated, or that the run needs durable long-running/release state a lightweight loop cannot preserve safely; otherwise downgrade to `reviewed` or `standard`.
+For an orchestrated or release run, use the `workflow-boss` skill (at most five tasks per batch, normally three or fewer). BOSS must prove that at least two writable tasks are independent and isolated, or that the run needs durable long-running/release state a lightweight loop cannot preserve safely; otherwise downgrade to `reviewed` or `standard`.
 
 ## 3. Runtime
 
 - Use the current runtime's native subagent or agent-manager tools first when they can select the required model, isolate the task, and materialize the required artifact; never open a terminal merely to launch another copy of the current runtime. For example, a Kilo VS Code driver queries `agent_manager_models` and launches through `agent_manager`; Kilo CLI uses its native `task` subagents when they fit.
 - Use an external headless runtime when native delegation lacks a required model or capability, or when a different provider family materially improves independence. Provider diversity is optional for ordinary work and valuable for independent high-risk review only after operational fit is proven; start from the current dated recommendation table in `ops-swarm`.
 - Before assigning any external/headless runtime, verify the exact candidate with `workflow-runtime`. The probe must read an exact repository path, identify a verifiable symbol or value, run a harmless repository command, (for writers) create a scratch edit and return a diff, materialize the required output artifact, and report the actual model/runtime identity and output shape. Chat success is not a worker preflight; a runtime that cannot materialize its handoff is ineligible for that role.
-- Full-execution consent covers the external service calls, provider probes, live installs, and networked launches the task requires. Inject only the named credential the selected provider needs; never print secrets, dump `.env`, or send raw customer data or unrelated repository content.
+- Inject only the named credential the selected provider needs; never print secrets, dump `.env`, or send raw customer data or unrelated repository content.
 - Select by, in order: driver-native delegation with adequate model, isolation, and artifact control; tool and repository fit; privacy and authorization fit; task quality; liveness and reliability; latency and cost; provider-family independence when review independence matters. Never infer capability from a model name, extension login, prior snapshot, or provider reputation.
 
 ## 4. Execute the Profile
@@ -95,14 +95,14 @@ Do not freeze or prove every intermediate patch. A failed acceptance invalidates
 
 For formal `orchestrated` or `release` sessions, create `.agent-surface/workflows/<run_id>/agents.json` with `schema_version: workflow.monitor.v2`, holding run-level retry/review policy (`max_review_cycles` counts rework cycles, so its maximum of 2 means three review rounds) and per-agent liveness budgets. It is mutable monitor state, not product evidence, and never committed. A `reviewed` loop enforces the same budgets through the host's native session controls and concise progress updates, without opening a formal ledger for monitor state.
 
-Default budgets unless repository evidence justifies another value:
+Default liveness heuristics (scale `No-progress timeout` and `Role timeout` to the repo's actual build/test duration rather than terminating active builds early):
 
 | Role | First materialized output | No-progress timeout | Role timeout |
 | --- | ---: | ---: | ---: |
-| plan/BOSS | 2 min | 3 min | 10 min |
-| worker | 3 min | 5 min | 40 min |
-| reviewer/QA | 3 min | 5 min | 15 min |
-| judger/rescue | 2 min | 3 min | 10 min |
+| plan/BOSS | ~2 min | ~3 min | ~10 min |
+| worker | ~3 min | ~5 min | ~40 min |
+| reviewer/QA | ~3 min | ~5 min | ~15 min |
+| judger/rescue | ~2 min | ~3 min | ~10 min |
 
 A progress event references real activity: an inspected file, a materialized plan/diff/artifact, a command start or finish, a check result, or a blocker. Repeated prose such as "still working" is not progress.
 
@@ -134,7 +134,7 @@ State: developing|verifying|reviewing|acceptance|done|blocked|stalled
 Owner: <role/runtime>
 Materialized: <diff/artifact/check ref or none>
 Elapsed: <wall time>
-Next: <command/action or human decision>
+Next: <skill, command, action, or human decision>
 ```
 
 ## Anti-Patterns

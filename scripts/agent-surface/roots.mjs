@@ -298,12 +298,6 @@ export function kiloRuleRoot(context) {
   return context.scope === "user" ? path.join(".config", "kilo", "rules") : path.join(".kilo", "rules");
 }
 
-export function kiloRuleReferenceRoot(context) {
-  return context.scope === "user"
-    ? path.join(".config", "kilo", "references", "rules")
-    : path.join(".kilo", "references", "rules");
-}
-
 export function kiloAgentRoot(context) {
   return context.scope === "user" ? path.join(".config", "kilo", "agents") : path.join(".kilo", "agents");
 }
@@ -387,30 +381,6 @@ export function openhandsConfigRoot() {
 
 export function openhandsMcpPath() {
   return path.join(".openhands", "mcp.json");
-}
-
-export function windsurfWorkflowRoot(context) {
-  return context.scope === "user" ? path.join(".codeium", "windsurf", "global_workflows") : path.join(".windsurf", "workflows");
-}
-
-export function windsurfConfigRoot(context) {
-  return context.scope === "user" ? path.join(".codeium", "windsurf") : ".windsurf";
-}
-
-export function windsurfMcpPath(context) {
-  return context.scope === "user"
-    ? path.join(".codeium", "windsurf", "mcp_config.json")
-    : path.join(".windsurf", "mcp_config.json");
-}
-
-export function windsurfRulePath(context) {
-  return context.scope === "user"
-    ? path.join(".codeium", "windsurf", "memories", "global_rules.md")
-    : path.join(".devin", "rules", "agent-surface.md");
-}
-
-export function windsurfSkillRoot(context) {
-  return context.scope === "user" ? path.join(".codeium", "windsurf", "skills") : path.join(".windsurf", "skills");
 }
 
 export const gooseSkillRoot = sharedAgentSkillRoot;

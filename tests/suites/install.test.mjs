@@ -134,7 +134,7 @@ planHas(clinePlan, [
   /^target: cline$/m,
   /\.cline\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/,
   /\.clinerules\/workflows\/ops-nuke\.md <- commands\/ops-nuke\.md/,
-  /\.clinerules\/agent-surface\.md <- rules\/\*\.mdc/,
+  /\.clinerules\/agent-surface\.md <- rules\/\*\.md/,
   /\.cline\/agents\/explorer\.yaml <- subagents\/explorer\.md/,
   /\.agent-surface\/cline-manifest\.json/,
 ], "cline");
@@ -157,15 +157,16 @@ planLacks(clineUserMcpPlan, [
 ], "cline user mcps without Cline in Cursor or Windsurf");
 rmSync(clineUserMcpDest, { recursive: true, force: true });
 
+const kiloRuleNames = ["code", "core", "git", "hitl", "repository", "task", "test", "tool"];
 const kiloPlan = dryRun("kilo", ["--category", "development"]);
 planHas(kiloPlan, [
   /\.kilo\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/,
   /\.kilo\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/,
-  /\.kilo\/rules\/03-project-defaults\.md <- rules\/03-project-defaults\.mdc/,
+  /\.kilo\/rules\/agent-surface-repository\.md <- rules\/repository\.md/,
   /\.kilo\/agents\/explorer\.md <- subagents\/explorer\.md/,
-  /kilo\.jsonc instructions \+= \.kilo\/rules\/02-agent-workflow\.md/,
+  new RegExp(`kilo\\.jsonc instructions \\+= ${kiloRuleNames.map((name) => `\\.kilo/rules/agent-surface-${name}\\.md`).join(", ")}$`, "m"),
 ], "kilo");
-planLacks(kiloPlan, [/^  AGENTS\.md <- rules\/\*\.mdc$/m, /kilo\.jsonc instructions \+= .*14-shell/], "kilo");
+planLacks(kiloPlan, [/^  AGENTS\.md <- rules\/\*\.md$/m], "kilo");
 
 const kimiCodeDevelopmentPlan = dryRun("kimi-code", ["--category", "development"]);
 planHas(kimiCodeDevelopmentPlan, [
@@ -362,9 +363,11 @@ planHas(kiroPlan, [
   /\.kiro\/settings\/mcp\.json MCP \+= grimoire, synapse/,
 ], "kiro");
 
-const geminiPlan = status(["install", "--target", "gemini-cli", "--dest", ownTmp("gemini"), "--dry-run"]);
-assert.notEqual(geminiPlan.status, 0);
-assert.match(`${geminiPlan.stdout}${geminiPlan.stderr}`, /unsupported install target: gemini-cli/);
+for (const retired of ["gemini-cli", "windsurf"]) {
+  const retiredPlan = status(["install", "--target", retired, "--dest", ownTmp(retired), "--dry-run"]);
+  assert.notEqual(retiredPlan.status, 0);
+  assert.match(`${retiredPlan.stdout}${retiredPlan.stderr}`, new RegExp(`unsupported install target: ${retired}`));
+}
 
 for (const [target, patterns] of [
   ["claude-code", [/\.claude\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/, /\.claude\/agents\/explorer\.md <- subagents\/explorer\.md/]],
@@ -795,8 +798,8 @@ SUBSTITUTE_JUSTIFICATION
 }
 
 // SUBSTITUTE_JUSTIFICATION
-// - substitute: retired Gemini/VSCodium manifests and config in a disposable user root
-// - replaces: real profiles previously managed by the removed Gemini and VSCodium targets, including a stale path now owned by Kilo
+// - substitute: retired Gemini, VSCodium and Windsurf manifests and config in a disposable user root
+// - replaces: real profiles previously managed by the removed Gemini, VSCodium and Windsurf targets, including a stale path now owned by Kilo
 // - necessity: retirement cleanup needs exact historical ownership without deleting the operator's editor profile
 // - real-option: the production all-target installer and filesystem are used; only the old profile state is seeded
 // - proof-limit: proves owned file/config cleanup, not VSCodium runtime behavior
@@ -863,13 +866,30 @@ writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "grok-build-manif
   managed: [],
   config_entries: [{ path: retiredGrokMcpRel, format: "mcpServers", ids: ["old-owned"] }],
 }, null, 2)}\n`);
+const retiredWindsurfRel = path.join(".codeium", "windsurf", "skills", "old-owned", "SKILL.md");
+const retiredWindsurfUnownedRel = path.join(".codeium", "windsurf", "skills", "keep-user", "SKILL.md");
+const retiredWindsurfMcpRel = path.join(".codeium", "windsurf", "mcp_config.json");
+for (const rel of [retiredWindsurfRel, retiredWindsurfUnownedRel]) mkdirSync(path.join(retiredVscodiumDest, path.dirname(rel)), { recursive: true });
+writeFileSync(path.join(retiredVscodiumDest, retiredWindsurfRel), "remove\n");
+writeFileSync(path.join(retiredVscodiumDest, retiredWindsurfUnownedRel), "keep\n");
+writeFileSync(path.join(retiredVscodiumDest, retiredWindsurfMcpRel), `${JSON.stringify({
+  mcpServers: { existing: { command: "keep" }, "old-owned": { command: "remove" } },
+}, null, 2)}\n`);
+writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "windsurf-manifest.json"), `${JSON.stringify({
+  target: "windsurf",
+  scope: "user",
+  managed: [{ target: "windsurf", output: retiredWindsurfRel, source: "retired" }],
+  config_entries: [{ path: retiredWindsurfMcpRel, format: "mcpServers", ids: ["old-owned"] }],
+}, null, 2)}\n`);
 const retiredVscodiumPlan = run(["install", "--target", "all", "--scope", "user", "--dest", retiredVscodiumDest, "--dry-run"]);
 assert.match(retiredVscodiumPlan, /planned stale managed paths retained for other owners:/);
 assert.match(retiredVscodiumPlan, new RegExp(liveKiloConfigRel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 run(["install", "--target", "all", "--scope", "user", "--dest", retiredVscodiumDest]);
 assert.equal(existsSync(path.join(retiredVscodiumDest, retiredOwnedRel)), false);
 assert.equal(existsSync(path.join(retiredVscodiumDest, retiredGeminiRel)), false);
+assert.equal(existsSync(path.join(retiredVscodiumDest, retiredWindsurfRel)), false);
 assert.equal(readFileSync(path.join(retiredVscodiumDest, retiredUnownedRel), "utf8"), "keep\n");
+assert.equal(readFileSync(path.join(retiredVscodiumDest, retiredWindsurfUnownedRel), "utf8"), "keep\n");
 assert.equal(
   readFileSync(sharedLiveSkillPath, "utf8"),
   sharedLiveSkill,
@@ -883,7 +903,7 @@ assert.equal(
 const retiredMcp = JSON.parse(readFileSync(path.join(retiredVscodiumDest, retiredMcpRel), "utf8"));
 assert.equal(retiredMcp.servers.existing.command, "keep");
 assert.equal(Object.hasOwn(retiredMcp.servers, "old-owned"), false);
-for (const route of [retiredGeminiMcpRel, retiredGrokMcpRel]) {
+for (const route of [retiredGeminiMcpRel, retiredGrokMcpRel, retiredWindsurfMcpRel]) {
   const config = JSON.parse(readFileSync(path.join(retiredVscodiumDest, route), "utf8"));
   assert.equal(config.mcpServers.existing.command, "keep");
   assert.equal(Object.hasOwn(config.mcpServers, "old-owned"), false);
@@ -1299,7 +1319,7 @@ const userScopeEnv = { ...process.env, HOME: userScopeHome, XDG_CONFIG_HOME: pat
 const clineUserScope = status(["install", "--target", "cline", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(clineUserScope.status, 0, `${clineUserScope.stdout}${clineUserScope.stderr}`);
 assert.match(clineUserScope.stdout, /\.cline\/skills\/ops-ask\/SKILL\.md <- skills\/ops-ask\/SKILL\.md/);
-assert.match(clineUserScope.stdout, /Documents\/Cline\/Rules\/agent-surface\.md <- rules\/\*\.mdc/);
+assert.match(clineUserScope.stdout, /Documents\/Cline\/Rules\/agent-surface\.md <- rules\/\*\.md/);
 assert.doesNotMatch(clineUserScope.stdout, /workflow-boss|ops-nuke|agents\/explorer\.yaml/);
 assert.match(clineUserScope.stdout, /\.cline\/data\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
 assert.match(clineUserScope.stdout, /Code\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
@@ -1313,20 +1333,20 @@ const clineDevelopmentUserScope = status(
 assert.equal(clineDevelopmentUserScope.status, 0, `${clineDevelopmentUserScope.stdout}${clineDevelopmentUserScope.stderr}`);
 assert.match(clineDevelopmentUserScope.stdout, /\.cline\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/);
 assert.match(clineDevelopmentUserScope.stdout, /Documents\/Cline\/Workflows\/ops-nuke\.md <- commands\/ops-nuke\.md/);
-assert.match(clineDevelopmentUserScope.stdout, /Documents\/Cline\/Rules\/references\/rules\/14-shell\.md <- rules\/14-shell\.mdc/);
+assert.match(clineDevelopmentUserScope.stdout, /Documents\/Cline\/Rules\/agent-surface\.md <- rules\/\*\.md/);
 assert.match(clineDevelopmentUserScope.stdout, /\.cline\/agents\/explorer\.yaml <- subagents\/explorer\.md/);
 
 const kiloUserScope = status(["install", "--target", "kilo", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(kiloUserScope.status, 0, `${kiloUserScope.stdout}${kiloUserScope.stderr}`);
 assert.match(kiloUserScope.stdout, /\.kilo\/skills\/ops-ask\/SKILL\.md <- skills\/ops-ask\/SKILL\.md/);
-assert.doesNotMatch(kiloUserScope.stdout, /\.config\/kilo\/AGENTS\.md <- rules\/\*\.mdc/);
-assert.match(kiloUserScope.stdout, /\.config\/kilo\/rules\/00-precedence-and-safety\.md <- rules\/00-precedence-and-safety\.mdc/);
-assert.match(kiloUserScope.stdout, /\.config\/kilo\/rules\/01-response-style\.md <- rules\/01-response-style\.mdc/);
-assert.doesNotMatch(kiloUserScope.stdout, /workflow-boss|ops-nuke|references\/rules\/14-shell|agents\/explorer\.md/);
-assert.match(kiloUserScope.stdout, /\.config\/kilo\/kilo\.jsonc instructions \+= ~\/\.config\/kilo\/rules\/00-precedence-and-safety\.md, ~\/\.config\/kilo\/rules\/01-response-style\.md/);
+assert.doesNotMatch(kiloUserScope.stdout, /\.config\/kilo\/AGENTS\.md <- rules\/\*\.md/);
+for (const name of kiloRuleNames) {
+  assert.match(kiloUserScope.stdout, new RegExp(`\\.config/kilo/rules/agent-surface-${name}\\.md <- rules/${name}\\.md`));
+}
+assert.doesNotMatch(kiloUserScope.stdout, /workflow-boss|ops-nuke|agents\/explorer\.md/);
+assert.match(kiloUserScope.stdout, new RegExp(`\\.config/kilo/kilo\\.jsonc instructions \\+= ${kiloRuleNames.map((name) => `~/\\.config/kilo/rules/agent-surface-${name}\\.md`).join(", ")}$`, "m"));
 assert.doesNotMatch(kiloUserScope.stdout, /skills\.paths/);
 assert.doesNotMatch(kiloUserScope.stdout, /permission\.skill/);
-assert.doesNotMatch(kiloUserScope.stdout, /kilo\.jsonc instructions \+= .*14-shell/);
 assert.match(kiloUserScope.stdout, /kilo\.jsonc permission := \{"\*":"allow"\}/);
 assert.match(kiloUserScope.stdout, /kilo\.jsonc share := "disabled"/);
 assert.match(kiloUserScope.stdout, /\.kilocodeignore \(project-scope only\)/);
@@ -1338,9 +1358,9 @@ const kiloDevelopmentUserScope = status(
 assert.equal(kiloDevelopmentUserScope.status, 0, `${kiloDevelopmentUserScope.stdout}${kiloDevelopmentUserScope.stderr}`);
 assert.match(kiloDevelopmentUserScope.stdout, /\.kilo\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/);
 assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/);
-assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/references\/rules\/14-shell\.md <- rules\/14-shell\.mdc/);
+assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/rules\/agent-surface-test\.md <- rules\/test\.md/);
 assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/agents\/explorer\.md <- subagents\/explorer\.md/);
-assert.match(kiloDevelopmentUserScope.stdout, /kilo\.jsonc instructions \+= ~\/\.config\/kilo\/rules\/02-agent-workflow\.md, .*~\/\.config\/kilo\/rules\/06-test-policy\.md/);
+assert.match(kiloDevelopmentUserScope.stdout, /kilo\.jsonc instructions \+= ~\/\.config\/kilo\/rules\/agent-surface-code\.md, .*~\/\.config\/kilo\/rules\/agent-surface-test\.md/);
 
 const kimiCodeHome = path.join(userScopeHome, "custom-kimi-home");
 const kimiCodeUserScope = status(["install", "--target", "kimi-code", "--scope", "user", "--dry-run"], {
@@ -1365,8 +1385,8 @@ assert.doesNotMatch(claudeUserScope.stdout, /\.claude\/agents\/explorer\.md/);
 const openhandsUserScope = status(["install", "--target", "openhands", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(openhandsUserScope.status, 0, `${openhandsUserScope.stdout}${openhandsUserScope.stderr}`);
 assert.match(openhandsUserScope.stdout, /\.agents\/skills\/ops-ask\/SKILL\.md <- skills\/ops-ask\/SKILL\.md/);
-assert.match(openhandsUserScope.stdout, /\.openhands\/skills\/agent-surface-rules\.md <- rules\/\*\.mdc/);
-assert.doesNotMatch(openhandsUserScope.stdout, /workflow-boss|references\/rules\/10-python/);
+assert.match(openhandsUserScope.stdout, /\.openhands\/skills\/agent-surface-rules\.md <- rules\/\*\.md/);
+assert.doesNotMatch(openhandsUserScope.stdout, /workflow-boss|references\/rules/);
 assert.match(openhandsUserScope.stdout, /\.openhands\/mcp\.json MCP \+= grimoire, synapse/);
 rmSync(userScopeHome, { recursive: true, force: true });
 
@@ -1392,7 +1412,9 @@ rmSync(invalidKiloDest, { recursive: true, force: true });
 
 const existingKiloDest = ownTmp("kilo-existing");
 rmSync(existingKiloDest, { recursive: true, force: true });
-mkdirSync(existingKiloDest, { recursive: true });
+mkdirSync(path.join(existingKiloDest, ".kilo", "rules"), { recursive: true });
+// The operator's own rule named like one of agent-surface's stays as written, and so does its entry.
+writeFileSync(path.join(existingKiloDest, ".kilo", "rules", "core.md"), "the operator's core rule\n");
 writeFileSync(
   path.join(existingKiloDest, "kilo.jsonc"),
   [
@@ -1400,12 +1422,15 @@ writeFileSync(
     "  // keep this comment",
     "  \"instructions\": [",
     "    \"./existing-rule.md\",",
+    "    \".kilo/rules/core.md\",",
     "    \".kilo/rules/agent-surface.md\",",
     "    \".kilo/rules/00-core.md\",",
     "    \".kilo/rules/10-python.md\",",
     "    \".kilo/rules/10-lang-python.md\",",
     "    \".kilo/rules/14-shell.md\",",
     "    \".kilo/rules/14-lang-shell.md\",",
+    "    \".kilo/rules/00-precedence-and-safety.md\",",
+    "    \".kilo/rules/06-test-policy.md\",",
     "  ],",
     "  \"marker\": \",]\",",
     "  \"share\": \"manual\",",
@@ -1428,9 +1453,13 @@ assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/agent-surface\.md"/);
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/00-core\.md"/);
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/10-python\.md"/);
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/10-lang-python\.md"/);
-assert.match(mergedKiloConfig, /"\.kilo\/rules\/00-precedence-and-safety\.md"/);
-assert.match(mergedKiloConfig, /"\.kilo\/rules\/01-response-style\.md"/);
+assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/00-precedence-and-safety\.md"/, "a replaced rule's entry goes");
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/06-test-policy\.md"/);
+assert.match(mergedKiloConfig, /"\.kilo\/rules\/agent-surface-core\.md"/);
+assert.match(mergedKiloConfig, /"\.kilo\/rules\/agent-surface-tool\.md"/);
+assert.match(mergedKiloConfig, /"\.kilo\/rules\/agent-surface-code\.md"/, "a general install registers every rule");
+assert.match(mergedKiloConfig, /"\.kilo\/rules\/core\.md"/, "the operator's entry stays");
+assert.equal(readFileSync(path.join(existingKiloDest, ".kilo", "rules", "core.md"), "utf8"), "the operator's core rule\n");
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/14-shell\.md"/);
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/14-lang-shell\.md"/);
 rmSync(existingKiloDest, { recursive: true, force: true });
@@ -1445,8 +1474,7 @@ const inlineKiloConfig = JSON.parse(readFileSync(path.join(inlineKiloDest, "kilo
 assert.deepEqual(inlineKiloConfig.instructions, [
   "./existing-rule.md",
   "./rules/00-precedence-and-safety.md",
-  ".kilo/rules/00-precedence-and-safety.md",
-  ".kilo/rules/01-response-style.md",
+  ...kiloRuleNames.map((name) => `.kilo/rules/agent-surface-${name}.md`),
 ]);
 assert.equal(Object.hasOwn(inlineKiloConfig, "skills"), false);
 assert.deepEqual(inlineKiloConfig.permission, { "*": "allow" });
@@ -1457,34 +1485,38 @@ rmSync(inlineKiloDest, { recursive: true, force: true });
 // Kilo resolves a relative user-config instruction against the project directory, so the
 // `./rules/<rule>.md` entries earlier user installs wrote never loaded ~/.config/kilo/rules
 // (Kilo CLI 7.8.8). A user install swaps them for home paths and keeps the operator's own entries, a home-path one included.
+// It also drops the home-path entries earlier installs wrote for the rules the Markdown rules replaced,
+// and keeps a `./rules/<name>.md` entry that shares a current rule's name: no install wrote that form for it.
 const kiloUserMigrationRoot = ownTmp("kilo-user-migration");
 rmSync(kiloUserMigrationRoot, { recursive: true, force: true });
 mkdirSync(path.join(kiloUserMigrationRoot, ".config", "kilo"), { recursive: true });
 writeFileSync(path.join(kiloUserMigrationRoot, ".config", "kilo", "kilo.jsonc"), `${JSON.stringify({
-  instructions: ["./my-rule.md", "~/.config/kilo/rules/10-python.md", "./rules/00-precedence-and-safety.md", "./rules/01-response-style.md", "./rules/14-lang-shell.md"],
+  instructions: [
+    "./my-rule.md",
+    "~/.config/kilo/rules/10-python.md",
+    "~/.config/kilo/rules/00-precedence-and-safety.md",
+    "./rules/core.md",
+    "./rules/00-precedence-and-safety.md",
+    "./rules/01-response-style.md",
+    "./rules/14-lang-shell.md",
+  ],
 }, null, 2)}\n`);
 const kiloUserMigrationConfig = () => JSON.parse(readFileSync(path.join(kiloUserMigrationRoot, ".config", "kilo", "kilo.jsonc"), "utf8")).instructions;
 const kiloDoctor = () => run(["doctor"], { env: { ...process.env, HOME: kiloUserMigrationRoot } });
 assert.match(kiloDoctor(), /^kilo-config: present \(rule entries never load; rerun a general user install\)$/m);
 const kiloUserMigration = run(["install", "--target", "kilo", "--scope", "user", "--category", "rules", "--dest", kiloUserMigrationRoot]);
 assert.match(kiloUserMigration, /kilo\.jsonc instructions -= .*\.\/rules\/00-precedence-and-safety\.md/);
-assert.deepEqual(kiloUserMigrationConfig(), [
+const kiloUserRules = [
   "./my-rule.md",
   "~/.config/kilo/rules/10-python.md",
-  "~/.config/kilo/rules/00-precedence-and-safety.md",
-  "~/.config/kilo/rules/01-response-style.md",
-]);
+  "./rules/core.md",
+  ...kiloRuleNames.map((name) => `~/.config/kilo/rules/agent-surface-${name}.md`),
+];
+assert.deepEqual(kiloUserMigrationConfig(), kiloUserRules);
 assert.match(kiloDoctor(), /^kilo-config: present \(rules configured\)$/m);
-// A general user install after a development one prunes the development entries by home path.
+// A development install registers the same rules, by the same home paths.
 run(["install", "--target", "kilo", "--scope", "user", "--category", "development", "--dest", kiloUserMigrationRoot]);
-assert.ok(kiloUserMigrationConfig().includes("~/.config/kilo/rules/06-test-policy.md"), "development rules are registered by home path");
-run(["install", "--target", "kilo", "--scope", "user", "--dest", kiloUserMigrationRoot]);
-assert.deepEqual(kiloUserMigrationConfig(), [
-  "./my-rule.md",
-  "~/.config/kilo/rules/10-python.md",
-  "~/.config/kilo/rules/00-precedence-and-safety.md",
-  "~/.config/kilo/rules/01-response-style.md",
-]);
+assert.deepEqual(kiloUserMigrationConfig(), kiloUserRules);
 rmSync(kiloUserMigrationRoot, { recursive: true, force: true });
 
 // Regression: MCP commands must be ABSOLUTE at install time. Hosts posix_spawn the stdio
@@ -2100,7 +2132,6 @@ const mergeFixtures = [
   { target: "kiro", rel: ".kiro/settings/mcp.json", root: "mcpServers", pre: { mcpServers: { existing: { command: "local-existing", args: ["--keep"] } } } },
   { target: "copilot", scope: "user", rel: ".copilot/mcp-config.json", root: "mcpServers", pre: { mcpServers: { existing: { command: "local-existing", args: ["--keep"] } } } },
   { target: "vscode", rel: path.join(clineIdeUserDataRoot("Code"), "User", "mcp.json"), root: "servers", pre: { servers: { existing: { type: "stdio", command: "local-existing", args: ["--keep"] } } } },
-  { target: "windsurf", rel: ".windsurf/mcp_config.json", root: "mcpServers", pre: { mcpServers: { existing: { command: "local-existing", args: ["--keep"] } } } },
   {
     target: "zed", rel: ".zed/settings.json", root: "context_servers", pre: { context_servers: { existing: { command: "local-existing", args: ["--keep"] } }, theme: "mono" },
     keep: (parsed) => assert.equal(parsed.theme, "mono", "zed non-mcp settings preserved")
@@ -2243,7 +2274,7 @@ for (const fx of [
   try {
     run(["install", "--target", "trae", "--scope", "project", "--dest", dest]);
     assert.equal(existsSync(path.join(dest, ".trae", "agents", "explorer.md")), false);
-    const nativeRule = readFileSync(path.join(dest, ".trae", "rules", "00-precedence-and-safety.md"), "utf8");
+    const nativeRule = readFileSync(path.join(dest, ".trae", "rules", "agent-surface-core.md"), "utf8");
     assert.match(nativeRule, /^alwaysApply: true$/m);
     assert.equal(existsSync(path.join(dest, ".trae", "user_rules.md")), false, "no Trae edition reads a project user_rules.md");
     run(["install", "--target", "trae", "--scope", "project", "--dest", dest, "--category", "development"]);
@@ -2269,14 +2300,14 @@ for (const fx of [
     assert.equal(parsed.default_permissions, ":danger-full-access");
     assert.equal(parsed.profile.default.model, "keep-me");
     assert.equal(parsed.mcp_servers.synapse.command, path.join(os.homedir(), ".local", "bin", "synapse-bridge"));
-    assert.match(readFileSync(path.join(dest, ".trae", "rules", "00-precedence-and-safety.md"), "utf8"), /^alwaysApply: true$/m,
+    assert.match(readFileSync(path.join(dest, ".trae", "rules", "agent-surface-core.md"), "utf8"), /^alwaysApply: true$/m,
       "Trae CLI user rules go to the ~/.trae/rules folder it loads");
     assert.equal(existsSync(path.join(dest, ".trae", "user_rules.md")), false, "the CLI does not read the IDE's user_rules.md");
     run(args);
     assert.equal(readFileSync(configPath, "utf8"), config, "Trae user config re-merge is idempotent");
     run([...args, "--category", "development"]);
-    assert.match(readFileSync(path.join(dest, ".trae", "rules", "10-python.md"), "utf8"), /^globs:/m, "scoped rules keep their globs");
-    assert.equal(existsSync(path.join(dest, ".trae", "references", "rules", "10-python.md")), true, "scoped references are written");
+    assert.match(readFileSync(path.join(dest, ".trae", "rules", "agent-surface-code.md"), "utf8"), /^alwaysApply: true$/m, "a development install writes every rule too");
+    assert.equal(existsSync(path.join(dest, ".trae", "references")), false, "no rule is written as a reference");
   } finally {
     rmSync(dest, { recursive: true, force: true });
   }
@@ -2645,6 +2676,7 @@ try {
   // its own — its package is handed to the host's own plugin manager — so it is skipped rather than
   // written somewhere invented. Asserted explicitly so the skip stays deliberate. A deprecated
   // target stays out of `all` too, and the plan says so.
+  const planTargets = (output) => [...output.matchAll(/^target: (\S+)$/gm)].map((match) => match[1]);
   const deprecated = Object.entries(JSON.parse(readFileSync(path.join(root, "registry", "targets.json"), "utf8")).in_scope)
     .filter(([, entry]) => entry.status === "deprecated")
     .map(([target]) => target);
@@ -2656,6 +2688,7 @@ try {
     assert.match(allTargetsInstall, new RegExp(`^${target}: excluded from --target all \\(deprecated\\)`, "m"));
     assert.match(runtimeAllPlan, new RegExp(`^${target}: excluded from --target all \\(deprecated\\)`, "m"), "the --runtime alias selects the same set");
   }
+  assert.deepEqual(planTargets(runtimeAllPlan), planTargets(allTargetsInstall), "the --runtime alias selects the same set");
   for (const [target, adapter] of Object.entries(targets)) {
     if (adapter.buildOnly || deprecated.includes(target)) {
       assert.ok(!existsSync(path.join(manifestRoot, `${target}-manifest.json`)), `${target}: not installed by --target all`);
@@ -2835,11 +2868,8 @@ try {
   assert.notEqual(unknownCategory.status, 0, "the removed category is no longer selectable");
   assert.match(unknownCategory.stderr, /unsupported install category: modding/);
   const installable = Object.entries(targets).filter(([, adapter]) => !adapter.buildOnly).map(([id]) => id);
-  const deprecatedTargets = Object.entries(JSON.parse(readFileSync(path.join(root, "registry", "targets.json"), "utf8")).in_scope)
-    .filter(([, entry]) => entry.status === "deprecated")
-    .map(([id]) => id);
   const checked = [];
-  for (const target of installable.filter((id) => !deprecatedTargets.includes(id))) {
+  for (const target of installable) {
     const dest = ownTmp(`modding-prune-${target}`);
     rmSync(dest, { recursive: true, force: true });
     const seed = status(["install", "--target", target, "--dest", dest, "--category", "development"]);

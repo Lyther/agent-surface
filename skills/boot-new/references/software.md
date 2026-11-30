@@ -24,7 +24,7 @@ Run the generator, then reshape its output. A `prototype` leaves out the items m
 ```
 
 - Monorepo: only when two or more independently built components exist now. Use the ecosystem's workspace (uv workspace, Cargo workspace, npm workspaces) with one directory per component; a Go repository keeps one module with a `cmd/<component>/` directory per command.
-- New UI with no stack named: Rust with Leptos or Python with Reflex, generated from the framework's official starter. When the request or repository uses React or another web stack, keep it and use its official generator, for example `npm create vite@latest <name> -- --template react-ts`.
+- New UI with no stack named: pick an idiomatic, minimal stack suited to the project ecosystem or ask the user when ambiguous. When the request or repository already uses a web stack (e.g., React/Vite, Vue, Svelte), keep it and use its official starter.
 - Pin the runtime in the ecosystem's version file (`.python-version`, `rust-toolchain.toml` for Rust applications, the `go` line in `go.mod`, `engines.node`) at the newest stable release that the toolchain and dependencies support, and let CI read it from there.
 - Executables (CLIs, services, apps) define a `run` target (`start` in Node) that exercises the first slice end to end. A CLI that needs input reads a small sample committed under `examples/`. A service runs in the foreground; to verify it, start `run` in the background, request its health route, and stop the process. Pure libraries omit `run` (`start`) and `examples/` unless requested.
 - README quickstart: `make setup`, `make run`, and `make check` (`npm ci`, `npm start`, `npm run check` for Node); libraries omit `make run` / `npm start`, and a `prototype` runs `make test` (`npm test`) in place of `make check`.
@@ -165,7 +165,7 @@ clean: ## Remove build output
 - Requirements: Go; `golangci-lint` v2 (`mvp` and up).
 - Generate: `go mod init <module-path>`, using the repository path (`github.com/<owner>/<name>`) when the host is known, otherwise `<name>` plus an open item.
 - Layout (<https://go.dev/doc/modules/layout>): one command keeps `main.go` at the root; supporting packages go in `internal/<package>/`; several commands, or commands beside importable packages, use `cmd/<command>/main.go`; a library keeps its package at the root. Tests sit beside the code as `*_test.go`. Add `pkg/` or `src/` only when the repository already uses them. Commit `go.sum` once dependencies exist.
-- Seed `.golangci.yml` from the recipe in rule `12-go` (`mvp` and up); `golangci-lint run` checks formatting as well as lint rules, and `golangci-lint fmt` fixes formatting.
+- Seed `.golangci.yml` from the recipe in `lint-go` (`mvp` and up); `golangci-lint run` checks formatting as well as lint rules, and `golangci-lint fmt` fixes formatting.
 - CI setup steps: `actions/setup-go` with `go-version-file: go.mod`, then `golangci/golangci-lint-action` with a pinned `version` and `install-only: true`, so the shared `make check` step runs lint and tests once.
 - Optional `audit` target: `go get -tool golang.org/x/vuln/cmd/govulncheck@latest`, then `go tool govulncheck ./...`.
 
@@ -214,7 +214,7 @@ clean: ## Remove build output
 - CI setup step: `actions/setup-node` with `node-version-file: package.json`.
 - Optional `audit` script: `"audit": "npm audit --omit=dev"`.
 
-`tsconfig.json` (`mvp` and up; the strict flags from rule `13-typescript`, plus the options for code Node runs directly):
+`tsconfig.json` (`mvp` and up; the strict flags in `lint-typescript`, plus the options for code Node runs directly):
 
 ```json
 {

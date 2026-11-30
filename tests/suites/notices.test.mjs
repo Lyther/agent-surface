@@ -161,17 +161,12 @@ try {
   assert.doesNotMatch(opencodeProject, /OPENCODE_XDG_CONFIG_HOME_SET|OPENCODE_CONFIG_DIR_SET/, "a project install is outside both notices");
 
   // Build prints each target's notices before any write; doctor lists every stored notice.
-  const windsurfPlan = run(["install", "--target", "windsurf", "--scope", "project", "--dest", path.join(scratch, "windsurf"), "--dry-run"], {
-    env: { ...process.env, HOME: home },
-  });
-  assert.match(windsurfPlan, /^  WINDSURF_CASCADE_LEGACY \(retirement; target; /m);
-  assert.match(windsurfPlan, /^  WINDSURF_RULE_SIZE_LIMITS \(compatibility; rules\)/m);
   const openhandsBuild = run(["build", "--target", "openhands", "--dry-run"]);
   assert.match(openhandsBuild, /^openhands notice: OPENHANDS_DEPRECATED \(/m);
   assert.match(openhandsBuild, /^openhands notice: OPENHANDS_MANUAL_SKILLS_MODEL_INVOCABLE \(/m);
   assert.ok(openhandsBuild.indexOf("openhands notice:") < openhandsBuild.indexOf("[dry-run]"), "notices precede the planned writes");
   const doctor = run(["doctor"], { env: { ...process.env, HOME: home } });
-  assert.match(doctor, /^notice windsurf: WINDSURF_RULE_SIZE_LIMITS \(/m);
+  assert.match(doctor, /^notice openhands: OPENHANDS_DEPRECATED \(/m);
   assert.doesNotMatch(doctor, /^notice pool:/m, "the pool target has no stored notice");
   // Host presence comes from an executable on PATH; no version string is read.
   const hostBin = path.join(scratch, "host-bin");

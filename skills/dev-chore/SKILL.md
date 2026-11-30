@@ -1,6 +1,6 @@
 ---
 name: dev-chore
-description: "Maintain development quality by correcting local design, reuse, complexity, risk, and UX drift before it compounds."
+description: "Use during development when design, reuse, complexity, or UX drifts to make bounded local cleanups before debt compounds."
 ---
 
 ## Objective
@@ -12,7 +12,7 @@ A `dev-chore` PASS means the inspected increment meets these gates; it is not in
 ## Modes
 
 - Routed worker: BOSS selected route `chore` for an explicit, bounded quality-maintenance task. `dev-chore` owns the worker artifact and may change files inside the assigned AC and FILESCOPE.
-- Embedded checkpoint: `dev-feature`, `dev-fix`, or `dev-refactor` calls `dev-chore` during its own task. Inspect the current delta and return findings and decisions; the caller keeps code, patch, evidence, and worker-artifact ownership, so never create or apply a `dev-chore` worker artifact or advance the ledger.
+- Embedded checkpoint: `dev-feature`, `dev-fix`, or `dev-refactor` uses `dev-chore` during its own task. Inspect the current delta and return findings and decisions; the caller keeps code, patch, evidence, and worker-artifact ownership, so never create or apply a `dev-chore` worker artifact or advance the ledger.
 - Direct: invoked without an active workflow. Inspect the named task or current delta, make only bounded corrections that preserve the accepted product contract, report changed files and checks, and do not auto-commit.
 
 ## Triggers
@@ -108,7 +108,7 @@ Helper output is evidence, not a different ownership or completion model.
 
 ## Workflow Mode
 
-Routed worker mode is ON only when `.agent-surface/workflows/<run_id>/run.json` is active, BOSS uses `schema_version: workflow.v3`, `boss.workflow.route = "chore"`, and `run.json.workflow_next_command = "dev-chore"`.
+Routed worker mode is ON only when `.agent-surface/workflows/<run_id>/run.json` is active, BOSS uses `schema_version: workflow.v3`, `boss.workflow.route = "chore"`, and `run.json.workflow_next_skill = "dev-chore"`.
 
 1. Validate `run.json`, `boss.json`, branch, baseline, round, parent hashes, active task IDs, AC, FILESCOPE, and the latest reviewer/judger/rescue handoff.
 2. Start from `boss.context_capsule`; inspect deltas unless evidence is missing, stale, contradictory, or changed.
@@ -118,7 +118,7 @@ Routed worker mode is ON only when `.agent-surface/workflows/<run_id>/run.json` 
 6. A corrected or pivoted task is `PASS` only when its AC and verify gates pass; a checkpoint that finds no required edit may also be `PASS`, with the inspected delta and decisions recorded.
 7. Apply Blocker Discipline before marking a task blocked, and never skip ahead after a blocker.
 8. Write the canonical `.agent-surface/workflows/<run_id>/rounds/round-<round_id>/worker.json` and the latest copy `.agent-surface/workflows/<run_id>/worker.json` in the normal `workflow.worker.schema.json` shape.
-9. Set `workflow.owner = "dev-chore"` and `workflow.next_command = "workflow-reviewer"`, then run `agent-surface workflow apply --role dev-chore --run <run_id> --artifact .agent-surface/workflows/<run_id>/worker.json`. Never hand-edit `run.json`. Needs the `agent-surface` CLI (see `boot-workflow`); if it is absent, write the artifacts, skip the call, and report the ledger as not advanced.
+9. Set `workflow.owner = "dev-chore"` and `workflow.next_skill = "workflow-reviewer"`, then run `agent-surface workflow apply --role dev-chore --run <run_id> --artifact .agent-surface/workflows/<run_id>/worker.json`. Never hand-edit `run.json`. Needs the `agent-surface` CLI (see `boot-workflow`); if it is absent, write the artifacts, skip the call, and report the ledger as not advanced.
 
 Edit only the worker artifact, assigned files, and evidence files; the role's event comes from `workflow apply`. A completed task makes its quality decisions inspectable:
 
@@ -153,8 +153,8 @@ Attempt the safe discovery or repair available to the worker before emitting a b
 - Not blockers; resolve them first: repository search, identifying existing capabilities, choosing checks from manifests/CI, scoped lint/test failures in owned files, simplifying a local design, or exercising a local real entry point.
 - Refresh generated output only when assigned or required by the repository generator/check; record the command and keep the generated-file gate green.
 - When a premise is disproven and evidence identifies a bounded alternative, pivot inside the accepted contract instead of spending two more attempts repairing the premise.
-- Human-required: a missing product or architecture decision, a literal human-only login/device action, or required files outside FILESCOPE that cannot be split safely. In-scope secret use, dependency work, destructive operations, database mutation, deployment, production data, and service calls proceed under full-execution consent.
-- After two focused correction attempts on the same valid approach fail (the third failed attempt in `02-agent-workflow`), stop with `blocker.type = "repeated_failure"` unless the next safe action is mechanical; include the failed attempts and the recommended pivot or decision.
+- Human-required: a missing product or architecture decision, a literal human-only login/device action, or required files outside FILESCOPE that cannot be split safely.
+- After two focused correction attempts on the same valid approach fail (three failed attempts total), stop with `blocker.type = "repeated_failure"` unless the next safe action is mechanical; include the failed attempts and the recommended pivot or decision.
 - Every new blocker has `type`, `detail`, `needs`, `resolution_class`, `attempts`, and `recommended_decision`.
 
 ## Safety
@@ -177,5 +177,5 @@ Changed: <files or none>
 Size: <lines added/removed in code, tests, and docs>
 Checks: <command/scenario -> passed/failed/not run>
 Remaining: <real issue or none>
-Workflow: <worker path and next command when routed worker mode is active>
+Workflow: <worker path and next skill when routed worker mode is active>
 ```
