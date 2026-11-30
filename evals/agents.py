@@ -126,24 +126,41 @@ def _gateway_address() -> tuple[str, int]:
     return str(address), url.port or (443 if url.scheme == "https" else 80)
 
 
+def _teardown_failed(message: str, setup_failure: BaseException | None) -> None:
+    """Raise a failed teardown, or add it as a note to the failed setup it follows. A setup that fails for want of its image, its container or
+    the Docker daemon fails its teardown the same way, so the setup failure is the cause to report. After the block the teardown failure is the
+    error the attempt records, whatever ended the block: Harbor still runs the verifier, which may then run offline."""
+    if setup_failure is None:
+        raise RuntimeError(message)
+    setup_failure.add_note(message)
+
+
 @contextlib.asynccontextmanager
 async def offline(container: str, log: Path):
     """Hold `container`'s egress to the gateway for the block. The rules, their proof and their removal are appended to `log`; the removal runs
     however the block ends, and a failure of either raises, so an attempt never runs online or reaches its verifier offline unrecorded."""
     address, port = _gateway_address()
+
+    async def remove(setup_failure: BaseException | None = None) -> None:
+        code, out = await _in_netns(container, OFFLINE_OFF)
+        with log.open("a") as f:
+            f.write(f"== online: exit {code}\n{out}")
+        if code != 0:
+            _teardown_failed(f"offline rules were not removed (exit {code}); see {log.name}", setup_failure)
+
     try:
         code, out = await _in_netns(container, OFFLINE_ON, address, str(port), gateway_url())
         with log.open("a") as f:
             f.write(f"== offline: exit {code}\n{out}")
         if code != 0:
             raise RuntimeError(f"offline rules or their proof failed (exit {code}); see {log.name}")
+    except BaseException as error:
+        await remove(error)
+        raise
+    try:
         yield
     finally:
-        code, out = await _in_netns(container, OFFLINE_OFF)
-        with log.open("a") as f:
-            f.write(f"== online: exit {code}\n{out}")
-        if code != 0:
-            raise RuntimeError(f"offline rules were not removed (exit {code}); see {log.name}")
+        await remove()
 
 
 # Codex hands its whole environment to every command it runs, so a key in its container reaches the transcript and the model: in the first
@@ -223,6 +240,14 @@ async def gateway_forwarder(container: str, log: Path):
             OFFLINE_TAG, "--input-type=module", "-e", FORWARDER_JS, str(FORWARDER_PORT), gateway_url(), str(FORWARDER_RETRY_AFTER),
             stdin=asyncio.subprocess.PIPE, stdout=out, stderr=asyncio.subprocess.STDOUT,
         )
+
+    async def remove(setup_failure: BaseException | None = None) -> None:
+        rm = await asyncio.create_subprocess_exec("docker", "rm", "-f", name, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+        _, err = await rm.communicate()
+        await proc.wait()
+        if rm.returncode != 0:
+            _teardown_failed(f"the gateway forwarder {name} was not removed: {err.decode(errors='replace').strip()}", setup_failure)
+
     try:
         proc.stdin.write(f"{key}\n".encode())
         await proc.stdin.drain()
@@ -232,13 +257,13 @@ async def gateway_forwarder(container: str, log: Path):
             f.write(f"== proof: exit {code}\n{text}")
         if code != 0:
             raise RuntimeError(f"the gateway forwarder or its proof failed (exit {code}); see {log.name}")
+    except BaseException as error:
+        await remove(error)
+        raise
+    try:
         yield
     finally:
-        remove = await asyncio.create_subprocess_exec("docker", "rm", "-f", name, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
-        _, err = await remove.communicate()
-        await proc.wait()
-        if remove.returncode != 0:
-            raise RuntimeError(f"the gateway forwarder {name} was not removed: {err.decode(errors='replace').strip()}")
+        await remove()
 
 
 async def _install_arm(agent, environment, target: str) -> None:
