@@ -458,6 +458,20 @@ def parse_models(items: list[str]) -> dict[str, str]:
     return models
 
 
+def validate_task_images(units: dict[str, Unit], hosts: list[str]) -> None:
+    """Fail fast before probing or launching attempts when a benchmark task is paired with a host `images bench` cannot layer."""
+    seen: set[Path] = set()
+    for unit in units.values():
+        if unit.template in seen:
+            continue
+        seen.add(unit.template)
+        for host in hosts:
+            try:
+                task_image(unit.template, host)
+            except ValueError as error:
+                raise SystemExit(str(error)) from None
+
+
 class SpendGate:
     """Admits whole groups while spent + reserve x (attempts admitted and not yet finished, the new group included) stays within the cap.
 
@@ -585,6 +599,7 @@ async def main(args) -> None:
     args.units = make_units(args.scenario, load_queries(args.queries) if args.queries else [])
     ledger = args.out / "ledger.jsonl"
     hosts = args.hosts.split(",")
+    validate_task_images(args.units, hosts)
     cohort_file = args.out / COHORT_FILE
     prior = json.loads(cohort_file.read_text()) if cohort_file.exists() else {}
     # A resumed cohort keeps the start it first read; only a start that read no model is read again.

@@ -3,7 +3,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
-from evals.images import bench_layer, scenario_tag, task_image, write_task
+from evals.images import BENCH_HOSTS, HOST_BASE, bench_layer, scenario_tag, task_image, write_task
 
 HOST = {"host": "droid", "tag": "sq-host/droid:1"}
 CONFIG = '[metadata]\nx = 1\n\n[agent]\ntimeout_sec = 900.0\n\n[environment]\ncpus = 1\n'
@@ -83,6 +83,27 @@ class TaskImageTests(unittest.TestCase):
                 config = tomllib.loads((dest / "task.toml").read_text())
                 self.assertEqual(config["environment"]["docker_image"], image)
                 self.assertEqual(config["verifier"]["environment"]["docker_image"], "vendor/verifier:1")
+
+    def test_benchmark_tasks_allow_bench_hosts_only_while_shared_base_scenarios_allow_all_hosts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plain = template(root, "plain", False)
+            bench_img = template(root, "bench_img", False)
+            (bench_img / "task.toml").write_text(CONFIG.replace("[environment]\n", '[environment]\ndocker_image = "vendor/bench:1"\n'))
+            bench_df = template(root, "bench_df", True)  # FROM x (non-HOST_BASE)
+            first_party = template(root, "first_party", True)
+            (first_party / "environment" / "Dockerfile").write_text(f"FROM {HOST_BASE}\n")
+
+            all_hosts = ("opencode", "droid", "claude-code", "codex")
+            for host in all_hosts:
+                self.assertIsNone(task_image(plain, host))
+                self.assertEqual(task_image(first_party, host), scenario_tag(first_party, host))
+            for task in (bench_img, bench_df):
+                for host in BENCH_HOSTS:
+                    self.assertEqual(task_image(task, host), scenario_tag(task, host))
+                for host in set(all_hosts) - set(BENCH_HOSTS):
+                    with self.assertRaises(ValueError, msg=f"{task.name} on {host}"):
+                        task_image(task, host)
 
 
 class BenchLayerTests(unittest.TestCase):

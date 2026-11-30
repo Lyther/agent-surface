@@ -14,7 +14,8 @@ from unittest import mock
 from pathlib import Path
 
 from evals.agents import HOST_TIMEOUT_MARGIN_SEC, host_timeout
-from evals.cohort import AGENT_ENDS_TO_STOP, RETRIES, SETUP_FAILURES_TO_STOP, HostStops, SpendGate, Unit, attempt_name, is_capacity_end, is_launch_failure, limits, next_attempt, run_with_retries, finish_attempt, first_load_fields, first_target_load_seconds, calls_before_first_target_load, injected_secrets, parse_models, parse_spend, plan, row_extra, run_order, spend_reading
+from evals.cohort import AGENT_ENDS_TO_STOP, RETRIES, SETUP_FAILURES_TO_STOP, HostStops, SpendGate, Unit, attempt_name, is_capacity_end, is_launch_failure, limits, next_attempt, run_with_retries, finish_attempt, first_load_fields, first_target_load_seconds, calls_before_first_target_load, injected_secrets, parse_models, parse_spend, plan, row_extra, run_order, spend_reading, validate_task_images
+from evals.images import HOST_BASE
 
 FAKE_KEY = "fk-" + "FAKE-not-a-real-factory-key-0123456789"  # built at run time so a secret scanner does not flag the source
 IMAGE = {"image_id": "sha256:feed"}
@@ -419,6 +420,23 @@ class AdmissionTest(unittest.TestCase):
         for items in (["opencode=gpt-5.5"], ["claude-code=glm-5.3"], ["droid="], ["droid=x y"], ["droid=m;id"], ["droid=-m"]):
             with self.assertRaises(SystemExit, msg=str(items)):
                 parse_models(items)
+
+    def test_validate_task_images_rejects_benchmark_tasks_on_unsupported_hosts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bench = root / "bench"
+            bench.mkdir()
+            (bench / "task.toml").write_text('[environment]\ndocker_image = "vendor/bench:1"\n')
+            scn = root / "scn"
+            (scn / "environment").mkdir(parents=True)
+            (scn / "task.toml").write_text("[environment]\ncpus = 1\n")
+            (scn / "environment" / "Dockerfile").write_text(f"FROM {HOST_BASE}\n")
+
+            validate_task_images({"bench": Unit(bench)}, ["droid", "codex"])
+            validate_task_images({"scn": Unit(scn)}, ["opencode", "droid", "claude-code", "codex"])
+            for hosts in (["opencode", "droid"], ["claude-code"]):
+                with self.assertRaises(SystemExit, msg=str(hosts)):
+                    validate_task_images({"bench": Unit(bench)}, hosts)
 
     def test_an_attempt_that_started_the_agent_but_has_no_reading_is_charged_the_reserve(self):
         gate = SpendGate(cap=1000, reserve=100)

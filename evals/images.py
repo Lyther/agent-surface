@@ -152,12 +152,29 @@ def with_environment_image(config: str, image: str) -> str:
     return config[:header.end()] + table + config[end:]
 
 
+def is_bench_task(template: Path) -> bool:
+    """True when `template` brings a benchmark environment (published image or non-shared-base Dockerfile) that only `images bench` can layer."""
+    if named_image((template / "task.toml").read_text()):
+        return True
+    dockerfile = template / "environment" / "Dockerfile"
+    if not dockerfile.exists():
+        return False
+    first, _, _ = dockerfile.read_text().partition("\n")
+    return first.strip() != f"FROM {HOST_BASE}"
+
+
 def task_image(template: Path, host: str) -> str | None:
     """The scenario image a task runs on when it brings its own environment, else None for the host image.
 
     A task brings one with an `environment/Dockerfile` or a `docker_image` it names, the two cases `write_task` refuses without their image.
+    A benchmark environment (published `docker_image`, or a Dockerfile not starting from `HOST_BASE`) can only be layered for `BENCH_HOSTS`.
     """
-    own = (template / "environment" / "Dockerfile").exists() or bool(named_image((template / "task.toml").read_text()))
+    bench = is_bench_task(template)
+    if bench and host not in BENCH_HOSTS:
+        raise ValueError(
+            f"{template} is a benchmark task whose environment can only be layered for {', '.join(BENCH_HOSTS)} (got {host})"
+        )
+    own = bench or (template / "environment" / "Dockerfile").exists()
     return scenario_tag(template, host) if own else None
 
 
