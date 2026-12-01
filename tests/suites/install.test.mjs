@@ -1084,13 +1084,13 @@ for (const [existing, declared, expected] of [
 // zero writes, no import NOTE). No shipped companion is executable, so one source file is made
 // executable for the run and restored after it.
 if (process.platform !== "win32") {
-  const companion = path.join(root, "skills", "ops-docs", "references", "sop-template.md");
+  const companion = path.join(root, "skills", "ops-docs", "references", "sop.md");
   const companionMode = statSync(companion).mode;
   chmodSync(companion, 0o755);
   try {
     for (const [target, scope, relative] of [
-      ["cline", "project", path.join(".cline", "skills", "ops-docs", "references", "sop-template.md")],
-      ["antigravity-cli", "user", path.join("antigravity-cli", "plugins", "agent-surface", "skills", "ops-docs", "references", "sop-template.md")],
+      ["cline", "project", path.join(".cline", "skills", "ops-docs", "references", "sop.md")],
+      ["antigravity-cli", "user", path.join("antigravity-cli", "plugins", "agent-surface", "skills", "ops-docs", "references", "sop.md")],
     ]) {
       const dest = ownTmp(`mode-drift-${target}`);
       rmSync(dest, { recursive: true, force: true });
@@ -1127,7 +1127,7 @@ if (process.platform !== "win32") {
 // (it used to widen 0700 to 0755 while reporting zero writes), and a drifted file is repaired from its
 // own mode.
 if (process.platform !== "win32") {
-  const companion = path.join(root, "skills", "ops-docs", "references", "sop-template.md");
+  const companion = path.join(root, "skills", "ops-docs", "references", "sop.md");
   const companionMode = statSync(companion).mode;
   chmodSync(companion, 0o755);
   const previousUmask = process.umask(0o077);
@@ -1135,7 +1135,7 @@ if (process.platform !== "win32") {
     const dest = ownTmp("umask-companion");
     rmSync(dest, { recursive: true, force: true });
     const args = ["install", "--target", "cline", "--dest", dest];
-    const installed = path.join(dest, ".cline", "skills", "ops-docs", "references", "sop-template.md");
+    const installed = path.join(dest, ".cline", "skills", "ops-docs", "references", "sop.md");
     run(args);
     assert.equal(statSync(installed).mode & 0o777, 0o700, "a new executable file follows the creation mask");
     const preview = run([...args, "--dry-run"]);
