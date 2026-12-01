@@ -34,3 +34,27 @@
 [submodule "external/rea"]
 	path = external/rea
 	url = https://github.com/morluto/rea.git
+[submodule "external/supabase-agent-skills"]
+	path = external/supabase-agent-skills
+	url = https://github.com/supabase/agent-skills
+[submodule "external/vercel-agent-skills"]
+	path = external/vercel-agent-skills
+	url = https://github.com/vercel-labs/agent-skills
+[submodule "external/impeccable"]
+	path = external/impeccable
+	url = https://github.com/pbakaus/impeccable
+[submodule "external/anthropics-skills"]
+	path = external/anthropics-skills
+	url = https://github.com/anthropics/skills
+[submodule "external/playwright-cli"]
+	path = external/playwright-cli
+	url = https://github.com/microsoft/playwright-cli
+[submodule "external/getsentry-skills"]
+	path = external/getsentry-skills
+	url = https://github.com/getsentry/skills
+[submodule "external/cloudflare-skills"]
+	path = external/cloudflare-skills
+	url = https://github.com/cloudflare/skills
+[submodule "external/docker-skills"]
+	path = external/docker-skills
+	url = https://github.com/docker/skills

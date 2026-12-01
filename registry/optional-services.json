@@ -366,6 +366,175 @@
         "Verify export dependencies and prefer its system-font option for offline output; keep mutable client/project styles outside shared managed assets."
       ]
     },
+    "supabase-agent-skills": {
+      "status": "optional",
+      "source_url": "https://github.com/supabase/agent-skills",
+      "path": "external/supabase-agent-skills",
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "kind": "source-pack",
+      "optional": true,
+      "served_by": [
+        "grimoire"
+      ],
+      "local_wiring": [
+        "Not emitted to runtime skill roots by default.",
+        "Served just-in-time by Grimoire as supabase-agent-skills:<name>."
+      ],
+      "notes": [
+        "MIT (github.com/supabase/agent-skills). Indexed on demand for Postgres schema, index, RLS, and query optimization (supabase-postgres-best-practices) plus Supabase troubleshooting (supabase)."
+      ]
+    },
+    "vercel-agent-skills": {
+      "status": "optional",
+      "source_url": "https://github.com/vercel-labs/agent-skills",
+      "path": "external/vercel-agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "kind": "source-pack",
+      "optional": true,
+      "served_by": [
+        "grimoire"
+      ],
+      "include_skills": [
+        "vercel-composition-patterns",
+        "vercel-react-best-practices",
+        "vercel-react-native-skills",
+        "vercel-react-view-transitions"
+      ],
+      "local_wiring": [
+        "Not emitted to runtime skill roots by default.",
+        "Served just-in-time by Grimoire as vercel-agent-skills:<name>."
+      ],
+      "notes": [
+        "Filtered via include_skills to the 4 skills declaring license: MIT in SKILL.md frontmatter (React/Next.js performance, composition, React Native, view transitions).",
+        "Other upstream skills without explicit license headers or tied to Vercel CLI deployment flows are excluded."
+      ]
+    },
+    "impeccable": {
+      "status": "optional",
+      "source_url": "https://github.com/pbakaus/impeccable",
+      "path": "external/impeccable",
+      "commit": "d0a9235405a0e7878f6dc674679806d580fd5d8e",
+      "kind": "source-pack",
+      "optional": true,
+      "index_root": "plugin/skills",
+      "served_by": [
+        "grimoire"
+      ],
+      "local_wiring": [
+        "Not emitted to runtime skill roots by default.",
+        "Served just-in-time by Grimoire as impeccable:<name>."
+      ],
+      "notes": [
+        "Apache-2.0 (github.com/pbakaus/impeccable). Indexes the canonical plugin/skills/impeccable bundle with its craft-floor, layout, typography, critique, and polish references on demand."
+      ]
+    },
+    "anthropics-skills": {
+      "status": "optional",
+      "source_url": "https://github.com/anthropics/skills",
+      "path": "external/anthropics-skills",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "kind": "source-pack",
+      "optional": true,
+      "served_by": [
+        "grimoire"
+      ],
+      "include_skills": [
+        "frontend-design",
+        "webapp-testing",
+        "mcp-builder",
+        "skill-creator"
+      ],
+      "local_wiring": [
+        "Not emitted to runtime skill roots by default.",
+        "Served just-in-time by Grimoire as anthropics-skills:<name>."
+      ],
+      "notes": [
+        "Apache-2.0 subset verified per-skill via LICENSE.txt (frontend-design, webapp-testing, mcp-builder, skill-creator).",
+        "Filtered with include_skills so proprietary upstream document/brand skills remain excluded from the index."
+      ]
+    },
+    "playwright-cli": {
+      "status": "optional",
+      "source_url": "https://github.com/microsoft/playwright-cli",
+      "path": "external/playwright-cli",
+      "commit": "bca79d3697a752a0b7fbfaeb09bcff18b9dab0a2",
+      "kind": "source-pack",
+      "optional": true,
+      "served_by": [
+        "grimoire"
+      ],
+      "local_wiring": [
+        "Not emitted to runtime skill roots by default.",
+        "Served just-in-time by Grimoire as playwright-cli:<name>."
+      ],
+      "notes": [
+        "Apache-2.0 (github.com/microsoft/playwright-cli). Browser automation CLI workflow and Playwright reference guides served on demand."
+      ]
+    },
+    "getsentry-skills": {
+      "status": "optional",
+      "source_url": "https://github.com/getsentry/skills",
+      "path": "external/getsentry-skills",
+      "commit": "a582c51ee29d0f35e6ac321340796f77d43da733",
+      "kind": "source-pack",
+      "optional": true,
+      "served_by": [
+        "grimoire"
+      ],
+      "include_skills": [
+        "django-access-review",
+        "django-perf-review",
+        "gha-security-review",
+        "secret-serialization",
+        "security-model",
+        "security-review",
+        "skill-scanner"
+      ],
+      "local_wiring": [
+        "Not emitted to runtime skill roots by default.",
+        "Served just-in-time by Grimoire as getsentry-skills:<name>."
+      ],
+      "notes": [
+        "Apache-2.0 repository (upstream security-review and django-access-review note OWASP Cheat Sheet Series CC BY-SA 4.0 derivation in per-skill LICENSE/headers).",
+        "Filtered via include_skills to security, CI/CD, secret-leak, and Django specialist skills without duplicating native dev-pr-iterate/qa-review/ship-commit workflows."
+      ]
+    },
+    "cloudflare-skills": {
+      "status": "optional",
+      "source_url": "https://github.com/cloudflare/skills",
+      "path": "external/cloudflare-skills",
+      "commit": "ff191de7d903788eceaf516a514ae7d3b56b924a",
+      "kind": "source-pack",
+      "optional": true,
+      "served_by": [
+        "grimoire"
+      ],
+      "local_wiring": [
+        "Not emitted to runtime skill roots by default.",
+        "Served just-in-time by Grimoire as cloudflare-skills:<name>."
+      ],
+      "notes": [
+        "Apache-2.0 (github.com/cloudflare/skills). Workers, Wrangler, Durable Objects, Agents SDK, Sandboxes, Zero Trust, and web-perf skills served on demand."
+      ]
+    },
+    "docker-skills": {
+      "status": "optional",
+      "source_url": "https://github.com/docker/skills",
+      "path": "external/docker-skills",
+      "commit": "19943770ff36bcc38582d7df221e9c3679072705",
+      "kind": "source-pack",
+      "optional": true,
+      "served_by": [
+        "grimoire"
+      ],
+      "local_wiring": [
+        "Not emitted to runtime skill roots by default.",
+        "Served just-in-time by Grimoire as docker-skills:<name>."
+      ],
+      "notes": [
+        "Apache-2.0 (github.com/docker/skills). Container builds, Compose patterns, Sandboxes, destructive guardrails, and Docker agent packaging served on demand."
+      ]
+    },
     "codex-redteam-mode": {
       "status": "required",
       "source_url": "https://github.com/chAng-L19/codex-redteam-mode",

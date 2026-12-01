@@ -24,6 +24,32 @@ test("servedPacksFromRegistry reads the real optional-services registry", () => 
   assert.equal(byId.get("hack-skills")?.required, true);
   assert.equal(byId.get("rev-skills")?.skillsRel, ".claude/skills");
   assert.equal(byId.get("rev-skills")?.required, true);
+  assert.equal(byId.get("supabase-agent-skills")?.skillsRel, "skills");
+  assert.deepEqual(byId.get("vercel-agent-skills")?.includeSkills, [
+    "vercel-composition-patterns",
+    "vercel-react-best-practices",
+    "vercel-react-native-skills",
+    "vercel-react-view-transitions",
+  ]);
+  assert.equal(byId.get("impeccable")?.skillsRel, "plugin/skills");
+  assert.deepEqual(byId.get("anthropics-skills")?.includeSkills, [
+    "frontend-design",
+    "webapp-testing",
+    "mcp-builder",
+    "skill-creator",
+  ]);
+  assert.equal(byId.get("playwright-cli")?.skillsRel, "skills");
+  assert.deepEqual(byId.get("getsentry-skills")?.includeSkills, [
+    "django-access-review",
+    "django-perf-review",
+    "gha-security-review",
+    "secret-serialization",
+    "security-model",
+    "security-review",
+    "skill-scanner",
+  ]);
+  assert.equal(byId.get("cloudflare-skills")?.skillsRel, "skills");
+  assert.equal(byId.get("docker-skills")?.skillsRel, "skills");
 });
 
 test("indexerArgv fail-closes a required pack whose skills dir is absent", () => {

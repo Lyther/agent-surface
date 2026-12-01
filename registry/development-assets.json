@@ -30,10 +30,18 @@
     "worker"
   ],
   "services": [
+    "anthropics-skills",
     "chrome-devtools",
+    "cloudflare-skills",
     "diagram-design",
+    "docker-skills",
+    "getsentry-skills",
+    "impeccable",
     "no-ai-slop",
     "open-code-review",
-    "tech-leads-club"
+    "playwright-cli",
+    "supabase-agent-skills",
+    "tech-leads-club",
+    "vercel-agent-skills"
   ]
 }
