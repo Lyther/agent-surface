@@ -69,6 +69,10 @@ export function claudeMcpPath(context) {
   return context.scope === "user" ? ".claude.json" : ".mcp.json";
 }
 
+export function claudeSettingsPath() {
+  return path.join(".claude", "settings.json");
+}
+
 export function clineWorkflowRoot(context) {
   return context.scope === "user" ? path.join("Documents", "Cline", "Workflows") : path.join(".clinerules", "workflows");
 }

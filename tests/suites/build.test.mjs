@@ -50,6 +50,7 @@ const mustExist = [
   ["claude-code", path.join(".claude", "skills", "workflow-runtime", "SKILL.md")],
   ["claude-code", path.join(".claude", "skills", "dev-spec", "SKILL.md")],
   ["claude-code", path.join(".claude", "skills", "arch-contract", "SKILL.md")],
+  ["claude-code", path.join(".claude", "settings.json")],
   ["codex", path.join(".agents", "skills", "workflow-runtime", "SKILL.md")],
   ["codex", path.join(".agents", "skills", "dev-core", "SKILL.md")],
   ["codex", path.join(".agents", "skills", "arch-contract", "SKILL.md")],
@@ -289,6 +290,10 @@ for (const [file, rootKey] of jsonMcpHosts) {
 }
 const kimiMcp = JSON.parse(readFileSync(path.join(root, "dist", "kimi-code", "mcp.json"), "utf8"));
 assert.equal(Object.hasOwn(kimiMcp.mcpServers.synapse, "type"), false);
+assert.deepEqual(
+  JSON.parse(readFileSync(path.join(root, "dist", "claude-code", ".claude", "settings.json"), "utf8")),
+  { attribution: { commit: "", pr: "" } },
+);
 const copilotMcp = JSON.parse(readFileSync(path.join(root, "dist", "copilot", ".copilot", "mcp-config.json"), "utf8"));
 assert.equal(copilotMcp.mcpServers.synapse.type, "stdio");
 assert.doesNotMatch(

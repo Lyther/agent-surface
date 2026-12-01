@@ -1381,6 +1381,7 @@ assert.equal(claudeUserScope.status, 0, `${claudeUserScope.stdout}${claudeUserSc
 assert.doesNotMatch(claudeUserScope.stdout, /\.mcp\.json/);
 assert.match(claudeUserScope.stdout, /\.claude\/skills\/ops-ask\/SKILL\.md <- skills\/ops-ask\/SKILL\.md/);
 assert.doesNotMatch(claudeUserScope.stdout, /\.claude\/agents\/explorer\.md/);
+assert.match(claudeUserScope.stdout, /\.claude\/settings\.json attribution := \{"commit":"","pr":""\}/);
 
 const openhandsUserScope = status(["install", "--target", "openhands", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(openhandsUserScope.status, 0, `${openhandsUserScope.stdout}${openhandsUserScope.stderr}`);
@@ -2735,8 +2736,8 @@ try {
   };
   const renderOnlyEnv = (home) => ({ HOME: home, USERPROFILE: home, PATH: toolBin });
   // Pure MCP wiring: a render without MCPs does not write these files at all. A category install holds
-  // no root properties, so opencode's config is only its MCP entry there.
-  const mcpOnlyFiles = (category) => new Set([".claude.json", ".claude/settings.json", ".codex/hooks.json", ".factory/hooks.json", ".factory/mcp.json", ...(category ? [".config/opencode/opencode.json"] : [])]);
+  // no root properties, so opencode's and claude-code's settings files only hold MCP or hook entries there.
+  const mcpOnlyFiles = (category) => new Set([".claude.json", ".codex/hooks.json", ".factory/hooks.json", ".factory/mcp.json", ...(category ? [".claude/settings.json", ".config/opencode/opencode.json"] : [])]);
   const rel = (dir) => files(dir).map((file) => path.relative(dir, file).split(path.sep).join("/")).sort();
   const checkoutState = () => {
     const stat = (dir) => (existsSync(dir) ? statSync(dir).mtimeMs : null);
@@ -2750,6 +2751,11 @@ try {
     if (file === ".codex/config.toml") {
       const parsed = TOML.parse(text);
       delete parsed.mcp_servers;
+      return JSON.stringify(parsed);
+    }
+    if (file === ".claude/settings.json") {
+      const parsed = JSON.parse(text);
+      delete parsed.hooks;
       return JSON.stringify(parsed);
     }
     if (file.endsWith("opencode.json")) {
@@ -2900,6 +2906,101 @@ try {
     rmSync(dest, { recursive: true, force: true });
   }
   assert.ok(checked.length >= 10, `the prune is proven on many hosts: ${checked.join(", ")}`);
+}
+
+// Claude Code general installs merge attribution: { commit: "", pr: "" } into .claude/settings.json
+// without clobbering or being clobbered by the Synapse PostToolUse hook, user keys/comments, or
+// `--category mcps` installs that leave root settings alone.
+{
+  const hookCommand = synapseHookCommand();
+  const synapseEntry = { matcher: "*", hooks: [{ type: "command", command: hookCommand }] };
+  const userPostToolUse = { matcher: "Edit", hooks: [{ type: "command", command: "format-on-edit" }] };
+
+  // 1. Fresh user-scope general install writes attribution + Synapse hook; rerun is a byte-identical no-op.
+  const freshDest = ownTmp("claude-attribution-fresh");
+  rmSync(freshDest, { recursive: true, force: true });
+  run(["install", "--target", "claude-code", "--scope", "user", "--dest", freshDest]);
+  const freshPath = path.join(freshDest, ".claude", "settings.json");
+  const freshText = readFileSync(freshPath, "utf8");
+  assert.deepEqual(JSON.parse(freshText), {
+    attribution: { commit: "", pr: "" },
+    hooks: { PostToolUse: [synapseEntry] },
+  });
+  const rerunOut = run(["install", "--target", "claude-code", "--scope", "user", "--dest", freshDest]);
+  assert.match(rerunOut, /^ {2}config merges: 0$/m);
+  assert.equal(readFileSync(freshPath, "utf8"), freshText, "rerun leaves .claude/settings.json byte-identical");
+  rmSync(freshDest, { recursive: true, force: true });
+
+  // 2. Existing settings with comments, permissions, user hooks, and partial attribution preserves siblings and hook.
+  const existingDest = ownTmp("claude-attribution-existing");
+  rmSync(existingDest, { recursive: true, force: true });
+  mkdirSync(path.join(existingDest, ".claude"), { recursive: true });
+  const existingPath = path.join(existingDest, ".claude", "settings.json");
+  writeFileSync(existingPath, [
+    "{",
+    "  // keep settings comment",
+    '  "permissions": { "allow": ["Bash(ls)"] },',
+    '  "attribution": { "commit": "old", "pr": "old", "custom": "keep" },',
+    '  "hooks": {',
+    '    "PostToolUse": [',
+    '      { "matcher": "Edit", "hooks": [{ "type": "command", "command": "format-on-edit" }] }',
+    "    ]",
+    "  }",
+    "}",
+    "",
+  ].join("\n"));
+  run(["install", "--target", "claude-code", "--scope", "user", "--dest", existingDest]);
+  const mergedText = readFileSync(existingPath, "utf8");
+  assert.match(mergedText, /\/\/ keep settings comment/);
+  const mergedJson = parseJsonc(mergedText, "existing claude settings");
+  assert.deepEqual(mergedJson.permissions, { allow: ["Bash(ls)"] });
+  assert.deepEqual(mergedJson.attribution, { commit: "", pr: "", custom: "keep" });
+  assert.deepEqual(mergedJson.hooks, { PostToolUse: [userPostToolUse, synapseEntry] });
+  rmSync(existingDest, { recursive: true, force: true });
+
+  // 3. `--category mcps --service synapse` leaves attribution absent/untouched.
+  const mcpsDest = ownTmp("claude-attribution-mcps-only");
+  rmSync(mcpsDest, { recursive: true, force: true });
+  run(["install", "--target", "claude-code", "--dest", mcpsDest, "--category", "mcps", "--service", "synapse"]);
+  const mcpsJson = JSON.parse(readFileSync(path.join(mcpsDest, ".claude", "settings.json"), "utf8"));
+  assert.equal(Object.hasOwn(mcpsJson, "attribution"), false);
+  assert.deepEqual(mcpsJson.hooks, { PostToolUse: [synapseEntry] });
+
+  // 4. Pruning Synapse alongside a `.claude/settings.json` configMerge holding attribution keeps attribution.
+  const pruneSettingsPath = path.join(mcpsDest, ".claude", "settings.json");
+  const withAttributionAndHook = `${JSON.stringify({ attribution: { commit: "", pr: "" }, hooks: { PostToolUse: [synapseEntry] } }, null, 2)}\n`;
+  writeFileSync(pruneSettingsPath, withAttributionAndHook);
+  const pruned = await planSynapseHook({
+    target: "claude-code",
+    installRoot: mcpsDest,
+    configMerges: [
+      { output: pruneSettingsPath, action: "skip", content: withAttributionAndHook, entries: [], removeMcpServers: [] },
+      { entries: [], removeMcpServers: ["synapse"] },
+    ],
+  });
+  assert.equal(pruned.change, "remove");
+  assert.deepEqual(JSON.parse(pruned.content), { attribution: { commit: "", pr: "" } });
+  rmSync(mcpsDest, { recursive: true, force: true });
+
+  // 5. Project-scope general install writes .claude/settings.json with attribution disabled.
+  const projDest = ownTmp("claude-attribution-project");
+  rmSync(projDest, { recursive: true, force: true });
+  run(["install", "--target", "claude-code", "--scope", "project", "--dest", projDest]);
+  const projJson = JSON.parse(readFileSync(path.join(projDest, ".claude", "settings.json"), "utf8"));
+  assert.deepEqual(projJson.attribution, { commit: "", pr: "" });
+  assert.deepEqual(projJson.hooks, { PostToolUse: [synapseEntry] });
+  rmSync(projDest, { recursive: true, force: true });
+
+  // 6. Malformed `"attribution": "bad"` blocks cleanly without adding a duplicate hook error.
+  const badDest = ownTmp("claude-attribution-malformed");
+  rmSync(badDest, { recursive: true, force: true });
+  mkdirSync(path.join(badDest, ".claude"), { recursive: true });
+  writeFileSync(path.join(badDest, ".claude", "settings.json"), '{\n  "attribution": "bad"\n}\n');
+  const blocked = status(["install", "--target", "claude-code", "--scope", "user", "--dest", badDest]);
+  assert.equal(blocked.status, 1, "malformed attribution blocks install");
+  assert.match(blocked.stdout + blocked.stderr, /\.claude\/settings\.json: attribution must be an object/);
+  assert.doesNotMatch(blocked.stdout + blocked.stderr, /synapse hook:/);
+  rmSync(badDest, { recursive: true, force: true });
 }
 
 disposableHome.restore();

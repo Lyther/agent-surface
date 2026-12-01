@@ -159,8 +159,10 @@ export async function planSynapseHook({ target, installRoot, configMerges, home 
   if (!wiring && !prunes) return null;
   const route = await synapseHookRoute(target, installRoot);
   const output = path.join(installRoot, route.relativeOutput);
+  const prior = configMerges.find((merge) => merge.output === output);
+  if (prior?.action === "blocked") return null;
   const hook = { launcher: synapseHookLauncher(home), command: synapseHookCommand(home, wiring ? mergedSynapseEnv(wiring) : {}) };
-  const current = await readText(output);
+  const current = typeof prior?.content === "string" ? prior.content : await readText(output);
   const wires = wiring !== undefined;
   const content = mergeSynapseHook(current, route.eventPath, hook, wires, route.relativeOutput);
   return {

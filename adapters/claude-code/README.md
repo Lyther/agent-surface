@@ -11,9 +11,13 @@ Implemented target paths:
 - user: `~/.claude/agents/<name>.md`
 - project: `.claude/agents/<name>.md`
 - user merge: `~/.claude.json` `mcpServers.{synapse,grimoire}`
+- user merge: `~/.claude/settings.json` `attribution`
 - project merge: `.mcp.json` `mcpServers.{synapse,grimoire}`
+- project merge: `.claude/settings.json` `attribution`
 
 Claude Code loads the rules document through an import: add `@agent-surface/rules.md` to `.claude/CLAUDE.md` (`~/.claude/CLAUDE.md` for a user install) once; the install plan prints `CLAUDE_RULES_IMPORT_MISSING` until it is there. `CLAUDE.md` stays yours: agent-surface never writes it. The rules stay out of `.claude/rules`, which VS Code also applies to every request, so a co-installed vscode target does not attach them twice.
+
+General installs also merge `"attribution": {"commit": "", "pr": ""}` into `.claude/settings.json` (`~/.claude/settings.json` for user installs, `.claude/settings.json` for project installs) while keeping your sibling keys, comments, and the Synapse `PostToolUse` hook; `--category mcps` leaves `attribution` untouched.
 
 Claude Code connects a project's `.mcp.json` servers only after the user approves them: on 2.1.292, `claude mcp list` showed the generated project entries as `Pending approval`, and connected Synapse and Grimoire once approved, while user-scope entries connected directly.
 

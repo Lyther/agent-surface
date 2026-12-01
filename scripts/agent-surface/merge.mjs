@@ -177,7 +177,7 @@ export function mergeJsonMcpConfig(
     const merged = !replacements.has(property) && isPlainObject(current) && isPlainObject(value)
       ? mergePlainObjects(current, value, property)
       : value;
-    content = setJsoncRootProperty(content, property, merged);
+    if (!exists || !sameJson(current, merged)) content = setJsoncRootProperty(content, property, merged);
   }
   return content;
 }

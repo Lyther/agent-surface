@@ -856,6 +856,10 @@ export function validateGeneratedTarget(target, outputs) {
     requireNotContains(path.join(".claude", "skills", "ops-flow", "SKILL.md"), /disable-model-invocation/);
     requireContains(path.join(".claude", "skills", "ops-nuke", "SKILL.md"), /disable-model-invocation: true/);
     requireContains(path.join(".claude", "skills", "ops-ask", "SKILL.md"), /^---\nname: ops-ask\ndescription: "[^"]+"\n---\n/);
+    const claudeSettings = requireJson(path.join(".claude", "settings.json"));
+    if (claudeSettings?.attribution?.commit !== "" || claudeSettings?.attribution?.pr !== "") {
+      errors.push("Claude Code settings.json must disable commit and PR attribution");
+    }
   } else if (target === "codex") {
     // The companion files must be DELIVERED with the skill, which validateSkillResourceFidelity
     // checks against their sources for every target. Here: the body still points at one, so a
