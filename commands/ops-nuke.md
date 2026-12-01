@@ -12,7 +12,7 @@ The original branch and worktree remain untouched as the executable reference an
 
 ## When It Is Justified
 
-Use `ops-nuke` only when evidence supports most of these; otherwise use `ops-clean`, `dev-refactor`, or `dev-fix`:
+Use `ops-nuke` only when evidence supports most of these; otherwise use `/ops-clean`, `dev-feature`, or `dev-fix`:
 
 - the foundation or ownership model is wrong, not merely untidy;
 - normal changes repeatedly multiply code, states, adapters, and regressions;
@@ -62,7 +62,7 @@ Research the domain, current standards, proven libraries, and the repository's r
 - Define vertical slices that produce observable product behavior.
 - Define data migration, compatibility, cutover, and rollback only where the product contract requires them.
 
-Use `boot-concept`, `arch-*`, `boot-new`, `dev-*`, `qa-*`, and `verify-*` as needed, not every workflow mechanically.
+Use `arch-*`, `verify-*`, and `boot-new` / `boot-concept` (Grimoire `agent-surface-specialists`), plus `dev-*` and `qa-*` as needed — not every workflow mechanically.
 
 ## 4. ARM GATE
 
@@ -103,7 +103,7 @@ git worktree add -b respawn/<name> <separate-path> <first-commit>
 
 4. Verify the new worktree's branch, HEAD, path, and clean status.
 5. Remove tracked project files only inside the respawn worktree. Never run reset, clean, checkout-overwrite, or deletion in the original worktree.
-6. Use the `boot-new` skill with the approved design and maturity, then build the first end-to-end slice.
+6. Use `boot-new` (Grimoire `agent-surface-specialists`) with the approved design and maturity, then build the first end-to-end slice.
 
 The original worktree keeps all staged, unstaged, ignored, and untracked state. Nothing is copied into the respawn merely because it was dirty or recent.
 
@@ -121,7 +121,7 @@ Do not recreate the old module map, abstractions, compatibility layers, or test 
 
 ## 7. Compare and Loop
 
-Run an independent `qa-audit` and the applicable verification workflows against the respawn candidate. Record each required matrix row as `implemented | real proof passed | blocked | intentionally changed | missing`.
+Run an independent `qa-audit` (Grimoire `agent-surface-specialists`) and the applicable verification workflows against the respawn candidate. Record each required matrix row as `implemented | real proof passed | blocked | intentionally changed | missing`.
 
 Green unit tests do not establish parity: compare observable behavior, data effects, packaging, configuration, and primary user journeys. Loop `rebuild -> compare` while required rows are missing or incorrect; when a round moves no row, stop and ask the user.
 

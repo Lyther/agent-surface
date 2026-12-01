@@ -50,8 +50,8 @@ try {
     return result.stdout.match(/^antigravity-cli-import: .*$/m)?.[0] ?? null;
   };
   assert.equal(importLine(), null, "a fresh home prints no line");
-  mkdirSync(path.join(staged, "skills", "ops-ask"), { recursive: true });
-  writeFileSync(path.join(staged, "skills", "ops-ask", "SKILL.md"), "ask v1\n");
+  mkdirSync(path.join(staged, "skills", "ops-docs"), { recursive: true });
+  writeFileSync(path.join(staged, "skills", "ops-docs", "SKILL.md"), "docs v1\n");
   writeFileSync(path.join(staged, "plugin.json"), "{}\n");
   assert.equal(importLine(), null, "a staged-only home prints no line");
 
@@ -61,12 +61,12 @@ try {
   writeFileSync(path.join(imported, ".DS_Store"), "finder");
   assert.equal(importLine(), "antigravity-cli-import: matches", "an empty folder and .DS_Store are not plugin content");
 
-  writeFileSync(path.join(imported, "skills", "ops-ask", "SKILL.md"), "ask v2\n");
+  writeFileSync(path.join(imported, "skills", "ops-docs", "SKILL.md"), "docs v2\n");
   const changed = importLine();
-  assert.match(changed, /^antigravity-cli-import: differs \(1 changed, 0 only imported, 0 only staged; e\.g\. skills\/ops-ask\/SKILL\.md\)/, "a same-size edit is found");
+  assert.match(changed, /^antigravity-cli-import: differs \(1 changed, 0 only imported, 0 only staged; e\.g\. skills\/ops-docs\/SKILL\.md\)/, "a same-size edit is found");
   assert.ok(changed.endsWith(`run agy plugin install "${staged}"`), changed);
 
-  writeFileSync(path.join(imported, "skills", "ops-ask", "SKILL.md"), "ask v1\n");
+  writeFileSync(path.join(imported, "skills", "ops-docs", "SKILL.md"), "docs v1\n");
   if (process.platform !== "win32") {
     // Identical bytes, different executable state: the enabled copy cannot run the helper.
     chmodSync(path.join(staged, "plugin.json"), 0o755);

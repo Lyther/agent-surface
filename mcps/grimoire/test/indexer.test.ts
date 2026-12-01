@@ -10,7 +10,10 @@ import { FIXTURE_PACK, setupIndex } from "./helpers.js";
 
 test("resolveSkillsRel rejects absolute and traversal paths", () => {
   assert.equal(resolveSkillsRel(undefined), "skills");
+  assert.equal(resolveSkillsRel("."), ".");
   assert.equal(resolveSkillsRel(".claude/skills"), ".claude/skills");
+  assert.throws(() => resolveSkillsRel("foo/."), /invalid skillsRel/);
+  assert.throws(() => resolveSkillsRel("./foo"), /invalid skillsRel/);
   assert.throws(() => resolveSkillsRel(".."), /invalid skillsRel/);
   assert.throws(() => resolveSkillsRel("/tmp/skills"), /invalid skillsRel/);
   assert.throws(() => resolveSkillsRel("foo/../bar"), /invalid skillsRel/);
@@ -354,6 +357,36 @@ test("skillsRel indexes a non-default skills directory", () => {
       if (listed.status === "ok") {
         assert.equal(listed.items.length, 1);
         assert.equal(listed.items[0]!.id, "rev-skills:re-ghidra");
+      }
+    } finally { store.close(); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("skillsRel '.' skips .git and respects includeSkills / excludeSkills filters", () => {
+  const dir = join(tmpdir(), `grimoire-rootfilter-${process.pid}-${Date.now()}`);
+  const pack = join(dir, "pack");
+  const out = join(dir, "out");
+  mkdirSync(join(pack, ".git", "hooks"), { recursive: true });
+  writeFileSync(join(pack, ".git", "hooks", "SKILL.md"), "---\nname: git-leak\ndescription: Must not be indexed.\n---\nignore\n");
+  for (const name of ["ctf-web", "ctf-pwn", "noise-skill"]) {
+    mkdirSync(join(pack, name), { recursive: true });
+    writeFileSync(join(pack, name, "SKILL.md"), `---\nname: ${name}\ndescription: Skill ${name}.\n---\nBody ${name}.\n`);
+  }
+  try {
+    const included = buildIndex({
+      packs: [{ serviceId: "ctf-skills", path: pack, skillsRel: ".", includeSkills: ["ctf-web", "ctf-pwn"], excludeSkills: ["ctf-pwn"] }],
+      outDir: out,
+    });
+    assert.equal(included.skills, 1);
+    assert.equal(included.skipped.length, 0);
+    const store = new Store({ dir: out });
+    try {
+      const listed = store.list();
+      assert.equal(listed.status, "ok");
+      if (listed.status === "ok") {
+        assert.deepEqual(listed.items.map((item) => item.id), ["ctf-skills:ctf-web"]);
       }
     } finally { store.close(); }
   } finally {

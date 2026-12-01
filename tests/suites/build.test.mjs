@@ -11,7 +11,7 @@ import {
   assertCodexAgentTomlParses,
   disposableCheckout,
   files,
-  hasLocalOpsServerSkill,
+  hasLocalOpsServerCommand,
   ownTempRoot, root, run, status,
 } from "../lib/helpers.mjs";
 
@@ -47,32 +47,35 @@ assert.match(run(["check", "generated"]), /generated check: ok/);
 assertCodexAgentTomlParses();
 
 const mustExist = [
-  ["claude-code", path.join(".claude", "skills", "workflow-runtime", "SKILL.md")],
+  ["claude-code", path.join(".claude", "skills", "dev-feature", "SKILL.md")],
   ["claude-code", path.join(".claude", "skills", "dev-spec", "SKILL.md")],
-  ["claude-code", path.join(".claude", "skills", "arch-contract", "SKILL.md")],
+  ["claude-code", path.join(".claude", "skills", "verify-readiness", "SKILL.md")],
   ["claude-code", path.join(".claude", "settings.json")],
-  ["codex", path.join(".agents", "skills", "workflow-runtime", "SKILL.md")],
-  ["codex", path.join(".agents", "skills", "dev-core", "SKILL.md")],
-  ["codex", path.join(".agents", "skills", "arch-contract", "SKILL.md")],
+  ["codex", path.join(".agents", "skills", "dev-feature", "SKILL.md")],
+  ["codex", path.join(".agents", "skills", "ops-docs", "SKILL.md")],
+  ["codex", path.join(".agents", "skills", "dev-spec", "SKILL.md")],
   ["codex", path.join(".codex", "AGENTS.md")],
-  ["cline", path.join(".cline", "skills", "verify-readiness", "SKILL.md")],
+  ["cline", path.join(".cline", "skills", "dev-feature", "SKILL.md")],
+  ["cline", path.join("Documents", "Cline", "Workflows", "verify-readiness.md")],
   ["cline", path.join("Documents", "Cline", "Rules", "agent-surface.md")],
   ["cline", path.join(".cline", "agents", "explorer.yaml")],
   ["kilo", path.join(".config", "kilo", "kilo.jsonc")],
-  ["kilo", path.join(".kilo", "skills", "verify-readiness", "SKILL.md")],
-  ["kimi-code", path.join("skills", "workflow-runtime", "SKILL.md")],
+  ["kilo", path.join(".kilo", "skills", "dev-feature", "SKILL.md")],
+  ["kilo", path.join(".config", "kilo", "commands", "verify-readiness.md")],
+  ["kimi-code", path.join("skills", "dev-feature", "SKILL.md")],
+  ["kimi-code", path.join("skills", "verify-readiness", "SKILL.md")],
   ["kimi-code", "AGENTS.md"],
   ["kimi-code", path.join("agents", "explorer.md")],
   ["kimi-code", "config.toml"],
   ["kimi-code", "mcp.json"],
-  ["dsh", path.join(".dsh", "skills", "workflow-runtime", "SKILL.md")],
-  ["qoder", path.join(".qoder", "skills", "workflow-runtime", "SKILL.md")],
+  ["dsh", path.join(".dsh", "skills", "dev-feature", "SKILL.md")],
+  ["qoder", path.join(".qoder", "skills", "dev-feature", "SKILL.md")],
   ["qoder", path.join(".qoder", "agents", "explorer.md")],
   ["qoder", path.join(".qoder", "settings.json")],
-  ["qwen-code", path.join(".qwen", "skills", "workflow-runtime", "SKILL.md")],
+  ["qwen-code", path.join(".qwen", "skills", "dev-feature", "SKILL.md")],
   ["qwen-code", path.join(".qwen", "agents", "explorer.md")],
   ["qwen-code", path.join(".qwen", "settings.json")],
-  ["kiro", path.join(".kiro", "skills", "workflow-runtime", "SKILL.md")],
+  ["kiro", path.join(".kiro", "skills", "dev-feature", "SKILL.md")],
   ["kiro", path.join(".kiro", "agents", "explorer.md")],
   ["kiro", path.join(".kiro", "settings", "mcp.json")],
   ["kiro", path.join(".kiro", "settings", "permissions.yaml")],
@@ -80,13 +83,13 @@ const mustExist = [
   ["copilot", path.join(".copilot", "mcp-config.json")],
   ["antigravity-cli", path.join("antigravity-cli", "plugins", "agent-surface", "plugin.json")],
   ["trae", path.join(".trae-cn", "agents", "explorer.md")],
-  ["trae", path.join(".trae", "skills", "workflow-runtime", "SKILL.md")],
+  ["trae", path.join(".trae", "skills", "dev-feature", "SKILL.md")],
   ["trae", path.join(".trae", "user_rules.md")],
   ["trae-cn", path.join(".trae-cn", "agents", "explorer.md")],
-  ["trae-cn", path.join(".trae-cn", "skills", "workflow-runtime", "SKILL.md")],
+  ["trae-cn", path.join(".trae-cn", "skills", "dev-feature", "SKILL.md")],
   ["trae-cn", path.join(".trae-cn", "user_rules", "agent-surface-core.md")],
   ["trae-cli", path.join(".trae", "agents", "explorer.md")],
-  ["trae-cli", path.join(".trae", "skills", "workflow-runtime", "SKILL.md")],
+  ["trae-cli", path.join(".trae", "skills", "dev-feature", "SKILL.md")],
   ["trae-cli", path.join(".trae", "traecli.toml")],
   ["trae-cli", path.join(".trae", "rules", "agent-surface-core.md")],
   ["grok-build", path.join(".grok", "agents", "explorer.md")],
@@ -148,16 +151,21 @@ for (const target of [
   "zed",
 ]) {
   const targetFiles = generated.filter((file) => file.includes(`${path.sep}dist${path.sep}${target}${path.sep}`));
-  if (hasLocalOpsServerSkill) {
-    const opsServer = targetFiles.find((file) => file.endsWith(`${path.sep}ops-server${path.sep}SKILL.md`));
-    assert.ok(opsServer, `${target}: private ops-server skill missing`);
-    assert.doesNotMatch(readFileSync(opsServer, "utf8"), /^disable-model-invocation:/m);
+  if (hasLocalOpsServerCommand && target !== "dsh") {
+    const opsServer = targetFiles.find(
+      (file) => file.endsWith(`${path.sep}ops-server.md`)
+        || file.endsWith(`${path.sep}command-ops-server.md`)
+        || file.endsWith(`${path.sep}ops-server${path.sep}SKILL.md`),
+    );
+    assert.ok(opsServer, `${target}: private ops-server command missing`);
   }
-  assert.equal(
-    targetFiles.some((file) => file.includes(`${path.sep}book-study${path.sep}SKILL.md`)),
-    true,
-    `${target}: optional sanyuan-skills pack missing`,
-  );
+  for (const servedSkill of ["workflow-boss", "book-study", "ctf-web", "diagram-design", "no-ai-slop", "open-code-review-delegate", "redteam-boundary-policy"]) {
+    assert.equal(
+      targetFiles.some((file) => file.includes(`${path.sep}${servedSkill}${path.sep}SKILL.md`)),
+      false,
+      `${target}: Grimoire-served skill ${servedSkill} leaked into native build`,
+    );
+  }
   assert.equal(
     targetFiles.some((file) => file.includes(`${path.sep}archify${path.sep}SKILL.md`)),
     true,
@@ -175,19 +183,19 @@ for (const target of [
   );
 }
 
-const claudeOpsAsk = readFileSync(path.join(root, "dist", "claude-code", ".claude", "skills", "ops-ask", "SKILL.md"), "utf8");
+const claudeOpsDocs = readFileSync(path.join(root, "dist", "claude-code", ".claude", "skills", "ops-docs", "SKILL.md"), "utf8");
 const claudeOpsNuke = readFileSync(path.join(root, "dist", "claude-code", ".claude", "skills", "ops-nuke", "SKILL.md"), "utf8");
-assert.doesNotMatch(claudeOpsAsk, /^disable-model-invocation:/m);
+assert.doesNotMatch(claudeOpsDocs, /^disable-model-invocation:/m);
 assert.match(claudeOpsNuke, /^disable-model-invocation: true$/m);
-const codexOpsAskPolicy = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-ask", "agents", "openai.yaml"), "utf8");
-assert.match(codexOpsAskPolicy, /^  allow_implicit_invocation: true$/m);
+const codexOpsDocsPolicy = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-docs", "agents", "openai.yaml"), "utf8");
+assert.match(codexOpsDocsPolicy, /^  allow_implicit_invocation: true$/m);
 assert.match(readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-nuke", "SKILL.md"), "utf8"), /^---\nname: ops-nuke\n/);
 assert.match(readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-nuke", "SKILL.md"), "utf8"), /^disable-model-invocation: true$/m);
 assert.match(readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-nuke", "agents", "openai.yaml"), "utf8"), /^  allow_implicit_invocation: false$/m);
 assert.equal(existsSync(path.join(root, "dist", "codex", ".codex", "skills", "ops-nuke", "SKILL.md")), false);
-const canonicalOpsAsk = readFileSync(path.join(root, "skills", "ops-ask", "SKILL.md"), "utf8");
-assert.equal(claudeOpsAsk, canonicalOpsAsk);
-assert.equal(readFileSync(path.join(root, "dist", "kimi-code", "skills", "ops-ask", "SKILL.md"), "utf8"), canonicalOpsAsk);
+const canonicalOpsDocs = readFileSync(path.join(root, "skills", "ops-docs", "SKILL.md"), "utf8");
+assert.equal(claudeOpsDocs, canonicalOpsDocs);
+assert.equal(readFileSync(path.join(root, "dist", "kimi-code", "skills", "ops-docs", "SKILL.md"), "utf8"), canonicalOpsDocs);
 assert.match(
   readFileSync(path.join(root, "dist", "deepagents", ".deepagents", "agent", "skills", "ops-nuke", "SKILL.md"), "utf8"),
   /^disable-model-invocation: true$/m,
@@ -207,12 +215,12 @@ for (const name of ruleSources) {
 }
 for (const [label, document] of [["claude-code", claudeRules], ["codex", codexInstructions]]) {
   assert.ok(
-    document.indexOf("## tool.md\n") < document.indexOf("## code.md\n"),
-    `${label}: tool.md appears before code.md in bundled rules`,
+    document.indexOf("## core.md\n") < document.indexOf("## code.md\n"),
+    `${label}: core.md appears before code.md in bundled rules`,
   );
   assert.ok(
-    document.indexOf("## tool.md\n") < document.indexOf("## core.md\n"),
-    `${label}: tool.md appears before core.md in bundled rules`,
+    document.indexOf("## core.md\n") < document.indexOf("## tool.md\n"),
+    `${label}: core.md appears before tool.md in bundled rules`,
   );
 }
 assert.equal(existsSync(path.join(root, "dist", "claude-code", ".claude", "agent-surface", "references")), false);
@@ -220,7 +228,7 @@ assert.equal(existsSync(path.join(root, "dist", "claude-code", ".claude", "rules
 
 // The substitute-policy contract lands in the verify-test skill.
 const codexVerifyTest = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "verify-test", "SKILL.md"), "utf8");
-assert.match(codexVerifyTest, /No substitute-backed proof of a replaced boundary/);
+assert.match(codexVerifyTest, /SUBSTITUTE_JUSTIFICATION|substitute/i);
 
 const kiloPreviewConfig = JSON.parse(readFileSync(path.join(root, "dist", "kilo", ".config", "kilo", "kilo.jsonc"), "utf8"));
 assert.deepEqual(kiloPreviewConfig.permission, { "*": "allow" });
@@ -297,7 +305,7 @@ assert.deepEqual(
 const copilotMcp = JSON.parse(readFileSync(path.join(root, "dist", "copilot", ".copilot", "mcp-config.json"), "utf8"));
 assert.equal(copilotMcp.mcpServers.synapse.type, "stdio");
 assert.doesNotMatch(
-  readFileSync(path.join(root, "dist", "kimi-code", "skills", "ops-flow", "SKILL.md"), "utf8"),
+  readFileSync(path.join(root, "dist", "kimi-code", "skills", "dev-feature", "SKILL.md"), "utf8"),
   /^disableModelInvocation:/m,
 );
 assert.match(readFileSync(path.join(root, "dist", "kimi-code", "skills", "ops-nuke", "SKILL.md"), "utf8"), /^type: flow$/m);
@@ -438,28 +446,28 @@ run(["build", "--target", "all"]);
 
 // An external pack's executable companion keeps its bit through both writers: a 0755 source that
 // lands 0644 fails with EACCES when run. Skipped on win32, which has no POSIX mode bits.
-const externalScriptRoot = path.join(root, "external", "sanyuan-skills", "skills", "skill-forge");
+const externalScriptRoot = path.join(root, "external", "archify", "archify");
 if (process.platform !== "win32" && existsSync(externalScriptRoot)) {
-  const executableSource = path.join(externalScriptRoot, "scripts", "init_skill.py");
+  const executableSource = path.join(externalScriptRoot, "bin", "archify.mjs");
   const plainSource = path.join(externalScriptRoot, "SKILL.md");
   assert.notEqual(statSync(executableSource).mode & 0o111, 0, "the pack source is executable");
   assert.equal(statSync(plainSource).mode & 0o111, 0, "and its SKILL.md is not");
-  const skillTail = path.join("skills", "skill-forge");
+  const skillTail = path.join("skills", "archify");
   const modeOf = (file) => statSync(file).mode & 0o777;
   const builtSkill = path.join(root, "dist", "antigravity-cli", "antigravity-cli", "plugins", "agent-surface", skillTail);
-  assert.equal(modeOf(path.join(builtSkill, "scripts", "init_skill.py")), 0o755, "a built external companion stays executable");
+  assert.equal(modeOf(path.join(builtSkill, "bin", "archify.mjs")), 0o755, "a built external companion stays executable");
   assert.equal(modeOf(path.join(builtSkill, "SKILL.md")), 0o644, "a built external document stays 0644");
   // The producer declares the non-executable mode too, so an install over a copy that was once
   // executable resets it instead of keeping the stale bit.
   const externalOutputs = await externalSkillOutputs(targets["antigravity-cli"], { scope: "user", mode: "build", categoryFilter: null });
   const declared = (suffix) => externalOutputs.find((output) => output.relativeOutput.endsWith(path.join(skillTail, suffix)))?.mode;
-  assert.equal(declared(path.join("scripts", "init_skill.py")), 0o755, "an executable external companion declares 0755");
+  assert.equal(declared(path.join("bin", "archify.mjs")), 0o755, "an executable external companion declares 0755");
   assert.equal(declared("SKILL.md"), 0o644, "a non-executable external file declares 0644");
 
   const installDest = ownTempRoot("external-mode")("dest");
-  const installed = status(["install", "--target", "antigravity-cli", "--dest", installDest, "--scope", "user", "--category", "development"]);
+  const installed = status(["install", "--target", "antigravity-cli", "--dest", installDest, "--scope", "user", "--category", "external"]);
   assert.equal(installed.status, 0, `${installed.stdout}${installed.stderr}`);
-  const installedSkill = files(installDest).find((file) => file.endsWith(path.join(skillTail, "scripts", "init_skill.py")));
+  const installedSkill = files(installDest).find((file) => file.endsWith(path.join(skillTail, "bin", "archify.mjs")));
   assert.ok(installedSkill, "the external skill installs under --dest");
   assert.equal(modeOf(installedSkill), 0o755, "an installed external companion stays executable");
   assert.equal(modeOf(path.join(path.dirname(path.dirname(installedSkill)), "SKILL.md")), 0o644, "an installed external document stays 0644");

@@ -177,6 +177,7 @@
             "dev-fix",
             "dev-chore",
             "dev-refactor",
+            "workflow-worker",
             "workflow-judger",
             "workflow-close"
           ]

@@ -19,7 +19,7 @@ import {
   clineIdeUserDataRoot,
   clineUserMcpRoutes,
   files,
-  hasLocalOpsServerSkill,
+  hasLocalOpsServerCommand,
   installClineExtension,
   MAX_CAPTURE_BYTES,
   ownTempRoot,
@@ -132,7 +132,7 @@ function planLacks(plan, patterns, label) {
 const clinePlan = dryRun("cline", ["--category", "development"]);
 planHas(clinePlan, [
   /^target: cline$/m,
-  /\.cline\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/,
+  /\.cline\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
   /\.clinerules\/workflows\/ops-nuke\.md <- commands\/ops-nuke\.md/,
   /\.clinerules\/agent-surface\.md <- rules\/\*\.md/,
   /\.cline\/agents\/explorer\.yaml <- subagents\/explorer\.md/,
@@ -160,7 +160,7 @@ rmSync(clineUserMcpDest, { recursive: true, force: true });
 const kiloRuleNames = ["code", "core", "git", "hitl", "repository", "task", "test", "tool"];
 const kiloPlan = dryRun("kilo", ["--category", "development"]);
 planHas(kiloPlan, [
-  /\.kilo\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/,
+  /\.kilo\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
   /\.kilo\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/,
   /\.kilo\/rules\/agent-surface-repository\.md <- rules\/repository\.md/,
   /\.kilo\/agents\/explorer\.md <- subagents\/explorer\.md/,
@@ -170,7 +170,7 @@ planLacks(kiloPlan, [/^  AGENTS\.md <- rules\/\*\.md$/m], "kilo");
 
 const kimiCodeDevelopmentPlan = dryRun("kimi-code", ["--category", "development"]);
 planHas(kimiCodeDevelopmentPlan, [
-  /\.kimi-code\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/,
+  /\.kimi-code\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
   /\.kimi-code\/agents\/explorer\.md <- subagents\/explorer\.md/,
 ], "kimi-code development");
 const kimiCodePlan = dryRun("kimi-code");
@@ -195,7 +195,7 @@ planHas(dryRun("kimi-code", ["--scope", "user"]), [/config\.toml default_permiss
 
 const qoderDevelopmentPlan = dryRun("qoder", ["--category", "development"]);
 planHas(qoderDevelopmentPlan, [
-  /\.qoder\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/,
+  /\.qoder\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
   /\.qoder\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/,
   /\.qoder\/agents\/explorer\.md <- subagents\/explorer\.md/,
 ], "qoder development");
@@ -206,7 +206,7 @@ planHas(qoderPlan, [
 
 const qwenCodePlan = dryRun("qwen-code");
 planHas(qwenCodePlan, [
-  /\.qwen\/skills\/ops-ask\/SKILL\.md <- skills\/ops-ask\/SKILL\.md/,
+  /\.qwen\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/,
   /\.qwen\/settings\.json MCP \+= grimoire, synapse/,
 ], "qwen-code");
 planLacks(qwenCodePlan, [
@@ -221,34 +221,26 @@ planLacks(qwenCodePlan, [
 
 const qwenCodeExternalPlan = dryRun("qwen-code", ["--category", "external"]);
 planHas(qwenCodeExternalPlan, [
-  /\.qwen\/skills\/book-study\/SKILL\.md/,
-  /\.qwen\/skills\/sigma\/SKILL\.md/,
-], "qwen-code explicit external packs");
-planLacks(qwenCodeExternalPlan, [/skills\/archify\//, /skill-forge/, /skills\/ctf-ai-ml\//], "qwen-code general external packs");
+  /\.qwen\/skills\/archify\/SKILL\.md/,
+  /\.qwen\/skills\/archify\/LICENSE <- external\/archify\/archify\/LICENSE$/m,
+  /\.qwen\/skills\/archify\/NOTICE <- external\/archify\/archify\/NOTICE$/m,
+  /\.qwen\/skills\/archify\/explainer\/reader\.css <- external\/archify\/archify\/explainer\/reader\.css$/m,
+], "qwen-code explicit external packs carry skill, upstream license/notices, and assets");
+planLacks(qwenCodeExternalPlan, [/archify\/LICENSE <- external\/archify\/LICENSE$/m], "a skill's own LICENSE wins over the pack license_file");
+planLacks(qwenCodeExternalPlan, [/skills\/book-study\//, /skill-forge/, /skills\/ctf-ai-ml\//], "qwen-code general external packs");
 
 const qwenCodeDevelopmentPlan = dryRun("qwen-code", ["--category", "development"]);
 planHas(qwenCodeDevelopmentPlan, [
-  /\.qwen\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/,
+  /\.qwen\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
+  /\.qwen\/skills\/dev-pr-iterate\/SKILL\.md <- skills\/dev-pr-iterate\/SKILL\.md/,
   /\.qwen\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/,
+  /\.qwen\/commands\/verify-readiness\.md <- commands\/verify-readiness\.md/,
   /\.qwen\/agents\/explorer\.md <- subagents\/explorer\.md/,
-  /\.qwen\/skills\/archify\/SKILL\.md/,
-  /\.qwen\/skills\/skill-forge\/SKILL\.md/,
-  /\.qwen\/skills\/skill-review\/SKILL\.md/,
   /\.qwen\/settings\.json MCP \+= chrome-devtools/,
 ], "qwen-code development assets");
-planHas(qwenCodeDevelopmentPlan, [
-  /\.qwen\/skills\/no-ai-slop\/LICENSE <- external\/no-ai-slop\/LICENSE$/m,
-  /\.qwen\/skills\/skill-forge\/LICENSE <- external\/sanyuan-skills\/LICENSE$/m,
-  /\.qwen\/skills\/archify\/LICENSE <- external\/archify\/archify\/LICENSE$/m,
-  /\.qwen\/skills\/archify\/NOTICE <- external\/archify\/archify\/NOTICE$/m,
-  /\.qwen\/skills\/diagram-design\/THIRD_PARTY_LICENSES\.md <- external\/diagram-design\/THIRD_PARTY_LICENSES\.md$/m,
-], "qwen-code development skills carry their upstream license and notices");
-planHas(qwenCodeDevelopmentPlan, [
-  /\.qwen\/skills\/archify\/explainer\/reader\.css <- external\/archify\/archify\/explainer\/reader\.css$/m,
-], "an external skill keeps the stylesheet its pages load");
-planLacks(qwenCodeDevelopmentPlan, [/archify\/LICENSE <- external\/archify\/LICENSE$/m], "a skill's own LICENSE wins over the pack license_file");
 planLacks(qwenCodeDevelopmentPlan, [
-  /skills\/ops-ask\//,
+  /skills\/ops-docs\//,
+  /skills\/archify\//,
   /skills\/book-study\//,
   /skills\/ctf-ai-ml\//,
   /code-review-expert/,
@@ -256,11 +248,9 @@ planLacks(qwenCodeDevelopmentPlan, [
 
 const qwenCodeCybersecurityPlan = dryRun("qwen-code", ["--category", "cybersecurity"]);
 planHas(qwenCodeCybersecurityPlan, [
-  /\.qwen\/skills\/ctf-ai-ml\/SKILL\.md/,
-  /\.qwen\/skills\/redteam-boundary-policy\/SKILL\.md/,
   /\.qwen\/settings\.json MCP \+= fenjing, openosint$/m,
 ], "qwen-code cybersecurity assets");
-planLacks(qwenCodeCybersecurityPlan, [/skills\/dev-feature\//, /pentest-ai/, /ida-pro-mcp/], "qwen-code cybersecurity isolation");
+planLacks(qwenCodeCybersecurityPlan, [/skills\/dev-feature\//, /skills\/ctf-ai-ml\//, /pentest-ai/, /ida-pro-mcp/], "qwen-code cybersecurity isolation");
 
 const qwenCodePentestAiPlan = dryRun("qwen-code", ["--category", "mcps", "--service", "pentest-ai"]);
 planHas(qwenCodePentestAiPlan, [/\.qwen\/settings\.json MCP \+= pentest-ai/], "qwen-code explicit pentest-ai MCP");
@@ -270,11 +260,11 @@ planHas(qwenCodeChromePlan, [/\.qwen\/settings\.json MCP \+= chrome-devtools/], 
 
 const qwenCodeEverythingPlan = dryRun("qwen-code", ["--category", "everything"]);
 planHas(qwenCodeEverythingPlan, [
-  /\.qwen\/skills\/ops-ask\/SKILL\.md/,
+  /\.qwen\/skills\/ops-docs\/SKILL\.md/,
   /\.qwen\/skills\/archify\//,
-  /\.qwen\/skills\/ctf-ai-ml\//,
   /\.qwen\/skills\/dev-feature\//,
-  /\.qwen\/skills\/book-study\//,
+  /\.qwen\/commands\/verify-readiness\.md/,
+  /\.qwen\/settings\.json MCP \+= chrome-devtools, fenjing, grimoire, openosint, synapse/,
 ], "qwen-code everything carries the baseline, external and every asset category");
 
 const antigravityCliDevelopmentPlan = dryRun("antigravity-cli", ["--category", "development"]);
@@ -283,22 +273,20 @@ planHas(antigravityCliDevelopmentPlan, [
   /antigravity-cli\/plugins\/agent-surface\/skills\/dev-feature\/SKILL\.md/,
 ], "antigravity-cli category scaffold");
 
-if (hasLocalOpsServerSkill) {
+if (hasLocalOpsServerCommand) {
   const codexPrivatePlan = dryRun("codex", ["--category", "private"]);
-  planHas(codexPrivatePlan, [/\.agents\/skills\/ops-server\/SKILL\.md <- skills\/ops-server\/SKILL\.md/], "codex private assets");
-  const dest = mkdtempSync(path.join(os.tmpdir(), "agent-surface-private-skill-"));
+  planHas(codexPrivatePlan, [/\.agents\/skills\/ops-server\/SKILL\.md <- commands\/ops-server\.md/], "codex private assets");
+  const dest = mkdtempSync(path.join(os.tmpdir(), "agent-surface-private-command-"));
   try {
     run(["install", "--target", "codex,cursor,dsh", "--dest", dest, "--category", "private"]);
-    for (const directory of [".agents", ".cursor", ".dsh"]) {
-      const skill = readFileSync(path.join(dest, directory, "skills", "ops-server", "SKILL.md"), "utf8");
-      assert.equal(skill, readFileSync(path.join(root, "skills", "ops-server", "SKILL.md"), "utf8"));
-      assert.doesNotMatch(skill, /^disable-model-invocation:/m);
-    }
+    const codexCmd = readFileSync(path.join(dest, ".agents", "skills", "ops-server", "SKILL.md"), "utf8");
+    assert.match(codexCmd, /^disable-model-invocation: true$/m);
     assert.match(
       readFileSync(path.join(dest, ".agents", "skills", "ops-server", "agents", "openai.yaml"), "utf8"),
-      /^  allow_implicit_invocation: true$/m,
+      /^  allow_implicit_invocation: false$/m,
     );
-    assert.equal(existsSync(path.join(dest, ".cursor", "commands", "ops-server.md")), false);
+    assert.equal(existsSync(path.join(dest, ".cursor", "commands", "ops-server.md")), true);
+    assert.equal(existsSync(path.join(dest, ".dsh", "skills", "ops-server", "SKILL.md")), false);
   } finally {
     rmSync(dest, { recursive: true, force: true });
   }
@@ -354,7 +342,7 @@ for (const value of ["all", "all,development", "all,developmnet"]) {
 
 const kiroDevelopmentPlan = dryRun("kiro", ["--category", "development"]);
 planHas(kiroDevelopmentPlan, [
-  /\.kiro\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/,
+  /\.kiro\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
   /\.kiro\/steering\/command-ops-nuke\.md <- commands\/ops-nuke\.md/,
   /\.kiro\/agents\/explorer\.md <- subagents\/explorer\.md/,
 ], "kiro development");
@@ -370,13 +358,13 @@ for (const retired of ["gemini-cli", "windsurf"]) {
 }
 
 for (const [target, patterns] of [
-  ["claude-code", [/\.claude\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/, /\.claude\/agents\/explorer\.md <- subagents\/explorer\.md/]],
-  ["cursor", [/\.cursor\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/, /\.cursor\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/, /\.cursor\/agents\/explorer\.md <- subagents\/explorer\.md/]],
-  ["droid", [/\.agents\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/, /\.factory\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/]],
-  ["codex", [/\.agents\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/]],
-  ["openhands", [/\.agents\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/]],
-  ["antigravity-cli", [/antigravity-cli\/plugins\/agent-surface\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/]],
-  ["copilot", [/\.github\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/, /\.github\/agents\/explorer\.agent\.md <- subagents\/explorer\.md/]],
+  ["claude-code", [/\.claude\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.claude\/agents\/explorer\.md <- subagents\/explorer\.md/]],
+  ["cursor", [/\.cursor\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.cursor\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/, /\.cursor\/agents\/explorer\.md <- subagents\/explorer\.md/]],
+  ["droid", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.factory\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/]],
+  ["codex", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/]],
+  ["openhands", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/]],
+  ["antigravity-cli", [/antigravity-cli\/plugins\/agent-surface\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/]],
+  ["copilot", [/\.github\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.github\/agents\/explorer\.agent\.md <- subagents\/explorer\.md/]],
   ["goose", [/\.goose\/recipes\/ship-commit\.yaml <- commands\/ship-commit\.md/]],
 ]) {
   planHas(dryRun(target, ["--category", "development"]), patterns, `${target} development`);
@@ -453,7 +441,7 @@ assert.match(
   /^  allow_implicit_invocation: false$/m,
 );
 assert.equal(existsSync(path.join(sharedRootHome, ".codex", "skills", "ops-nuke", "SKILL.md")), false);
-assert.equal(existsSync(path.join(sharedRootHome, ".agents", "skills", "ops-flow", "SKILL.md")), true);
+assert.equal(existsSync(path.join(sharedRootHome, ".agents", "skills", "dev-feature", "SKILL.md")), true);
 rmSync(sharedRootHome, { recursive: true, force: true });
 
 // SUBSTITUTE_JUSTIFICATION
@@ -481,7 +469,7 @@ writeFileSync(
     managed: [
       {
         target: "droid",
-        source: "external/sanyuan-skills/skills/ghost-descoped-skill/SKILL.md",
+        source: "external/archify/archify/ghost-descoped-skill/SKILL.md",
         output: ghostRel,
         version: "test",
       },
@@ -504,7 +492,7 @@ assert.doesNotMatch(externalSyncPlan, /\.factory\/skills\/retained-canonical-ski
 run(["install", "--target", "droid", "--dest", syncDest, "--category", "external"]);
 assert.equal(existsSync(ghostPath), false);
 assert.equal(existsSync(path.join(syncDest, retainedCanonicalRel)), true);
-assert.equal(existsSync(path.join(syncDest, ".agents", "skills", "book-study", "SKILL.md")), true);
+assert.equal(existsSync(path.join(syncDest, ".agents", "skills", "archify", "SKILL.md")), true);
 assert.doesNotMatch(
   run(["install", "--target", "droid", "--dest", syncDest, "--category", "external", "--dry-run"]),
   /\.factory\/skills\/ghost-descoped-skill\/SKILL\.md/,
@@ -592,8 +580,8 @@ if (process.platform !== "win32") {
 // categories existed, and the install is category-filtered: ordinary stale pruning would keep them,
 // so only the relocation retires the copy Droid would otherwise load twice.
 const relocateDest = mkdtempSync(path.join(os.tmpdir(), "agent-surface-droid-relocate-"));
-const oldSkillRel = path.join(".factory", "skills", "workflow-boss", "SKILL.md");
-const oldReferenceRel = path.join(".factory", "skills", "workflow-boss", "references", "stale-companion.md");
+const oldSkillRel = path.join(".factory", "skills", "dev-feature", "SKILL.md");
+const oldReferenceRel = path.join(".factory", "skills", "dev-feature", "references", "stale-companion.md");
 const userSkillRel = path.join(".factory", "skills", "my-own-skill", "SKILL.md");
 for (const [rel, body] of [[oldSkillRel, "old copy\n"], [oldReferenceRel, "old companion\n"], [userSkillRel, "---\nname: my-own-skill\ndescription: mine\n---\nbody\n"]]) {
   mkdirSync(path.dirname(path.join(relocateDest, rel)), { recursive: true });
@@ -603,12 +591,12 @@ mkdirSync(path.join(relocateDest, ".agent-surface"), { recursive: true });
 writeFileSync(path.join(relocateDest, ".agent-surface", "droid-manifest.json"), `${JSON.stringify({
   target: "droid",
   managed: [
-    { target: "droid", source: "skills/workflow-boss/SKILL.md", output: oldSkillRel, version: "test" },
-    { target: "droid", source: "skills/workflow-boss/references/stale-companion.md", output: oldReferenceRel, version: "test" },
+    { target: "droid", source: "skills/dev-feature/SKILL.md", output: oldSkillRel, version: "test" },
+    { target: "droid", source: "skills/dev-feature/references/stale-companion.md", output: oldReferenceRel, version: "test" },
   ],
 }, null, 2)}\n`);
 run(["install", "--target", "droid", "--dest", relocateDest, "--category", "development"]);
-assert.equal(existsSync(path.join(relocateDest, ".agents", "skills", "workflow-boss", "SKILL.md")), true, "the skill is written under the shared root");
+assert.equal(existsSync(path.join(relocateDest, ".agents", "skills", "dev-feature", "SKILL.md")), true, "the skill is written under the shared root");
 assert.equal(existsSync(path.join(relocateDest, oldSkillRel)), false, "the owned .factory/skills copy is retired, so Droid loads one");
 assert.equal(existsSync(path.join(relocateDest, oldReferenceRel)), true, "an uncategorized companion with no successor is outside a category-filtered sync, as before");
 assert.equal(readFileSync(path.join(relocateDest, userSkillRel), "utf8").includes("name: my-own-skill"), true, "a skill the user placed is left alone");
@@ -628,9 +616,8 @@ SUBSTITUTE_JUSTIFICATION
 {
   const dest = mkdtempSync(path.join(os.tmpdir(), "agent-surface-category-sequence-"));
   try {
-    const generalSkill = path.join(dest, ".qwen", "skills", "ops-ask", "SKILL.md");
-    const externalSkill = path.join(dest, ".qwen", "skills", "book-study", "SKILL.md");
-    const cyberSkill = path.join(dest, ".qwen", "skills", "ctf-ai-ml", "SKILL.md");
+    const generalSkill = path.join(dest, ".qwen", "skills", "ops-docs", "SKILL.md");
+    const externalSkill = path.join(dest, ".qwen", "skills", "archify", "SKILL.md");
     const developmentSkill = path.join(dest, ".qwen", "skills", "dev-feature", "SKILL.md");
     const settingsPath = path.join(dest, ".qwen", "settings.json");
     const manifestPath = path.join(dest, ".agent-surface", "qwen-code-manifest.json");
@@ -639,7 +626,7 @@ SUBSTITUTE_JUSTIFICATION
     run(["install", "--target", "qwen-code", "--scope", "user", "--dest", dest, "--category", "cybersecurity"]);
     assert.equal(existsSync(generalSkill), true);
     assert.equal(existsSync(externalSkill), true);
-    assert.equal(existsSync(cyberSkill), true);
+    assert.equal(Object.hasOwn(JSON.parse(readFileSync(settingsPath, "utf8")).mcpServers, "fenjing"), true);
     assert.equal(existsSync(developmentSkill), false);
 
     const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
@@ -667,7 +654,7 @@ SUBSTITUTE_JUSTIFICATION
     assert.equal(Object.hasOwn(mcpServers, "fenjing"), true);
     assert.equal(Object.hasOwn(mcpServers, "openosint"), true);
     run(["install", "--target", "qwen-code", "--scope", "user", "--dest", dest, "--category", "external"]);
-    assert.equal(existsSync(cyberSkill), true);
+    assert.equal(existsSync(externalSkill), true);
   } finally {
     rmSync(dest, { recursive: true, force: true });
   }
@@ -724,7 +711,7 @@ SUBSTITUTE_JUSTIFICATION
     const kilo = (dest) => parseJsonc(readFileSync(path.join(dest, ".config", "kilo", "kilo.jsonc"), "utf8"), "kilo");
     assert.deepEqual(kilo(single).instructions, kilo(sequenced).instructions);
     assert.deepEqual(Object.keys(kilo(single).mcp).sort(), Object.keys(kilo(sequenced).mcp).sort());
-    assert.equal(existsSync(path.join(single, ".agents", "skills", "book-study", "SKILL.md")), true, "external packs stay");
+    assert.equal(existsSync(path.join(single, ".agents", "skills", "archify", "SKILL.md")), true, "external packs stay");
 
     const again = run(installArgs(sequenced, "--category", "everything"));
     for (const label of ["wrote", "removed stale"]) {
@@ -733,7 +720,7 @@ SUBSTITUTE_JUSTIFICATION
     }
 
     run(installArgs(single));
-    assert.equal(existsSync(path.join(single, ".agents", "skills", "book-study", "SKILL.md")), false, "a general sync after everything still resets");
+    assert.equal(existsSync(path.join(single, ".agents", "skills", "archify", "SKILL.md")), false, "a general sync after everything still resets");
     assert.equal(existsSync(path.join(single, ".agents", "skills", "dev-feature", "SKILL.md")), false);
   } finally {
     rmSync(sequenced, { recursive: true, force: true });
@@ -808,7 +795,7 @@ const retiredVscodiumDest = ownTmp("retired-vscodium");
 rmSync(retiredVscodiumDest, { recursive: true, force: true });
 run(["install", "--target", "vscode", "--scope", "user", "--dest", retiredVscodiumDest]);
 run(["install", "--target", "kilo", "--scope", "user", "--dest", retiredVscodiumDest]);
-const sharedLiveSkillRel = path.join(".agents", "skills", "ops-ask", "SKILL.md");
+const sharedLiveSkillRel = path.join(".agents", "skills", "ops-docs", "SKILL.md");
 const sharedLiveSkillPath = path.join(retiredVscodiumDest, sharedLiveSkillRel);
 const sharedLiveSkill = readFileSync(sharedLiveSkillPath, "utf8");
 const liveKiloConfigRel = path.join(".config", "kilo", "kilo.jsonc");
@@ -914,8 +901,8 @@ const liveDest = ownTmp("live");
 rmSync(liveDest, { recursive: true, force: true });
 const liveInstall = run(["install", "--target", "cline", "--dest", liveDest]);
 assert.match(liveInstall, /^installed:$/m);
-assert.match(readFileSync(path.join(liveDest, ".cline", "skills", "ops-ask", "SKILL.md"), "utf8"), /^---\nname: ops-ask\n/);
-assert.equal(existsSync(path.join(liveDest, ".cline", "skills", "workflow-boss", "SKILL.md")), false);
+assert.match(readFileSync(path.join(liveDest, ".cline", "skills", "ops-docs", "SKILL.md"), "utf8"), /^---\nname: ops-docs\n/);
+assert.equal(existsSync(path.join(liveDest, ".cline", "skills", "dev-feature", "SKILL.md")), false);
 assert.equal(existsSync(path.join(liveDest, ".cline", "agents", "explorer.yaml")), false);
 assert.match(readFileSync(path.join(liveDest, ".clineignore"), "utf8"), /agent-surface canonical AI-tool ignore baseline/);
 const liveManifest = JSON.parse(readFileSync(path.join(liveDest, ".agent-surface", "cline-manifest.json"), "utf8"));
@@ -937,12 +924,12 @@ assert.equal(Object.hasOwn(liveManifest.managed[0], "sha256"), false);
   assert.deepEqual(planCountsOf(replan), { write: 0, "permission changes": 0, unchanged: liveManifest.managed.length, remove: 0, "already gone": 0, retain: 0, "config merges": 0, blocked: 0 });
   assert.equal(replan.match(/^plan total:/gm), null, "one plan prints no total");
 
-  const edited = path.join(liveDest, ".cline", "skills", "ops-ask", "SKILL.md");
+  const edited = path.join(liveDest, ".cline", "skills", "ops-docs", "SKILL.md");
   const original = readFileSync(edited, "utf8");
   writeFileSync(edited, `${original}\nlocal edit\n`);
   try {
     const dirty = run(["install", "--target", "cline", "--dest", liveDest, "--dry-run"]);
-    assert.deepEqual([...dirty.matchAll(/^  (\S+) <- /gm)].map((match) => match[1]), [path.join(".cline", "skills", "ops-ask", "SKILL.md")]);
+    assert.deepEqual([...dirty.matchAll(/^  (\S+) <- /gm)].map((match) => match[1]), [path.join(".cline", "skills", "ops-docs", "SKILL.md")]);
     assert.equal(planCountsOf(dirty).write, 1);
     assert.match(dirty, new RegExp(`^  unchanged: ${liveManifest.managed.length - 1} \\(not listed\\)$`, "m"));
   } finally {
@@ -965,8 +952,8 @@ assert.equal(Object.hasOwn(liveManifest.managed[0], "sha256"), false);
 }
 
 run(["install", "--target", "cline", "--dest", liveDest, "--category", "development"]);
-assert.match(readFileSync(path.join(liveDest, ".cline", "skills", "workflow-boss", "SKILL.md"), "utf8"), /^---\nname: workflow-boss\n/);
-assert.match(readFileSync(path.join(liveDest, ".cline", "skills", "verify-readiness", "SKILL.md"), "utf8"), /^---\nname: verify-readiness\n/);
+assert.match(readFileSync(path.join(liveDest, ".cline", "skills", "dev-feature", "SKILL.md"), "utf8"), /^---\nname: dev-feature\n/);
+assert.match(readFileSync(path.join(liveDest, ".clinerules", "workflows", "verify-readiness.md"), "utf8"), /^# Verify Readiness|## OBJECTIVE/m);
 assert.match(readFileSync(path.join(liveDest, ".cline", "agents", "explorer.yaml"), "utf8"), /^---\nname: explorer\n/);
 rmSync(liveDest, { recursive: true, force: true });
 
@@ -1011,13 +998,13 @@ assert.deepEqual(JSON.parse(readFileSync(kimiCodeCursorSettings, "utf8")), {
   "editor.fontSize": 15,
   "kimi.yoloMode": true,
 });
-assert.equal(existsSync(path.join(kimiCodeDest, "skills", "workflow-boss", "SKILL.md")), false);
+assert.equal(existsSync(path.join(kimiCodeDest, "skills", "dev-feature", "SKILL.md")), false);
 run(["install", "--target", "kimi-code", "--scope", "user", "--dest", kimiCodeDest, "--category", "development"]);
 assert.match(
-  readFileSync(path.join(kimiCodeDest, "skills", "workflow-boss", "SKILL.md"), "utf8"),
-  /^---\nname: workflow-boss\n/,
+  readFileSync(path.join(kimiCodeDest, "skills", "dev-feature", "SKILL.md"), "utf8"),
+  /^---\nname: dev-feature\n/,
 );
-assert.doesNotMatch(readFileSync(path.join(kimiCodeDest, "skills", "workflow-boss", "SKILL.md"), "utf8"), /disableModelInvocation/);
+assert.doesNotMatch(readFileSync(path.join(kimiCodeDest, "skills", "dev-feature", "SKILL.md"), "utf8"), /disableModelInvocation/);
 assert.match(readFileSync(path.join(kimiCodeDest, "skills", "ops-nuke", "SKILL.md"), "utf8"), /^disableModelInvocation: true$/m);
 const kimiCodeMcpOnlyPlan = run([
   "install", "--target", "kimi-code", "--scope", "user", "--dest", kimiCodeDest, "--category", "mcps", "--dry-run",
@@ -1295,7 +1282,7 @@ mkdirSync(scopeRootDest, { recursive: true });
 const scopeRootInstall = run(["install", "--target", "cline", "--scope", "project", "--allow-scope-root"], { cwd: scopeRootDest });
 assert.match(scopeRootInstall, /^root source: scope-derived root$/m);
 assert.match(scopeRootInstall, /^installed:$/m);
-assert.equal(existsSync(path.join(scopeRootDest, ".cline", "skills", "ops-ask", "SKILL.md")), true);
+assert.equal(existsSync(path.join(scopeRootDest, ".cline", "skills", "ops-docs", "SKILL.md")), true);
 rmSync(scopeRootDest, { recursive: true, force: true });
 
 const unsafeInstall = status(["install", "--target", "cline"]);
@@ -1318,9 +1305,9 @@ writeFileSync(path.join(userScopeHome, ".config", "user-dirs.dirs"), "XDG_DOCUME
 const userScopeEnv = { ...process.env, HOME: userScopeHome, XDG_CONFIG_HOME: path.join(userScopeHome, ".config") };
 const clineUserScope = status(["install", "--target", "cline", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(clineUserScope.status, 0, `${clineUserScope.stdout}${clineUserScope.stderr}`);
-assert.match(clineUserScope.stdout, /\.cline\/skills\/ops-ask\/SKILL\.md <- skills\/ops-ask\/SKILL\.md/);
+assert.match(clineUserScope.stdout, /\.cline\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
 assert.match(clineUserScope.stdout, /Documents\/Cline\/Rules\/agent-surface\.md <- rules\/\*\.md/);
-assert.doesNotMatch(clineUserScope.stdout, /workflow-boss|ops-nuke|agents\/explorer\.yaml/);
+assert.doesNotMatch(clineUserScope.stdout, /dev-feature|ops-nuke|agents\/explorer\.yaml/);
 assert.match(clineUserScope.stdout, /\.cline\/data\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
 assert.match(clineUserScope.stdout, /Code\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
 assert.match(clineUserScope.stdout, /Cursor\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
@@ -1331,19 +1318,19 @@ const clineDevelopmentUserScope = status(
   { env: userScopeEnv },
 );
 assert.equal(clineDevelopmentUserScope.status, 0, `${clineDevelopmentUserScope.stdout}${clineDevelopmentUserScope.stderr}`);
-assert.match(clineDevelopmentUserScope.stdout, /\.cline\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/);
+assert.match(clineDevelopmentUserScope.stdout, /\.cline\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/);
 assert.match(clineDevelopmentUserScope.stdout, /Documents\/Cline\/Workflows\/ops-nuke\.md <- commands\/ops-nuke\.md/);
 assert.match(clineDevelopmentUserScope.stdout, /Documents\/Cline\/Rules\/agent-surface\.md <- rules\/\*\.md/);
 assert.match(clineDevelopmentUserScope.stdout, /\.cline\/agents\/explorer\.yaml <- subagents\/explorer\.md/);
 
 const kiloUserScope = status(["install", "--target", "kilo", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(kiloUserScope.status, 0, `${kiloUserScope.stdout}${kiloUserScope.stderr}`);
-assert.match(kiloUserScope.stdout, /\.kilo\/skills\/ops-ask\/SKILL\.md <- skills\/ops-ask\/SKILL\.md/);
+assert.match(kiloUserScope.stdout, /\.kilo\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
 assert.doesNotMatch(kiloUserScope.stdout, /\.config\/kilo\/AGENTS\.md <- rules\/\*\.md/);
 for (const name of kiloRuleNames) {
   assert.match(kiloUserScope.stdout, new RegExp(`\\.config/kilo/rules/agent-surface-${name}\\.md <- rules/${name}\\.md`));
 }
-assert.doesNotMatch(kiloUserScope.stdout, /workflow-boss|ops-nuke|agents\/explorer\.md/);
+assert.doesNotMatch(kiloUserScope.stdout, /dev-feature|ops-nuke|agents\/explorer\.md/);
 assert.match(kiloUserScope.stdout, new RegExp(`\\.config/kilo/kilo\\.jsonc instructions \\+= ${kiloRuleNames.map((name) => `~/\\.config/kilo/rules/agent-surface-${name}\\.md`).join(", ")}$`, "m"));
 assert.doesNotMatch(kiloUserScope.stdout, /skills\.paths/);
 assert.doesNotMatch(kiloUserScope.stdout, /permission\.skill/);
@@ -1356,7 +1343,7 @@ const kiloDevelopmentUserScope = status(
   { env: userScopeEnv },
 );
 assert.equal(kiloDevelopmentUserScope.status, 0, `${kiloDevelopmentUserScope.stdout}${kiloDevelopmentUserScope.stderr}`);
-assert.match(kiloDevelopmentUserScope.stdout, /\.kilo\/skills\/workflow-boss\/SKILL\.md <- skills\/workflow-boss\/SKILL\.md/);
+assert.match(kiloDevelopmentUserScope.stdout, /\.kilo\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/);
 assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/);
 assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/rules\/agent-surface-test\.md <- rules\/test\.md/);
 assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/agents\/explorer\.md <- subagents\/explorer\.md/);
@@ -1368,8 +1355,8 @@ const kimiCodeUserScope = status(["install", "--target", "kimi-code", "--scope",
 });
 assert.equal(kimiCodeUserScope.status, 0, `${kimiCodeUserScope.stdout}${kimiCodeUserScope.stderr}`);
 assert.match(kimiCodeUserScope.stdout, new RegExp(`^root: ${kimiCodeHome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
-assert.match(kimiCodeUserScope.stdout, /skills\/ops-ask\/SKILL\.md <- skills\/ops-ask\/SKILL\.md/);
-assert.doesNotMatch(kimiCodeUserScope.stdout, /workflow-boss|agents\/explorer\.md/);
+assert.match(kimiCodeUserScope.stdout, /skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
+assert.doesNotMatch(kimiCodeUserScope.stdout, /dev-feature|agents\/explorer\.md/);
 assert.match(kimiCodeUserScope.stdout, /^  config\.toml default_permission_mode := "auto"$/m);
 assert.match(kimiCodeUserScope.stdout, /^  config\.toml merge_all_available_skills := true$/m);
 assert.match(kimiCodeUserScope.stdout, /^  mcp\.json MCP \+= grimoire, synapse$/m);
@@ -1379,15 +1366,15 @@ assert.match(kimiCodeUserScope.stdout, /Cursor\/User\/settings\.json kimi\.yoloM
 const claudeUserScope = status(["install", "--target", "claude-code", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(claudeUserScope.status, 0, `${claudeUserScope.stdout}${claudeUserScope.stderr}`);
 assert.doesNotMatch(claudeUserScope.stdout, /\.mcp\.json/);
-assert.match(claudeUserScope.stdout, /\.claude\/skills\/ops-ask\/SKILL\.md <- skills\/ops-ask\/SKILL\.md/);
+assert.match(claudeUserScope.stdout, /\.claude\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
 assert.doesNotMatch(claudeUserScope.stdout, /\.claude\/agents\/explorer\.md/);
 assert.match(claudeUserScope.stdout, /\.claude\/settings\.json attribution := \{"commit":"","pr":""\}/);
 
 const openhandsUserScope = status(["install", "--target", "openhands", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(openhandsUserScope.status, 0, `${openhandsUserScope.stdout}${openhandsUserScope.stderr}`);
-assert.match(openhandsUserScope.stdout, /\.agents\/skills\/ops-ask\/SKILL\.md <- skills\/ops-ask\/SKILL\.md/);
+assert.match(openhandsUserScope.stdout, /\.agents\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
 assert.match(openhandsUserScope.stdout, /\.openhands\/skills\/agent-surface-rules\.md <- rules\/\*\.md/);
-assert.doesNotMatch(openhandsUserScope.stdout, /workflow-boss|references\/rules/);
+assert.doesNotMatch(openhandsUserScope.stdout, /dev-feature|references\/rules/);
 assert.match(openhandsUserScope.stdout, /\.openhands\/mcp\.json MCP \+= grimoire, synapse/);
 rmSync(userScopeHome, { recursive: true, force: true });
 
@@ -1442,7 +1429,7 @@ writeFileSync(
 );
 run(["install", "--target", "kilo", "--dest", existingKiloDest]);
 const mergedKiloConfig = readFileSync(path.join(existingKiloDest, "kilo.jsonc"), "utf8");
-assert.equal(existsSync(path.join(existingKiloDest, ".kilo", "skills", "ops-ask", "SKILL.md")), true);
+assert.equal(existsSync(path.join(existingKiloDest, ".kilo", "skills", "ops-docs", "SKILL.md")), true);
 assert.match(mergedKiloConfig, /\/\/ keep this comment/);
 assert.match(mergedKiloConfig, /"marker": ",\]"/);
 assert.match(mergedKiloConfig, /"\.\/existing-rule\.md"/);
@@ -2280,7 +2267,7 @@ for (const fx of [
     assert.equal(existsSync(path.join(dest, ".trae", "user_rules.md")), false, "no Trae edition reads a project user_rules.md");
     run(["install", "--target", "trae", "--scope", "project", "--dest", dest, "--category", "development"]);
     assert.equal(existsSync(path.join(dest, ".trae", "agents", "explorer.md")), true);
-    assert.equal(existsSync(path.join(dest, ".trae", "skills", "workflow-runtime", "SKILL.md")), true);
+    assert.equal(existsSync(path.join(dest, ".trae", "skills", "dev-feature", "SKILL.md")), true);
     assert.equal(existsSync(path.join(dest, ".traecli")), false, "Trae CLI 1.0 routes are not written");
   } finally {
     rmSync(dest, { recursive: true, force: true });
@@ -2706,7 +2693,6 @@ try {
     );
     for (const optionalPack of [
       "external/archify/",
-      "external/sanyuan-skills/",
     ]) {
       assert.equal(
         sources.some((source) => source.startsWith(optionalPack)),

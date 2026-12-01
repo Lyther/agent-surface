@@ -76,6 +76,7 @@
         "dev-fix",
         "dev-chore",
         "dev-refactor",
+        "workflow-worker",
         "qa-trace",
         "qa-review",
         "workflow-reviewer",

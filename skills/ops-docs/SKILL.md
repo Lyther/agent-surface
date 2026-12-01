@@ -71,7 +71,7 @@ Lead with the outcome or operative fact. Use one idea per paragraph, scannable h
 
 ## Related
 
-- `arch-roadmap`, `arch-contract`, and `arch-diagram` author specialized architecture material this skill may integrate.
-- `ops-report` produces a project status report for discussion; this skill produces documents built to travel.
-- `ops-pentest-report` owns authorized-engagement security reports, finding registers, and retest records, which carry marking, scoring, evidence-integrity, and retest rules this skill does not apply.
-- `ops-clean` handles repository debt beyond documentation; `ops-doctor` checks source, registry, and generated health; `boot-concept` establishes a missing product concept before documentation claims it.
+- `arch-roadmap`, `arch-contract`, `arch-diagram`, and `boot-concept` (Grimoire `agent-surface-specialists`) author specialized architecture or product-concept material this skill may integrate.
+- `ops-report` (Grimoire) produces an internal project status report for discussion; this skill produces documents built to travel or updates canonical repository docs.
+- `ops-pentest-report` (Grimoire) owns authorized-engagement security reports, finding registers, and retest records, which carry marking, scoring, evidence-integrity, and retest rules this skill does not apply.
+- `/ops-clean` handles repository debt beyond documentation; `/ops-doctor` checks source, registry, and generated health.

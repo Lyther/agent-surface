@@ -201,6 +201,7 @@ async function workflowApply(args) {
     "dev-fix": "workflow.worker.schema.json",
     "dev-chore": "workflow.worker.schema.json",
     "dev-refactor": "workflow.worker.schema.json",
+    "workflow-worker": "workflow.worker.schema.json",
     "workflow-reviewer": "workflow.reviewer.schema.json",
     "workflow-judger": "workflow.judger.schema.json",
     "workflow-rescue": "workflow.rescue.schema.json",

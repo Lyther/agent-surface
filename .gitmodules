@@ -19,9 +19,6 @@
 [submodule "external/archify"]
 	path = external/archify
 	url = https://github.com/tt-a1i/archify.git
-[submodule "external/trailofbits-skills"]
-	path = external/trailofbits-skills
-	url = https://github.com/trailofbits/skills.git
 [submodule "external/tech-leads-club"]
 	path = external/tech-leads-club
 	url = https://github.com/tech-leads-club/agent-skills.git

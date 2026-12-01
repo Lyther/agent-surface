@@ -2,13 +2,13 @@
 
 ## Skills
 
-Before your first tool call on any task, check the skill list for skills whose description matches the task and load each match with the Skill tool (or your host's skill loader) before doing anything else. Do this even for small or simple tasks; skip it only when no skill matches.
+Load a matching skill only when the task genuinely benefits from its procedure (non-trivial feature/fix work, PR iteration, diff review, security tracing, test-integrity audit, formal docs, or parallel investigation). Skip skills for simple questions, trivial edits, or tasks already covered by these rules.
 
-Grimoire is an MCP server (not a skill) serving extra specialist procedures (security, forensics, reverse engineering, CTF, architecture, testing, CI). When configured, load `grimoire_search` via tool search if deferred and call it before improvising in those domains.
+Grimoire is an MCP server (not a skill) serving extra specialist procedures (security, forensics, reverse engineering, CTF, architecture/kickoff, Linux kernel C, formal workflow roles, DB migrations, release/CI packaging, perf/fuzz verification, diagrams, copy-editing). When configured, load `grimoire_search` via tool search if deferred and invoke it only when the task enters such a specialist domain.
 
 ## Memory Management
 
-Use **Synapse MCP** when available alongside native memory tools: call `memory_recall` before re-deciding settled project choices, and `memory_remember` to store confirmed durable decisions or conventions.
+Use **Synapse MCP** when available alongside native memory tools: call `memory_recall` on multi-session or architectural/convention choices (skip on trivial single-file edits), and `memory_remember` to store confirmed durable decisions or conventions. Put teammate-shared repo rules in `AGENTS.md` only when asked; do not persist transient one-offs or edit `rules/*.md` unasked.
 
 Memories are project-level by default; general-level requires either:
 
@@ -33,3 +33,7 @@ Run independent research or review agents in parallel when their work does not s
 - Do not launch redundant agents for trivial lookups you can do directly.
 - Give each agent clear, self-contained scope and an explicit output target.
 - Keep subagents inheriting session model/permission defaults unless the user asks otherwise.
+
+## Shell
+
+Never run unbounded streaming or interactive commands (`tail -f`, `watch`, interactive `top`) in a blocking shell; bound with `--tail`/`timeout` or use a background monitor.

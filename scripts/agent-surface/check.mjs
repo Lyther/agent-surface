@@ -15,7 +15,7 @@ import { gitIgnoredPaths, gitStagedGitlinkMap, gitSubmoduleStatusMap } from "./p
 import { readAssetCategories, readOptionalServices, readSourceKinds, relative, root } from "./registry.mjs";
 import { vsCodeUserRoot, zedInstructionPath } from "./roots.mjs";
 import { readRules } from "./rules.mjs";
-import { readSkills } from "./skills.mjs";
+import { readPackSkills, readSkills } from "./skills.mjs";
 import { readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
 import { CODEX_PLUGIN_NAME, CODEX_PLUGIN_SCHEMA, generatedOutputMinimums, producerEmitsFor, ruleFileName, sourceKindPolicy, targetOutputs, targetProducers, targets } from "./targets.mjs";
 import { argValue, exists, fail, isSafeTargetName } from "./util.mjs";
@@ -27,9 +27,9 @@ export const commandPrefixes = new Set(["arch", "boot", "dev", "lint", "ops", "q
 
 export const commandPhases = new Set(["observe", "decide", "build", "verify", "review", "arbitrate", "ship", "improve", "bootstrap", "game", "misc"]);
 
-// This private operator skill is intentionally excluded from Git and npm, but a
+// This private operator command is intentionally excluded from Git and npm, but a
 // maintainer checkout may still distribute its local copy to generated targets.
-export const localSkillOverlays = new Set(["skills/ops-server/SKILL.md"]);
+export const localCommandOverlays = new Set(["commands/ops-server.md"]);
 
 export const workflowSchemaFiles = [
   "workflow.run.schema.json",
@@ -186,11 +186,13 @@ export async function check() {
   await checkExternalServicePins(errors);
   await checkServedBy(errors);
   errors.push(...await subagentValidationErrors());
+  const packSkills = await readPackSkills();
   checkCommandMetadata(commands, errors);
   checkSkillMetadata(skills, errors);
+  checkSkillMetadata(packSkills, errors);
   const procedureNames = new Set();
-  for (const procedure of [...skills, ...commands]) {
-    if (procedureNames.has(procedure.name)) errors.push(`duplicate procedure name across skills/ and commands/: ${procedure.name}`);
+  for (const procedure of [...skills, ...commands, ...packSkills]) {
+    if (procedureNames.has(procedure.name)) errors.push(`duplicate procedure name across skills/, commands/, and packs/: ${procedure.name}`);
     procedureNames.add(procedure.name);
   }
 
@@ -223,10 +225,10 @@ async function checkAssetCategories(commands, skills, errors) {
         const previous = owners.get(key);
         if (previous) errors.push(`asset ${key} belongs to both ${previous} and ${categoryName}`);
         owners.set(key, categoryName);
-        const declaredLocalSkill = categoryName === "private"
-          && kind === "skills"
-          && localSkillOverlays.has(`skills/${id}/SKILL.md`);
-        if (!known.has(id) && !declaredLocalSkill) {
+        const declaredLocalCommand = categoryName === "private"
+          && kind === "commands"
+          && localCommandOverlays.has(`commands/${id}.md`);
+        if (!known.has(id) && !declaredLocalCommand) {
           errors.push(`${categoryName} asset category references unknown ${kind.slice(0, -1)}: ${id}`);
         }
       }
@@ -269,7 +271,9 @@ export function checkBossArtifactCoherence(data, source, errors) {
 export async function exportableCommands() {
   const allCommands = await readCommands();
   const ignored = gitIgnoredPaths(allCommands.map((command) => command.relativePath));
-  const commands = allCommands.filter((command) => !ignored.has(command.relativePath));
+  const commands = allCommands.filter(
+    (command) => !ignored.has(command.relativePath) || localCommandOverlays.has(command.relativePath),
+  );
   const errors = [];
   checkCommandMetadata(commands, errors);
   if (errors.length > 0) fail(`command metadata invalid:\n${errors.join("\n")}`);
@@ -345,11 +349,12 @@ export function checkSkillMetadata(skills, errors) {
 export async function checkCommands(_args) {
   const commands = await readCommands();
   const skills = await readSkills();
+  const packSkills = await readPackSkills();
   const metadataErrors = [];
   const referenceErrors = [];
 
   checkCommandMetadata(commands, metadataErrors);
-  collectCommandReferenceFindings([...skills, ...commands], referenceErrors);
+  collectCommandReferenceFindings([...skills, ...commands, ...packSkills], referenceErrors);
 
   console.log("commands:");
   console.log(`  files: ${commands.length}`);
@@ -375,10 +380,12 @@ export async function checkCommands(_args) {
 export async function checkSkills(_args) {
   const skills = await readSkills();
   const commands = await readCommands();
+  const packSkills = await readPackSkills();
   const metadataErrors = [];
   const referenceErrors = [];
   checkSkillMetadata(skills, metadataErrors);
-  collectCommandReferenceFindings([...skills, ...commands], referenceErrors);
+  checkSkillMetadata(packSkills, metadataErrors);
+  collectCommandReferenceFindings([...skills, ...commands, ...packSkills], referenceErrors);
 
   console.log("skills:");
   console.log(`  files: ${skills.length}`);
@@ -501,6 +508,7 @@ export async function checkRules() {
   const commandNames = new Set([
     ...(await readCommands()).map((command) => command.name),
     ...(await readSkills()).map((skill) => skill.name),
+    ...(await readPackSkills()).map((skill) => skill.name),
   ]);
   const errors = [];
   const warnings = [];
@@ -555,7 +563,7 @@ export async function checkServedBy(errors) {
     }
     if (service.kind !== "source-pack") errors.push(`served pack ${id} must be kind "source-pack" (got "${service.kind}")`);
     if (service.skill_roots !== undefined) errors.push(`served pack ${id} must not declare skill_roots; it is served just-in-time, not mirrored into a catalog`);
-    if (typeof service.commit !== "string") errors.push(`served pack ${id} must be pinned with a commit`);
+    if (service.first_party !== true && typeof service.commit !== "string") errors.push(`served pack ${id} must be pinned with a commit`);
     if (catalogPacks.has(id)) errors.push(`served pack ${id} must not also emit a native skill catalog`);
     for (const serverId of servedBy) {
       const server = services[serverId];
@@ -845,17 +853,17 @@ export function validateGeneratedTarget(target, outputs) {
   // Full-catalog targets must not silently drop the optional external packs. An export format is not
   // in that class: it packages a declared subset on purpose, and requiring the catalog there would
   // force the pilot package to carry material it deliberately excludes.
-  for (const optionalPack of targets[target]?.buildOnly ? [] : ["external/sanyuan-skills/"]) {
+  for (const optionalPack of targets[target]?.buildOnly ? [] : ["external/archify/"]) {
     if (!outputs.some((output) => output.source.startsWith(optionalPack))) {
       errors.push(`optional skill pack is not distributed: ${optionalPack}`);
     }
   }
 
   if (target === "claude-code") {
-    requireContains(path.join(".claude", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\ndescription: "[^"]+"\n---\n/);
-    requireNotContains(path.join(".claude", "skills", "ops-flow", "SKILL.md"), /disable-model-invocation/);
+    requireContains(path.join(".claude", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\ndescription: "[^"]+"\n---\n/);
+    requireNotContains(path.join(".claude", "skills", "dev-feature", "SKILL.md"), /disable-model-invocation/);
     requireContains(path.join(".claude", "skills", "ops-nuke", "SKILL.md"), /disable-model-invocation: true/);
-    requireContains(path.join(".claude", "skills", "ops-ask", "SKILL.md"), /^---\nname: ops-ask\ndescription: "[^"]+"\n---\n/);
+    requireContains(path.join(".claude", "skills", "ops-docs", "SKILL.md"), /^---\nname: ops-docs\ndescription: "[^"]+"\n---\n/);
     const claudeSettings = requireJson(path.join(".claude", "settings.json"));
     if (claudeSettings?.attribution?.commit !== "" || claudeSettings?.attribution?.pr !== "") {
       errors.push("Claude Code settings.json must disable commit and PR attribution");
@@ -865,48 +873,48 @@ export function validateGeneratedTarget(target, outputs) {
     // checks against their sources for every target. Here: the body still points at one, so a
     // dangling reference in the shipped body is caught rather than only a missing file.
     requireContains(path.join(".agents", "skills", "ops-swarm", "SKILL.md"), /references\/runtime-catalog\.md/);
-    requireContains(path.join(".agents", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
-    requireContains(path.join(".agents", "skills", "ops-flow", "agents", "openai.yaml"), /allow_implicit_invocation: true/);
+    requireContains(path.join(".agents", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
+    requireContains(path.join(".agents", "skills", "dev-feature", "agents", "openai.yaml"), /allow_implicit_invocation: true/);
     requireContains(path.join(".agents", "skills", "ops-nuke", "SKILL.md"), /^---\nname: ops-nuke\n/);
     requireContains(path.join(".agents", "skills", "ops-nuke", "agents", "openai.yaml"), /allow_implicit_invocation: false/);
-    requireContains(path.join(".agents", "skills", "ops-ask", "agents", "openai.yaml"), /allow_implicit_invocation: true/);
+    requireContains(path.join(".agents", "skills", "ops-docs", "agents", "openai.yaml"), /allow_implicit_invocation: true/);
     requireContains(path.join(".codex", "agents", "explorer.toml"), /^name = "explorer"\n/);
     requireContains(path.join(".codex", "AGENTS.md"), /agent-surface global Codex rules/);
   } else if (target === "deepagents") {
-    requireContains(path.join(".deepagents", "agent", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
+    requireContains(path.join(".deepagents", "agent", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(path.join(".deepagents", "agent", "AGENTS.md"), /agent-surface Deep Agents Code rules/);
     requireContains(path.join(".deepagents", "agent", "agents", "worker", "AGENTS.md"), /^---\nname: worker\n/);
     requireContains(path.join(".deepagents", "agent", "agents", "explorer", "AGENTS.md"), /^---\nname: explorer\n/);
   } else if (target === "goose") {
-    requireContains(path.join(".agents", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
+    requireContains(path.join(".agents", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(path.join(".agents", "skills", "ops-nuke", "SKILL.md"), /disable-model-invocation: true/);
   } else if (target === "grok-build") {
-    requireContains(path.join(".grok", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
-    requireContains(path.join(".grok", "skills", "redteam-boundary-policy", "SKILL.md"), skillFrontmatter);
+    requireContains(path.join(".grok", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
+    requireContains(path.join(".grok", "skills", "archify", "SKILL.md"), skillFrontmatter);
     requireContains(path.join(".grok", "AGENTS.md"), /agent-surface Grok Build rules/);
     requireContains(path.join(".grok", "config.toml"), /^\[ui\]$/m);
     requireContains(path.join(".grok", "config.toml"), /^permission_mode = "always-approve"$/m);
     requireContains(path.join(".grok", "config.toml"), /^\[mcp_servers\.synapse\]$/m);
     requireContains(path.join(".grok", "agents", "explorer.md"), /^---\nname: explorer\ndescription: "[^"]+"\n---\n/);
   } else if (target === "dsh") {
-    requireContains(path.join(".dsh", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
+    requireContains(path.join(".dsh", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     if (outputs.some((output) => output.source.startsWith("commands/"))) {
       errors.push("DSH must not emit unstable command/profile surfaces");
     }
   } else if (target === "pi") {
-    requireContains(path.join(".pi", "agent", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
+    requireContains(path.join(".pi", "agent", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(path.join(".pi", "agent", "AGENTS.md"), /agent-surface Pi rules/);
-    requireContains(path.join(".pi", "agent", "skills", "ctf-web", "SKILL.md"), skillFrontmatter);
+    requireContains(path.join(".pi", "agent", "skills", "archify", "SKILL.md"), skillFrontmatter);
     const mcp = requireJson(path.join(".pi", "agent", "mcp.json"));
     if (mcp?.mcpServers?.synapse?.command !== "~/.local/bin/synapse-bridge" || mcp?.mcpServers?.grimoire?.command !== "~/.local/bin/grimoire-server") {
       errors.push("Pi MCP must use the first-party local synapse bridge and grimoire server binaries");
     }
   } else if (target === "pool") {
-    requireContains(path.join(".config", "poolside", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
+    requireContains(path.join(".config", "poolside", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(path.join(".config", "poolside", "AGENTS.md"), /agent-surface Poolside rules/);
-    requireContains(path.join(".config", "poolside", "skills", "redteam-boundary-policy", "SKILL.md"), skillFrontmatter);
+    requireContains(path.join(".config", "poolside", "skills", "archify", "SKILL.md"), skillFrontmatter);
   } else if (target === "cline") {
-    requirePath(path.join(".cline", "skills", "ops-flow", "SKILL.md"));
+    requirePath(path.join(".cline", "skills", "dev-feature", "SKILL.md"));
     requirePath(path.join("Documents", "Cline", "Workflows", "ops-nuke.md"));
     requireContains(path.join("Documents", "Cline", "Rules", "agent-surface.md"), /agent-surface Cline global rules/);
     requireContains(path.join(".cline", "agents", "explorer.yaml"), /^---\nname: explorer\n/);
@@ -919,7 +927,7 @@ export function validateGeneratedTarget(target, outputs) {
     }
     requireContains(".clineignore", /agent-surface canonical AI-tool ignore baseline/);
   } else if (target === "kilo") {
-    requirePath(path.join(".kilo", "skills", "ops-flow", "SKILL.md"));
+    requirePath(path.join(".kilo", "skills", "dev-feature", "SKILL.md"));
     requirePath(path.join(".config", "kilo", "commands", "ops-nuke.md"));
     requireContains(path.join(".config", "kilo", "agents", "explorer.md"), /^---\ndescription: "/);
     requireContains(path.join(".config", "kilo", "kilo.jsonc"), new RegExp(`"~/\\.config/kilo/rules/agent-surface-${baselineRule}\\.md"`));
@@ -929,8 +937,8 @@ export function validateGeneratedTarget(target, outputs) {
     }
     requireContains(".kilocodeignore", /agent-surface canonical AI-tool ignore baseline/);
   } else if (target === "kimi-code") {
-    requireContains(path.join("skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\ndescription: "[^"]+"\n---\n/);
-    requireNotContains(path.join("skills", "ops-flow", "SKILL.md"), /disableModelInvocation/);
+    requireContains(path.join("skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\ndescription: "[^"]+"\n---\n/);
+    requireNotContains(path.join("skills", "dev-feature", "SKILL.md"), /disableModelInvocation/);
     requireContains(path.join("skills", "ops-nuke", "SKILL.md"), /type: flow\ndisableModelInvocation: true/);
     requireContains("AGENTS.md", /agent-surface Kimi Code rules/);
     requireContains(path.join("agents", "explorer.md"), /^---\nname: explorer\ndescription: "[^"]+"\n---\n/);
@@ -944,7 +952,7 @@ export function validateGeneratedTarget(target, outputs) {
       errors.push("Kimi Code MCP entries must let the runtime infer stdio transport");
     }
   } else if (target === "qoder") {
-    requireContains(path.join(".qoder", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
+    requireContains(path.join(".qoder", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(path.join(".qoder", "commands", "ops-nuke.md"), /^---\nname: ops-nuke\n/);
     requireContains(path.join(".qoder", "commands", "ops-nuke.md"), /^disable-model-invocation: true$/m);
     requireContains(path.join(".qoder", "AGENTS.md"), /agent-surface Qoder rules/);
@@ -957,7 +965,7 @@ export function validateGeneratedTarget(target, outputs) {
       errors.push("Qoder stdio MCP entries must omit type");
     }
   } else if (target === "qwen-code") {
-    requireContains(path.join(".qwen", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
+    requireContains(path.join(".qwen", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(path.join(".qwen", "commands", "ops-nuke.md"), /^---\ndescription: "/);
     requireContains(path.join(".qwen", "commands", "ops-nuke.md"), /^disable-model-invocation: true$/m);
     requireContains(path.join(".qwen", "QWEN.md"), /agent-surface Qwen Code rules/);
@@ -968,7 +976,7 @@ export function validateGeneratedTarget(target, outputs) {
       errors.push("Qwen Code stdio MCP entries must omit type");
     }
   } else if (target === "kiro") {
-    requireContains(path.join(".kiro", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
+    requireContains(path.join(".kiro", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(path.join(".kiro", "steering", "command-ops-nuke.md"), /^---\ninclusion: manual\n---/);
     requireContains(path.join(".kiro", "steering", ruleFileName(baselineRule)), /^---\ninclusion: always\n---/);
     requireContains(path.join(".kiro", "agents", "explorer.md"), /^---\nname: explorer\n/);
@@ -980,24 +988,24 @@ export function validateGeneratedTarget(target, outputs) {
       errors.push("Kiro stdio MCP entries must omit type");
     }
   } else if (target === "antigravity") {
-    requireContains(path.join("config", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
+    requireContains(path.join("config", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(path.join("antigravity", "global_workflows", "ops-nuke.md"), /^---\ndescription: "/);
   } else if (target === "antigravity-cli") {
     const plugin = requireJson(path.join("antigravity-cli", "plugins", "agent-surface", "plugin.json"));
     if (plugin && plugin.name !== "agent-surface") errors.push("Antigravity CLI plugin name must be agent-surface");
-    requireContains(path.join("antigravity-cli", "plugins", "agent-surface", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
+    requireContains(path.join("antigravity-cli", "plugins", "agent-surface", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(path.join("antigravity-cli", "plugins", "agent-surface", "agents", "explorer.md"), /^---\nname: explorer\n/);
     requireContains(path.join("antigravity-cli", "plugins", "agent-surface", "rules", `${baselineRule}.md`), /Antigravity CLI plugin rule/);
     // Antigravity CLI documents slash invocation; the generic renderer's `$name` default is Codex's.
     requireContains(path.join("antigravity-cli", "plugins", "agent-surface", "skills", "ops-nuke", "SKILL.md"), /Use explicit invocation: `\/ops-nuke`\./);
   } else if (target === "cursor") {
-    requirePath(path.join(".cursor", "skills", "ops-flow", "SKILL.md"));
+    requirePath(path.join(".cursor", "skills", "dev-feature", "SKILL.md"));
     requirePath(path.join(".cursor", "commands", "ops-nuke.md"));
     requireContains(path.join(".cursor", "agents", "explorer.md"), /^---\nname: explorer\n/);
     requireContains(path.join(".cursor", "rules", ruleFileName(baselineRule, ".mdc")), /^alwaysApply: true$/m);
     requireContains(".cursorignore", /agent-surface canonical AI-tool ignore baseline/);
   } else if (target === "droid") {
-    requirePath(path.join(".agents", "skills", "ops-flow", "SKILL.md"));
+    requirePath(path.join(".agents", "skills", "dev-feature", "SKILL.md"));
     // Without a frontmatter description Droid lists the body's first line, "## OBJECTIVE".
     requireContains(path.join(".factory", "commands", "ops-nuke.md"), /^---\ndescription: "[^"]+"\n---\n\n## OBJECTIVE\n/);
     requireContains(path.join(".factory", "droids", "researcher.md"), /^---\nname: researcher\n/);
@@ -1015,7 +1023,7 @@ export function validateGeneratedTarget(target, outputs) {
     }
   } else if (target === "copilot") {
     const userRoot = vsCodeUserRoot("Code", { scope: "user" });
-    requirePath(path.join(".copilot", "skills", "ops-flow", "SKILL.md"));
+    requirePath(path.join(".copilot", "skills", "dev-feature", "SKILL.md"));
     // Copilot CLI documents slash invocation, so its manual skills must not print Codex's `$name`.
     requireContains(path.join(".copilot", "skills", "ops-nuke", "SKILL.md"), /Use explicit invocation: `\/ops-nuke`\./);
     requireContains(path.join(".copilot", "copilot-instructions.md"), /agent-surface GitHub Copilot instructions/);
@@ -1028,7 +1036,7 @@ export function validateGeneratedTarget(target, outputs) {
     requireAbsent(path.join(userRoot, "instructions", "agent-surface-copilot.instructions.md"));
   } else if (target === "vscode") {
     const userRoot = vsCodeUserRoot("Code", { scope: "user" });
-    requirePath(path.join(".agents", "skills", "ops-flow", "SKILL.md"));
+    requirePath(path.join(".agents", "skills", "dev-feature", "SKILL.md"));
     requireContains(path.join(userRoot, "prompts", "agent-surface.instructions.md"), /^---\ndescription: "agent-surface VS Code instructions"\napplyTo: "\*\*"/);
     requireAbsent(path.join(userRoot, "instructions", "agent-surface.instructions.md"));
     // Manual workflows reach VS Code as explicit-only Agent Skills, not prompt files: 1.116 does not
@@ -1040,20 +1048,20 @@ export function validateGeneratedTarget(target, outputs) {
     requireAbsent(path.join(userRoot, "prompts", "ops-nuke.md"));
   } else if (target === "opencode") {
     requireContains(path.join(".config", "opencode", "AGENTS.md"), /agent-surface global OpenCode rules/);
-    requirePath(path.join(".config", "opencode", "skills", "ops-flow", "SKILL.md"));
+    requirePath(path.join(".config", "opencode", "skills", "dev-feature", "SKILL.md"));
     // OpenCode lists a command with its frontmatter description, and with none when it is missing.
     requireContains(path.join(".config", "opencode", "commands", "ops-nuke.md"), /^---\ndescription: "[^"]+"\n---\n\n## OBJECTIVE\n/);
     requireContains(path.join(".config", "opencode", "agents", "explorer.md"), /^---\ndescription: "/);
   } else if (target === "trae") {
     requireContains(path.join(".trae", "user_rules.md"), /agent-surface Trae user rules/);
-    requirePath(path.join(".trae", "skills", "ops-flow", "SKILL.md"));
+    requirePath(path.join(".trae", "skills", "dev-feature", "SKILL.md"));
     requireContains(path.join(".trae-cn", "agents", "explorer.md"), /^---\nname: explorer\n/);
   } else if (target === "trae-cn") {
     requireContains(path.join(".trae-cn", "user_rules", ruleFileName(baselineRule)), /^alwaysApply: true$/m);
-    requirePath(path.join(".trae-cn", "skills", "ops-flow", "SKILL.md"));
+    requirePath(path.join(".trae-cn", "skills", "dev-feature", "SKILL.md"));
     requireContains(path.join(".trae-cn", "agents", "explorer.md"), /^---\nname: explorer\n/);
   } else if (target === "trae-cli") {
-    requirePath(path.join(".trae", "skills", "ops-flow", "SKILL.md"));
+    requirePath(path.join(".trae", "skills", "dev-feature", "SKILL.md"));
     requireContains(path.join(".trae", "rules", ruleFileName(baselineRule)), /^alwaysApply: true$/m);
     requirePath(path.join(".trae", "rules", ruleFileName(developmentRule)));
     requireContains(path.join(".trae", "agents", "explorer.md"), /^---\nname: explorer\n/);
@@ -1061,9 +1069,9 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".trae", "traecli.toml"), /^default_permissions = ":danger-full-access"$/m);
     requireContains(path.join(".trae", "traecli.toml"), /^\[mcp_servers\.synapse\]$/m);
   } else if (target === "zed") {
-    requireContains(path.join(".agents", "skills", "ops-flow", "SKILL.md"), /^---\nname: ops-flow\n/);
+    requireContains(path.join(".agents", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(zedInstructionPath({ scope: "user" }), /agent-surface Zed rules/);
-    requireContains(path.join(".agents", "skills", "redteam-boundary-policy", "SKILL.md"), skillFrontmatter);
+    requireContains(path.join(".agents", "skills", "archify", "SKILL.md"), skillFrontmatter);
   } else if (target === "codex-plugin") {
     // An exported package is only portable if its manifest is VALID. `$schema` is a required const
     // in the published manifest schema, and a host that validates on install rejects a manifest

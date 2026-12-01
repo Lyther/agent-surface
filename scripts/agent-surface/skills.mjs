@@ -13,10 +13,25 @@ import { relative, root } from "./registry.mjs";
 export const SKILL_RESOURCE_EXTENSIONS = [".md", ".mdx", ".json", ".yaml", ".yml", ".toml", ".txt", ".html", ".css", ".sh", ".py", ".js", ".mjs", ".ts", ".ps1", "LICENSE", "NOTICE"];
 
 export async function readSkills() {
-  const skillRoot = path.join(root, "skills");
+  return readSkillsUnder(path.join(root, "skills"));
+}
+
+export async function readPackSkills(packSkillRoot = path.join(root, "packs", "agent-surface", "skills")) {
+  return readSkillsUnder(packSkillRoot);
+}
+
+async function readSkillsUnder(skillRoot) {
   const skills = [];
 
-  for (const directory of await directDirectories(skillRoot)) {
+  let directories;
+  try {
+    directories = await directDirectories(skillRoot);
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+
+  for (const directory of directories) {
     const file = path.join(directory, "SKILL.md");
     let text;
     try {

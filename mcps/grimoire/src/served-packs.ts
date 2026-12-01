@@ -9,9 +9,12 @@ export interface RegistryService {
   kind?: string;
   path?: string;
   optional?: boolean;
+  first_party?: boolean;
   status?: string;
   served_by?: string[];
   index_root?: string;
+  include_skills?: string[];
+  exclude_skills?: string[];
 }
 
 export interface RegistryFile {
@@ -24,6 +27,9 @@ export interface ServedPack {
   absPath: string;
   skillsRel: string;
   required: boolean;
+  firstParty: boolean;
+  includeSkills?: string[];
+  excludeSkills?: string[];
 }
 
 export function loadRegistry(repoRoot: string): RegistryFile {
@@ -43,6 +49,9 @@ export function servedPacksFromRegistry(repoRoot: string, registry?: RegistryFil
       absPath: join(repoRoot, service.path),
       skillsRel: resolveSkillsRel(service.index_root ?? DEFAULT_SKILLS_REL),
       required: service.optional === false || service.status === "required",
+      firstParty: service.first_party === true,
+      ...(Array.isArray(service.include_skills) ? { includeSkills: service.include_skills } : {}),
+      ...(Array.isArray(service.exclude_skills) ? { excludeSkills: service.exclude_skills } : {}),
     });
   }
   return packs;
@@ -59,6 +68,8 @@ export function indexerArgv(packs: ServedPack[]): { args: string[]; missingRequi
     }
     args.push("--pack", `${pack.serviceId}:${pack.absPath}`);
     if (pack.skillsRel !== DEFAULT_SKILLS_REL) args.push("--skills-rel", pack.skillsRel);
+    if (pack.includeSkills?.length) args.push("--include-skills", pack.includeSkills.join(","));
+    if (pack.excludeSkills?.length) args.push("--exclude-skills", pack.excludeSkills.join(","));
   }
   return { args, missingRequired };
 }
@@ -80,7 +91,11 @@ function main(argv: string[]): void {
   if (missingRequired.length) {
     for (const pack of missingRequired) {
       process.stderr.write(`ERROR: required pack ${pack.serviceId} not found at ${join(pack.absPath, pack.skillsRel)}.\n`);
-      process.stderr.write(`       Run: git submodule update --init -- ${pack.path}, then re-run npm run install:grimoire.\n`);
+      if (pack.firstParty) {
+        process.stderr.write(`       Verify files exist under ${pack.path}, then re-run npm run install:grimoire.\n`);
+      } else {
+        process.stderr.write(`       Run: git submodule update --init -- ${pack.path}, then re-run npm run install:grimoire.\n`);
+      }
     }
     process.stderr.write("       Index was NOT rebuilt; install is incomplete. Any existing index is left untouched; a clean machine reports INDEX_MISSING.\n");
     process.exit(1);

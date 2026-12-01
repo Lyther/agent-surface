@@ -17,7 +17,7 @@ Prefer the driver's native subagent or agent-manager tool when it can select the
 - the target spans domains (product, engineering, security, docs, dependencies, CI, operations);
 - a single-agent pass produced weak or contradictory evidence.
 
-Not for a safe single-agent edit, tightly serial steps, work whose cost is rerunning the same tests, or shipping and implementation (route to `ship-*`, `workflow-boss`, `workflow-orchestrator`).
+Not for a safe single-agent edit, tightly serial steps, work whose cost is rerunning the same tests, or shipping and implementation (route to `/ship-*`, `/workflow-orchestrator`, or `workflow-boss` in Grimoire).
 
 ## Input
 
@@ -114,10 +114,11 @@ Agreement raises corroboration, never confidence: five agreeing agents without a
 7. Synthesize, then verify per the verify setting: `static`, `tests`, or `repro` within what the run mode allows; `review-gate` has an independent critic or reviewer validate the synthesis; `auto` picks the strongest available; `off` marks the result unverified. Label anything resting on unrun checks `not verified`.
 8. With a state path, write the resumable artifact there, shaped like `references/report-template.md`, never with raw secrets.
 
-In workflow mode, take run, round, tasks, filescope, isolation, and verify commands from the ledger, map every packet to a task or an evidence-only packet, return worker-style reports, and leave reviewer and judger authority unchanged; competing patches go to `dev-converge`.
+In workflow mode, take run, round, tasks, filescope, isolation, and verify commands from the ledger, map every packet to a task or an evidence-only packet, return worker-style reports, and leave reviewer and judger authority unchanged; competing patches go to `/dev-converge`.
 
 ## Output
 
-Return the report in `references/report-template.md` (also to the report path when given): executive decision, issue contract, swarm plan and budget, evidence ledger, findings with limits, conflicts and dissent with what would resolve them, verification, and next actions. Keep empty sections with "none"; never hide dissent.
+- **Default (investigations & single-turn synthesis)**: report **Findings** (with claim/evidence IDs and limits), **Verification status**, **Unresolved conflict / dissent** (with what probe settles it), and the **Smallest safe next action**. Omit empty ceremonial sections; never hide dissent.
+- **Formal / resumable / report-path runs** (`--report` or `--state` given, or formal handoff): emit the full structured template in `references/report-template.md` at that path without raw secrets.
 
-Follow-ups: `ops-report` (status report), `qa-trace` (hostile audit), `workflow-boss` (accepted work into tasks), `verify-prove` (prove claims), `ship-commit` (commit accepted changes).
+Follow-ups: `ops-report` or `workflow-boss` or `verify-prove` (Grimoire `agent-surface-specialists`), `qa-trace` (hostile audit), `/ship-commit` (commit accepted changes).

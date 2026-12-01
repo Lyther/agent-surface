@@ -100,7 +100,8 @@
         "dev-feature",
         "dev-fix",
         "dev-chore",
-        "dev-refactor"
+        "dev-refactor",
+        "workflow-worker"
       ]
     },
     "tasks_processed": {
@@ -366,7 +367,8 @@
             "dev-feature",
             "dev-fix",
             "dev-chore",
-            "dev-refactor"
+            "dev-refactor",
+            "workflow-worker"
           ]
         },
         "next_skill": {

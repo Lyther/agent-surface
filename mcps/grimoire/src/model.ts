@@ -23,8 +23,9 @@ export const CATEGORIES = new Set([
   "collecting", "deploying", "implementing", "performing", "hunting", "exploiting",
   "reverse", "hardening", "investigating", "monitoring", "responding", "scanning",
   "testing", "writing", "creating", "designing", "managing", "reviewing",
+  "arch", "boot", "ctf", "dev", "lint", "ops", "qa", "ship", "verify", "workflow",
 ]);
-export const CATEGORY_ALIASES: ReadonlyMap<string, string> = new Map([["re", "reverse"]]);
+export const CATEGORY_ALIASES: ReadonlyMap<string, string> = new Map([["re", "reverse"], ["solve", "ctf"]]);
 
 export function deriveCategory(name: string): { category: string; categorySource: "derived" } {
   const head = name.split("-", 1)[0] ?? "";

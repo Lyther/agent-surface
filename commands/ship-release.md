@@ -31,7 +31,7 @@ Prepend the new entry to `CHANGELOG.md`, grouped by intent (Features, Fixes, Per
 
 1. Bump the version files (`package.json`, `Cargo.toml`, `pyproject.toml`, or equivalent) and regenerate lockfiles or manifests if required.
 2. Commit the version files, lockfiles, and changelog entry together; this commit is the release state.
-3. Build the artifact from that exact commit with `ship-artifact`: verified artifact, SBOM, provenance, signatures, and release manifest, with every required proof and staging check passed for its digest or checksum. An artifact built before the bump carries the previous version files and is not this release.
+3. Build the artifact from that exact commit with `ship-artifact` (Grimoire `agent-surface-specialists`): verified artifact, SBOM, provenance, signatures, and release manifest, with every required proof and staging check passed for its digest or checksum. An artifact built before the bump carries the previous version files and is not this release.
 4. Create an annotated, signed tag (`git tag -s v1.2.3`) on that commit; stop if signing fails unless the repository's release policy explicitly uses unsigned tags.
 5. Create the release record for the tagged commit: Git SHA, version, artifact digest or checksum, bundle checksum, SBOM location, provenance location, and changelog entry.
 6. Resolve and verify the target remote and branch, then push the version commit and tag together. Respect protected-branch policy by using the repository's release branch or PR workflow.

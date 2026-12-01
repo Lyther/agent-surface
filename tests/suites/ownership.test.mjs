@@ -673,7 +673,7 @@ try {
     }
     assert.equal(read(dest, staleCommand), content, "the stale command is untouched");
     assert.deepEqual(manifest(dest, "cursor"), recorded, "the refused run kept the manifest");
-    assert.ok(!existsSync(path.join(dest, ".cursor", "skills", "ops-ask")), "the refused run wrote no general skill");
+    assert.ok(!existsSync(path.join(dest, ".cursor", "skills", "ops-docs")), "the refused run wrote no general skill");
   }
 
   // A manifest directory that cannot be listed or searched, or a legacy nested manifest whose

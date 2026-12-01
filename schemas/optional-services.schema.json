@@ -35,7 +35,7 @@
           },
           "path": {
             "type": "string",
-            "pattern": "^external/[A-Za-z0-9._-]+$"
+            "pattern": "^(?:external|packs)/[A-Za-z0-9._-]+$"
           },
           "commit": {
             "type": "string",
@@ -89,6 +89,22 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$",
             "minLength": 1
+          },
+          "include_skills": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            }
+          },
+          "exclude_skills": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            }
           },
           "mcp": {
             "type": "object",

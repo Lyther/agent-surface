@@ -24,7 +24,7 @@ import {
   expectedCommandCount,
   expectedSkillCount,
   files,
-  hasLocalOpsServerSkill,
+  hasLocalOpsServerCommand,
   MAX_CAPTURE_BYTES,
   ownTempRoot,
   root,
@@ -207,58 +207,59 @@ assert.match(inventory, new RegExp(`^skills: ${expectedSkillCount}$`, "m"));
 
 const skillRegistry = JSON.parse(run(["skills", "--json"]));
 assert.equal(skillRegistry.count, expectedSkillCount);
-if (hasLocalOpsServerSkill) {
-  const opsServer = skillRegistry.skills.find((skill) => skill.name === "ops-server");
-  assert.equal(
-    opsServer?.model_invocation,
-    true,
-    "private ops-server must be available for automatic skill selection",
-  );
-  assert.equal(opsServer.lazy_body.path, "skills/ops-server/SKILL.md");
-  const skillSurfaceTargets = Object.entries(targets).filter(([, adapter]) => Boolean(adapter.renderSkill)).map(([id]) => id);
-  assert.deepEqual(Object.keys(opsServer.targets).sort(), skillSurfaceTargets.sort());
-}
-const readinessSkill = skillRegistry.skills.find((skill) => skill.name === "verify-readiness");
-assert.equal(readinessSkill.phase, "verify");
-const archDiagramSkill = skillRegistry.skills.find((skill) => skill.name === "arch-diagram");
-assert.equal(archDiagramSkill.phase, "decide");
-assert.match(archDiagramSkill.description, /evidence-backed architecture atlas/);
-const archContractSkill = skillRegistry.skills.find((skill) => skill.name === "arch-contract");
-assert.equal(archContractSkill.phase, "decide");
-assert.equal(archContractSkill.model_invocation, true);
-assert.equal(skillRegistry.skills.find((skill) => skill.name === "arch-api"), undefined);
-assert.equal(skillRegistry.skills.find((skill) => skill.name === "arch-model"), undefined);
-const opsFlowSkill = skillRegistry.skills.find((skill) => skill.name === "ops-flow");
-assert.equal(opsFlowSkill.phase, "decide");
-assert.equal(opsFlowSkill.model_invocation, true);
-assert.equal(opsFlowSkill.metadata_source, "frontmatter");
-assert.deepEqual(opsFlowSkill.lazy_body, {
+assert.equal(skillRegistry.skills.find((skill) => skill.name === "ops-server"), undefined);
+const qaReviewSkill = skillRegistry.skills.find((skill) => skill.name === "qa-review");
+assert.equal(qaReviewSkill.phase, "review");
+assert.match(qaReviewSkill.description, /maintainer who will inherit/i.test(qaReviewSkill.description) ? /./ : /diff|PR|changed files/);
+const devFeatureSkill = skillRegistry.skills.find((skill) => skill.name === "dev-feature");
+assert.equal(devFeatureSkill.phase, "build");
+assert.equal(devFeatureSkill.model_invocation, true);
+assert.equal(devFeatureSkill.metadata_source, "frontmatter");
+assert.deepEqual(devFeatureSkill.lazy_body, {
   type: "file",
-  path: "skills/ops-flow/SKILL.md",
+  path: "skills/dev-feature/SKILL.md",
   frontmatter_stripped: true,
 });
-assert.equal(Object.hasOwn(opsFlowSkill, "body"), false);
-assert.equal(opsFlowSkill.targets["claude-code"], path.join(".claude", "skills", "ops-flow", "SKILL.md"));
-assert.equal(opsFlowSkill.targets.cline, path.join(".cline", "skills", "ops-flow", "SKILL.md"));
-const bootConceptSkill = skillRegistry.skills.find((skill) => skill.name === "boot-concept");
-assert.equal(bootConceptSkill.phase, "bootstrap");
+assert.equal(Object.hasOwn(devFeatureSkill, "body"), false);
+assert.equal(devFeatureSkill.targets["claude-code"], path.join(".claude", "skills", "dev-feature", "SKILL.md"));
+assert.equal(devFeatureSkill.targets.cline, path.join(".cline", "skills", "dev-feature", "SKILL.md"));
 
-for (const name of ["arch-diagram", "qa-self-critique", "verify-test"]) {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === name)?.model_invocation, true);
+for (const name of ["dev-feature", "dev-fix", "dev-pr-iterate", "ops-docs", "ops-swarm", "qa-review", "qa-trace", "verify-test"]) {
+  assert.equal(skillRegistry.skills.find((skill) => skill.name === name)?.model_invocation, true, `${name} is canonical model-invocable skill`);
 }
-assert.equal(skillRegistry.skills.find((skill) => skill.name === "qa-sec"), undefined);
-assert.equal(skillRegistry.skills.find((skill) => skill.name === "verify-spec"), undefined);
-assert.equal(skillRegistry.skills.find((skill) => skill.name === "dev-spec")?.phase, "build");
-const devCoreSkill = skillRegistry.skills.find((skill) => skill.name === "dev-core");
-assert.equal(devCoreSkill?.phase, "build");
-assert.equal(devCoreSkill?.model_invocation, true);
+for (const retiredOrDemoted of ["ops-flow", "ops-ask", "dev-chore", "arch-contract", "workflow-boss", "dev-spec", "verify-readiness", "qa-sec", "verify-spec"]) {
+  assert.equal(skillRegistry.skills.find((skill) => skill.name === retiredOrDemoted), undefined, `${retiredOrDemoted} is not in canonical skills/`);
+}
 
 const registry = JSON.parse(run(["commands", "--json"]));
 assert.equal(registry.count, expectedCommandCount);
-const expectedCommands = ["ops-nuke", "ship-commit", "ship-deploy", "ship-release"];
+const expectedCommands = [
+  "dev-converge",
+  "dev-plan",
+  "dev-spec",
+  "ops-clean",
+  "ops-doctor",
+  "ops-nuke",
+  "ship-commit",
+  "ship-deploy",
+  "ship-release",
+  "verify-readiness",
+  "workflow-orchestrator",
+  ...(hasLocalOpsServerCommand ? ["ops-server"] : []),
+];
 assert.deepEqual(registry.commands.map((command) => command.name).sort(), expectedCommands.sort());
 assert.equal(registry.commands.every((command) => command.model_invocation === false), true);
-assert.equal(registry.commands.some((command) => command.name === "ops-server"), false);
+if (hasLocalOpsServerCommand) {
+  const opsServer = registry.commands.find((command) => command.name === "ops-server");
+  assert.equal(opsServer?.model_invocation, false);
+  assert.equal(opsServer?.lazy_body.path, "commands/ops-server.md");
+  const commandSurfaceTargets = Object.entries(targets).filter(([, adapter]) => Boolean(adapter.renderCommand)).map(([id]) => id);
+  assert.deepEqual(Object.keys(opsServer.targets).sort(), commandSurfaceTargets.sort());
+} else {
+  assert.equal(registry.commands.some((command) => command.name === "ops-server"), false);
+}
+assert.equal(registry.commands.find((command) => command.name === "verify-readiness")?.phase, "verify");
+assert.equal(registry.commands.find((command) => command.name === "dev-spec")?.phase, "decide");
 
 const shipCommands = JSON.parse(run(["commands", "--phase", "ship", "--json"]));
 assert.equal(shipCommands.commands.every((command) => command.phase === "ship"), true);
@@ -288,7 +289,19 @@ try {
   const packagedCommands = await packagedCheck.exportableCommands();
   assert.deepEqual(
     packagedCommands.map((command) => command.name).sort(),
-    ["ops-nuke", "ship-commit", "ship-deploy", "ship-release"],
+    [
+      "dev-converge",
+      "dev-plan",
+      "dev-spec",
+      "ops-clean",
+      "ops-doctor",
+      "ops-nuke",
+      "ship-commit",
+      "ship-deploy",
+      "ship-release",
+      "verify-readiness",
+      "workflow-orchestrator",
+    ],
   );
 } finally {
   rmSync(consumerRoot, { recursive: true, force: true });

@@ -8,10 +8,10 @@ import { shimFileName } from "../../scripts/agent-surface/mcp-shims.mjs";
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const cli = path.join(root, "scripts", "agent-surface.mjs");
 export const stripAiAttributionHook = path.join(root, "hooks", "strip-ai-attribution.sh");
-const opsServerSkillPath = path.join(root, "skills", "ops-server", "SKILL.md");
-export const hasLocalOpsServerSkill = existsSync(opsServerSkillPath);
-export const expectedCommandCount = 4;
-export const expectedSkillCount = 53 + Number(hasLocalOpsServerSkill);
+const opsServerCommandPath = path.join(root, "commands", "ops-server.md");
+export const hasLocalOpsServerCommand = existsSync(opsServerCommandPath);
+export const expectedCommandCount = 11 + Number(hasLocalOpsServerCommand);
+export const expectedSkillCount = 8;
 
 export function clineIdeUserDataRoot(product) {
   if (process.platform === "darwin") return path.join("Library", "Application Support", product);

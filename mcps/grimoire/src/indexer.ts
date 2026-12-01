@@ -14,6 +14,8 @@ export interface PackSpec {
   serviceId: string;
   path: string;
   skillsRel?: string;
+  includeSkills?: string[];
+  excludeSkills?: string[];
 }
 export interface BuildResult { skills: number; files: number; skipped: { pack: string; dir: string; reason: string }[] }
 
@@ -39,6 +41,7 @@ export const DEFAULT_SKILLS_REL = "skills";
 
 export function resolveSkillsRel(rel?: string): string {
   const value = rel ?? DEFAULT_SKILLS_REL;
+  if (value === ".") return ".";
   if (!/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(value)
     || value.split("/").some((part) => part === "." || part === "..")) {
     throw new Error(`invalid skillsRel: ${rel ?? ""}`);
@@ -91,8 +94,11 @@ function findSkillDirs(skillsDir: string): string[] {
     // non-empty rel can be a skill root.
     if (rel && entries.some((e) => e.name === "SKILL.md" && !e.isDirectory())) { out.push(rel); return; }
     // Directory symlinks report isDirectory() === false, so they are never followed: no symlink
-    // cycles. Code-unit order (not locale-aware) keeps the emitted index stable across host locales.
-    const childDirs = entries.filter((e) => e.isDirectory()).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    // cycles. Skip `.git` metadata directories when indexing pack roots (`index_root: "."`), while
+    // keeping dot-prefixed skill containers such as `.claude/skills`. Code-unit order keeps builds deterministic.
+    const childDirs = entries
+      .filter((e) => e.isDirectory() && e.name !== ".git")
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const child of childDirs) walk(rel ? `${rel}/${child.name}` : child.name);
   };
   walk("");
@@ -150,6 +156,8 @@ export function buildIndex(opts: { packs: PackSpec[]; outDir?: string }): BuildR
         if (!parsed) { result.skipped.push({ pack: pack.serviceId, dir: dirLabel, reason: "no frontmatter" }); continue; }
         const name = (parsed.fields["name"]?.trim()) || basename(skillDir);
         if (!SLUG_RE.test(name)) { result.skipped.push({ pack: pack.serviceId, dir: dirLabel, reason: `invalid name slug: ${name}` }); continue; }
+        if (pack.includeSkills?.length && !pack.includeSkills.includes(name)) continue;
+        if (pack.excludeSkills?.length && pack.excludeSkills.includes(name)) continue;
         const description = (parsed.fields["description"] ?? "").trim().slice(0, LIMITS.DESCRIPTION_MAX);
         const body = parsed.body;
         const id = extId(pack.serviceId, name);
@@ -215,6 +223,13 @@ function main(argv: string[]): void {
       if (!last) { process.stderr.write("[grimoire-index] --skills-rel must follow --pack\n"); process.exit(2); }
       try { last.skillsRel = resolveSkillsRel(argv[++i]); }
       catch (e) { process.stderr.write(`[grimoire-index] ${e instanceof Error ? e.message : String(e)}\n`); process.exit(2); }
+    } else if (a === "--include-skills" || a === "--exclude-skills") {
+      const last = packs[packs.length - 1];
+      if (!last) { process.stderr.write(`[grimoire-index] ${a} must follow --pack\n`); process.exit(2); }
+      const items = (argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+      if (items.length === 0) { process.stderr.write(`[grimoire-index] ${a} must not be empty\n`); process.exit(2); }
+      if (a === "--include-skills") last.includeSkills = items;
+      else last.excludeSkills = items;
     } else if (a === "--out") {
       outDir = argv[++i];
     }

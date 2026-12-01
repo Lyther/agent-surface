@@ -97,7 +97,6 @@ export function parseFrontmatterScalar(value) {
 
 export function commandPhaseFromName(name) {
   if (name === "boot-concept") return "bootstrap";
-  if (name === "ops-flow") return "decide";
   const prefix = name.split("-")[0];
   const map = {
     arch: "decide",

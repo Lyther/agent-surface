@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readCommands } from "../../scripts/agent-surface/commands.mjs";
 import { readSkills } from "../../scripts/agent-surface/skills.mjs";
 import { CODEX_PLUGIN_SKILLS, targetOutputs, targetProducers, targets } from "../../scripts/agent-surface/targets.mjs";
-import { hasLocalOpsServerSkill, root } from "../lib/helpers.mjs";
+import { hasLocalOpsServerCommand, root } from "../lib/helpers.mjs";
 
 const publishableCommandPaths = new Set(
   execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "commands/*.md"], {
@@ -12,7 +12,8 @@ const publishableCommandPaths = new Set(
     encoding: "utf8",
   }).split(/\r?\n/).filter(Boolean),
 );
-const publishableCommands = (await readCommands()).filter((command) => publishableCommandPaths.has(command.relativePath));
+const allCommands = await readCommands();
+const publishableCommands = allCommands.filter((command) => publishableCommandPaths.has(command.relativePath));
 const publishableSkillPaths = new Set(
   execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "skills/*/SKILL.md"], {
     cwd: root,
@@ -20,10 +21,9 @@ const publishableSkillPaths = new Set(
   }).split(/\r?\n/).filter(Boolean),
 );
 const publishableSkills = (await readSkills()).filter((skill) => publishableSkillPaths.has(skill.relativePath));
-const allSkills = await readSkills();
 const catalog = { commands: publishableCommands, skills: publishableSkills };
-const localCatalog = { commands: publishableCommands, skills: allSkills };
-const canonicalOpsFlow = publishableSkills.find((skill) => skill.name === "ops-flow").text;
+const localCatalog = { commands: allCommands, skills: publishableSkills };
+const canonicalDevFeature = publishableSkills.find((skill) => skill.name === "dev-feature").text;
 for (const [target, adapter] of Object.entries(targets)) {
   // Export formats package a declared subset on purpose and install nowhere, so the whole-catalog
   // contract below does not apply to them. They are not simply exempt: their own narrower contract
@@ -44,15 +44,15 @@ for (const [target, adapter] of Object.entries(targets)) {
     optionalServices: null,
   });
   const safeOutput = outputs.find((output) =>
-    output.source === "skills/ops-flow/SKILL.md" && output.relativeOutput.endsWith("SKILL.md"));
-  assert.ok(safeOutput, `${target}: canonical ops-flow skill emitted`);
-  assert.equal(safeOutput.content, canonicalOpsFlow, `${target}: canonical skill remains unchanged`);
+    output.source === "skills/dev-feature/SKILL.md" && output.relativeOutput.endsWith("SKILL.md"));
+  assert.ok(safeOutput, `${target}: canonical dev-feature skill emitted`);
+  assert.equal(safeOutput.content, canonicalDevFeature, `${target}: canonical skill remains unchanged`);
   assert.equal(
     outputs.some((output) => output.source === "commands/ops-nuke.md"),
     target !== "dsh",
     `${target}: manual command distribution matches the native surface`,
   );
-  if (hasLocalOpsServerSkill) {
+  if (hasLocalOpsServerCommand) {
     const localOutputs = await targetOutputs(adapter, localCatalog, {
       target,
       scope: "user",
@@ -62,12 +62,12 @@ for (const [target, adapter] of Object.entries(targets)) {
       optionalServices: null,
     });
     assert.equal(
-      localOutputs.some((output) => output.source === "skills/ops-server/SKILL.md"),
-      true,
-      `${target}: private local ops-server skill is distributed`,
+      localOutputs.some((output) => output.source === "commands/ops-server.md"),
+      target !== "dsh",
+      `${target}: private local ops-server command distribution matches command surface`,
     );
   }
-  for (const optionalPack of ["external/archify/", "external/sanyuan-skills/"]) {
+  for (const optionalPack of ["external/archify/"]) {
     assert.equal(
       outputs.some((output) => output.source.startsWith(optionalPack)),
       true,

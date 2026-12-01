@@ -278,11 +278,10 @@ export function renderAntigravityCliRuleDocument(rule) {
 
 export async function renderInstructionDocument(title, subtitle) {
   const rules = await readRules();
-  // Place tool.md (Skills / MCP / Agents guidance) first: the 2026-11-27 rule probe measured
-  // 6/16 skill loads (p=0.018) with Skills at the top of AGENTS.md vs 4/16 in place and 0/16 baseline.
+  // Place core.md (safety, truthfulness, and secret protection) first so primacy bias favors P0 constraints.
   const ordered = [
-    ...rules.filter((rule) => rule.name === "tool"),
-    ...rules.filter((rule) => rule.name !== "tool"),
+    ...rules.filter((rule) => rule.name === "core"),
+    ...rules.filter((rule) => rule.name !== "core"),
   ];
   return [
     `# ${title}`,
