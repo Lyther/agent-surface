@@ -1,76 +1,60 @@
 # ops-swarm model catalog
 
-Choose a model for the packet, then an accessible provider or runtime. Launch syntax and context controls are in [runtime-launch.md](runtime-launch.md).
+Choose a model tier for the packet, then pick an accessible provider using the routing priority below. Launch syntax and context controls are in [runtime-launch.md](runtime-launch.md).
 
-## Recommended models — updated 2026-11-05
+**Context policy:** keep every harness and model at ≤ 300K tokens of context (or the model's own cap if smaller), configured via the host's general setting ([runtime-launch.md](runtime-launch.md#context-controls)).
 
-Scores come from the operator's filtered [BenchLM](https://benchlm.ai/methodology) export, rounded to one decimal. Use the task-specific columns; small score gaps do not establish a better choice for a real packet. The shortlist omits Pro variants and older or more expensive alternatives without a useful advantage in the retained scores.
+## Routing & budget priority
 
-Prices are standard text API USD per million tokens, **input / cached input / output**, checked on the date above. They are unit rates, not accumulated per-round costs or subscription prices. Cache writes, storage, tools, taxes, and provider multipliers are extra. The cap is the most the provider accepts, and a host may expose less. K = 1,000; M = 1,000,000 tokens.
+Priority order: **ByteLLM (Kilo) > Native subscriptions (Claude, GPT, Gemini, Grok) > Droid > Clinepass (Cline, very low budget)**.
 
-**Context policy (operator, 2026-11-23):** every harness and model works with a context window of at most 300K tokens; a model whose own cap is smaller uses its cap. Performance drops as context grows. The limit comes from one general setting per harness where it has one, not from per-model entries; see [runtime-launch.md](runtime-launch.md#context-controls).
+| Runtime / Provider | Access / Families | Notes |
+|---|---|---|
+| Kilo | ByteLLM, SpaceXSI | Check live catalog with `kilo models`; preferred first route via ByteLLM |
+| Native subscriptions | Claude (`claude`), GPT (`codex`), Gemini (`antigravity-cli`), Grok (`grok`) | Use native CLIs before metered aggregators |
+| Droid | GPT, Claude, Gemini, Grok, open-weight | Watch cost multiplier; avoid Droid's Grok models (use Grok Build) |
+| Cline | Clinepass | Very low budget — fallback only |
 
-| Model | Overall | Coding | Agentic | Reasoning | Price: in / cached / out | Cap |
-|---|---:|---:|---:|---:|---:|---:|
-| [Claude Opus 5.5](https://platform.claude.com/docs/en/models/overview) | 86.3 | 82.9 | 90.1 | 86.1 | 4 / 0.20 / 20 | 1M |
-| [GPT-6 Astra](https://developers.openai.com/api/docs/models/gpt-6-astra) | 86.1 | 74.7 | 76.0 | 93.3 | 10 / 1 / 50 | 1.05M |
-| [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol) | 85.3 | 70.3 | 77.2 | 90.5 | 2 / 0.10 / 10 | 1.05M |
-| [Gemini 4 Argon](https://aistudio.google.com/docs/models/gemini-4-argon) | 82.3 | 72.2 | 78.3 | 86.9 | 2 / 0.10 / 10 | 1.04M |
-| [Claude Sonnet 5.5](https://platform.claude.com/docs/en/models/overview) | 81.8 | 81.7 | 69.1 | 81.8 | 2 / 0.10 / 10 | 1M |
-| [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) † | 80.5 | — | 76.7 | 81.8 | 1 / 0.05 / 5 | 1.05M |
-| [Claude Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/overview) | 66.4 | 52.4 | 61.8 | 59.8 | 0.10 / 0.01 / 0.50 | 1M |
-| [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) | 66.2 | 59.8 | 65.8 | 74.3 | 0.75 / 0.075 / 3.75 | 1.04M |
-| [DeepSeek V4.1 Flash 1017](https://api-docs.deepseek.com/quick_start/pricing/) | 65.2 | 62.9 | 62.2 | 82.5 | 0.30 / 0.006 / 1.20 | 1M |
-| [Qwen3.8 Max](https://www.alibabacloud.com/help/en/model-studio/qwen3-8-max) | 64.9 | 52.7 | 66.0 | 87.0 | 2 / 0.25 / 6 | 1M |
-| [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | 62.1 | 51.4 | 53.8 | 59.2 | 0.10 / 0.01 / 0.50 | 1.05M |
-| [GLM-5.3](https://docs.z.ai/guides/llm/glm-5.3) | 61.0 | 55.4 | 69.9 | 79.8 | 1.40 / 0.26 / 4.40 | 1M |
-| [Grok 4.7](https://docs.x.ai/developers/models/grok-4.7) | — | — | — | — | 2 / 0.50 / 6 | 500K |
+Unavailable locally: **Cursor** (no longer used locally) and **Ollama Cloud** (not available).
 
-† Terra's export row is estimated and lacks a coding score. Grok 4.7 retains the operator's earlier recommendation; the export scores Grok 4.6, so those scores are not transferred. A dash means unavailable, not zero.
+## Model shortlist — BenchLM (2026-12-01)
 
-Cost details that affect selection:
+Scores come from the filtered BenchLM general (`benchlm.ai`) and offensive-security (`temp.md`) exports, rounded to one decimal where shown. Prices are USD per million text tokens (**in / out**, API list rates; `—` means unavailable or not free). Superscripts: `†` posterior-calibrated estimated BenchLM overall row; `‡` general scores are Grok 4.6 and Security column is Grok 4.7.
 
-- Listed GPT models: above 272K input, input and cached-input rates double and output rates rise 50% for the entire request; see the linked model pages.
-- [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing): Haiku's rates become **0.50 / 0.05 / 2.50** above 100K input. Opus and Sonnet use the listed rates across their 1M windows.
-- [Gemini pricing](https://aistudio.google.com/docs/pricing): Argon's introductory rates end 2026-11-30; **4 / 0.20 / 20** starts December 1. Flash's end 2026-12-31; **1.50 / 0.15 / 7.50** starts January 1, 2027.
-- [Grok pricing](https://docs.x.ai/developers/pricing): **4 / 1 / 12** above 200K input. DeepSeek shows peak rates; its off-peak rates are half. Qwen shows Singapore international pricing and implicit-cache reads; regional and explicit-cache rates differ.
-- [GLM pricing](https://docs.z.ai/guides/overview/pricing) replaces the export's zero prices; hosted inference is not free.
+| Model | Overall | Coding | Agentic | Reasoning | Price (in/out) | Security |
+|---|---:|---:|---:|---:|---:|---|
+| Claude Fable 5.2 | 93.2 | 92.3 | 92.7 | 93.5 | 8 / 40 | CWE-v2 75% |
+| GPT-6.2 Astra | 91.7 | 90.0 | 92.9 | 92.6 | 8 / 40 | CWE-v2 66.8%, EB 100%, IP 53.5% |
+| Gemini 4 Neon | 91.2 | 86.1 | 92.1 | 93.8 | 3 / 15 | CWE-v2 70.7% |
+| Gemini 4 Carbon | 88.6 | 91.8 | 88.7 | 89.0 | 2 / 10 | CWE-v2 67.3%, SEC 88.2%, EG 53.5% |
+| GPT-6.2 Sol † | 82.7 | 83.5 | 86.7 | 81.6 | 2 / 10 | CWE-v2 66%, SEC 88.3%, IP 50.5% |
+| Claude Opus 5.5 | 82.6 | 88.2 | 87.0 | 80.6 | 4 / 20 | CWE-v2 67.1%, EG 33.3% |
+| GPT-6.1 Terra | 80.8 | 80.2 | 83.1 | 81.1 | 1 / 5 | CWE-v2 60%, EB 97.1% |
+| Gemini 4 Hydrogen | 78.7 | 78.0 | 81.6 | 77.4 | 1.5 / 7.5 | CWE-v2 68.1% |
+| Claude Sonnet 5.5 | 77.7 | 86.5 | 81.8 | 75.0 | 2 / 10 | CWE-v2 61.4% |
+| DeepSeek V4.1 Flash 1017 | 70.0 | 76.6 | 68.4 | 67.7 | 0.3 / 1.2 | CWE-v2 57.6%, CG 88.1% |
+| Kimi K3.1 Pro | 69.8 | 73.4 | 71.7 | 66.1 | 2 / 10 | EG 20.7%, EB 74.7% |
+| Gemini 3.8 Flash | 68.0 | 65.5 | 66.0 | 69.3 | 0.75 / 3.75 | — |
+| MiniMax M3.1 Flash † | 67.3 | 77.6 | 63.8 | 61.6 | 0.15 / 0.6 | CWE-v2 49.4%, CG 82.2% |
+| Qwen3.8 Max | 65.4 | 67.6 | 64.8 | 64.0 | — | CWE-v2 45.4% |
+| Grok 4.6 / 4.7 ‡ | 65.2 | 67.2 | 65.8 | 63.0 | 2 / 6 | 4.7: CWE-v2 54.7% (v1 68%) |
+| Claude Haiku 5.5 | 63.7 | 68.3 | 68.3 | 62.7 | 0.1 / 0.5 | — |
+| GLM-5.3 | 63.5 | 63.2 | 66.1 | 60.7 | — | CWE-v2 42%, CG 84.5%, EB 54.4% |
+| GPT-6 Luna | 61.3 | 61.2 | 63.7 | 56.6 | 0.1 / 0.5 | EG 11.6% |
 
-## Provider — model family mapping
+Note: `GPT-6 Astra` (`83.7` overall, `10 / 50`) retains published `FrontierCyber 38.1%`, `ExploitGym Hardened 29.7%`, and `Web Pentesting 32%`. Shorthand: `CWE-v2` = CWE-bench v2, `SEC` = SEC-Bench Pro, `CG` = CyberGym, `EG` = ExploitGym, `EB` = ExploitBench, `IP` = ExploitBench Internal Port.
 
-Check the current account's catalog for exact models and availability.
+## Role tiers
 
-| Provider | Model families |
+| Tier | Default selection |
 |---|---|
-| [Droid](https://docs.factory.com/models) | GPT, Claude, Gemini, Grok, Muse, open-source models |
-| [Cursor](https://cursor.com/docs/models-and-pricing) | Grok, Composer; GPT, Claude, Gemini, Muse through third-party access |
-| [Ollama Cloud](https://ollama.com/search?c=cloud&o=newest) | Open-source models |
+| `frontier` | Claude Fable 5.2 (coding/agentic/vuln research), GPT-6.2 Astra (agentic/exploit dev), Gemini 4 Neon (reasoning/vuln research at lower API cost) |
+| `workhorse` | Gemini 4 Carbon (coding/exploit dev), GPT-6.2 Sol, Claude Opus 5.5 / Sonnet 5.5, Gemini 4 Hydrogen, GPT-6.1 Terra; DeepSeek V4.1 Flash 1017, Kimi K3.1 Pro, MiniMax M3.1 Flash, or Grok 4.7 for lower cost or diversity |
+| `fast` | Claude Haiku 5.5, GPT-6 Luna, MiniMax M3.1 Flash, Gemini 3.8 Flash |
+| `independent` | Different model family from the packet under review, at `workhorse` tier or above |
 
-## Pick a model for the role
+## Access check
 
-| Tier | Selection |
-|---|---|
-| `frontier` | Opus for demanding coding or agentic work; Astra for hard reasoning when its higher price is justified |
-| `workhorse` | Sol, Sonnet, or Argon for ordinary research and implementation; Terra, Flash, or DeepSeek for lower-cost packets; Qwen or GLM when their task strengths or family diversity help |
-| `fast` | Haiku or Luna for bounded extraction, triage, formatting, or liveness checks; compare the applicable context-price tier |
-| `independent` | A different model family from the packet being checked, at workhorse strength or above |
-
-These are starting choices, not benchmark-proven swarm assignments. Apply the operator's route budget below before API list-price comparisons; Grok remains a preferred route when that allocation applies. Compare coding and agentic scores for implementation, reasoning for analysis, and actual tool support for execution. Repeated rounds charge growing input again, so caching, output volume, and context surcharges matter more than a tiny overall-score difference.
-
-Set reasoning effort for the task. Independent review can use another family on the same provider. Pin the model ID for reproducible comparisons; otherwise resolve aliases and record the model that actually ran. Avoid `auto` routing when the evidence must identify its model.
-
-## Check access before assignment
-
-1. Resolve the runtime binary. Check login, credentials, and access on the surface being used: an IDE login does not prove headless CLI access.
-2. Read its current model list, settings, and help. Confirm the selected model, context controls, and required tools; use the runtime's exact selector.
-3. Check available quota and the applicable budget. When access is unproven, run one bounded probe on the selected route and record its result; model listing alone does not prove inference access. Reuse current evidence for the same runtime, model, and configuration.
-4. Verify the packet's permissions and any required fan-out through [runtime-launch.md](runtime-launch.md). Use `workflow-runtime` when skill discovery or task-shaped qualification is needed.
-
-Keep device login state, failures, and probe receipts with the run evidence, rather than in this catalog.
-
-## Operator notes — temporary
-
-These routing and budget preferences stay here until they move to private configuration.
-
-- Do not use Droid's Grok family models; choose Grok Build or Cursor.
-- Budget priority: Grok Build / Cursor primary models (effectively unlimited for current work) > native providers (sufficient) > Droid (watch the cost multiplier) > Ollama Cloud / Cursor third-party models (no budget). This is the operator's allocation; check live quota before launching.
+- Resolve the runtime binary and check login/model availability on the exact surface used (an IDE session does not prove headless CLI access).
+- Apply the routing priority above, run one bounded probe when access is unproven, and record the resolved model ID (avoid unresolved `auto`) in the run evidence rather than this file.
+- Verify read-only/write controls and context caps via [runtime-launch.md](runtime-launch.md) (`workflow-runtime` for full qualification).

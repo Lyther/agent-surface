@@ -1,7 +1,7 @@
 ---
 name: ops-doctor
 phase: observe
-description: "Diagnose agent-surface repository, registry, compiler, rule-budget, and local host installation health without mutating state."
+description: "Diagnose agent-surface repository, registry, compiler, rules, and local host installation health without mutating state."
 ---
 
 ## Objective
@@ -38,9 +38,9 @@ Report skill, pack-skill, and manual-command counts, metadata errors, unresolved
 
 Run `npm run check:generated` and report one line per target defined in `registry/targets.json` (generated output count, failed target checks, missing carrier files, unexpected duplicates). Derive active vs deprecated targets dynamically from `registry/targets.json` (`in_scope`) rather than relying on a hardcoded list.
 
-## 4. Rule Budget
+## 4. Rules
 
-Run `npm run check:rules` and report hard failures vs soft budget warnings.
+Run `npm run check:rules` and report attached file/line/byte/token counts plus any reference errors or warnings.
 
 ## 5. Install Dry-Runs (`standard` / `full`)
 
@@ -89,7 +89,7 @@ Depth: quick|standard|full
 
 [CHECK 2] Source and registry integrity: passed|failed
 [CHECK 3] Generated surfaces: N targets ok | <failures>
-[CHECK 4] Rule budget: hard=N, warn=N
+[CHECK 4] Rules: files=N lines=N bytes=N approx_tokens=N (errors=N, warnings=N)
 [CHECK 5] Install dry-runs: passed|blocked|skipped
 [CHECK 6] Local distribution drift: <summary>
 [CHECK 7] Full verification: npm test=<status>, build all=<status>

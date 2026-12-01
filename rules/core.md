@@ -14,5 +14,5 @@ Work is done only when everything the user asked for works as intended through i
 
 - Be direct, concise, and matter-of-fact; put errors and blockers plainly.
 - Use numbered lists only when sequencing multi-step plans or instructions.
-- Use English for reasoning, tool calls, subagent prompts, code, comments, commits, CLI stdout, and generated files; write final user-facing chat replies in both English and Simplified Chinese (unless Chinese file content is explicitly requested).
+- Use English as default; write final user-facing chat replies in both English and Simplified Chinese.
 - **HITL required**: list each needed user decision or human-only action clearly.

@@ -318,10 +318,14 @@ assert.match(`${unsafeBuild.stdout}${unsafeBuild.stderr}`, /unsafe build target/
 assert.equal(existsSync(path.join(escapeVictim, "keep.txt")), true);
 rmSync(escapeVictim, { recursive: true, force: true });
 
-// Every rule applies to every request, so the rules check budgets all of them together.
+// Every rule applies to every request; `check rules` validates rule refs and prints factual size metrics.
 const rulesCheck = run(["check", "rules"]);
 const attachedRules = rulesCheck.match(/^ {2}attached: (.*)$/m)?.[1].split(", ") ?? [];
 assert.deepEqual(attachedRules.sort(), (await readRules()).map((rule) => rule.file).sort());
+assert.match(rulesCheck, /^ {2}lines: \d+$/m);
+assert.match(rulesCheck, /^ {2}bytes: \d+$/m);
+assert.match(rulesCheck, /^ {2}approx_tokens: \d+$/m);
+assert.doesNotMatch(rulesCheck, /^ {2}(target_tokens|hard_tokens):/m);
 assert.doesNotMatch(rulesCheck, /^errors:$/m);
 assert.match(rulesCheck, /^rules check: ok$/m);
 

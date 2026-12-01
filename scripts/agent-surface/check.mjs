@@ -106,9 +106,6 @@ export const workflowRuntimeNames = new Set([
   "unspecified",
 ]);
 
-// Every rule attaches to every request, so one budget covers all of them together.
-export const ruleBudget = { targetTokens: 10000, hardTokens: 12000 };
-
 export async function check() {
   const errors = [];
   const commands = await readCommands();
@@ -515,21 +512,19 @@ export async function checkRules() {
 
   for (const rule of rules) collectRuleReferenceFindings(rule, commandNames, errors, warnings);
 
+  const lines = rules.reduce(
+    (sum, rule) => sum + (rule.text.match(/\n/g)?.length ?? (rule.text.length > 0 ? 1 : 0)),
+    0,
+  );
+  const bytes = rules.reduce((sum, rule) => sum + Buffer.byteLength(rule.text, "utf8"), 0);
   const tokens = rules.reduce((sum, rule) => sum + approximateTokens(rule.text), 0);
-  const status = tokens > ruleBudget.hardTokens ? "fail" : tokens > ruleBudget.targetTokens ? "warn" : "ok";
-  if (tokens > ruleBudget.hardTokens) {
-    errors.push(`attached rule budget ${tokens} exceeds hard cap ${ruleBudget.hardTokens}`);
-  } else if (tokens > ruleBudget.targetTokens) {
-    warnings.push(`attached rule budget ${tokens} exceeds target ${ruleBudget.targetTokens}`);
-  }
 
   console.log("rules:");
   console.log(`  files: ${rules.length}`);
   console.log(`  attached: ${rules.map((rule) => rule.file).join(", ")}`);
+  console.log(`  lines: ${lines}`);
+  console.log(`  bytes: ${bytes}`);
   console.log(`  approx_tokens: ${tokens}`);
-  console.log(`  target_tokens: ${ruleBudget.targetTokens}`);
-  console.log(`  hard_tokens: ${ruleBudget.hardTokens}`);
-  console.log(`  status: ${status}`);
 
   if (warnings.length > 0) {
     console.log("warnings:");
