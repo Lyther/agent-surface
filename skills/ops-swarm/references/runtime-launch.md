@@ -19,6 +19,7 @@ Give research, analysis, and critic packets read-only controls verified for the 
 | DSH | qualify selected profile's permissions first | `dsh --profile headless "$packet"` | Check current runtime |
 
 Rules that govern every launch:
+
 - Start CLIs without a workspace flag (Claude Code, Kimi Code, DSH) inside `$repo`. Record the resolved model ID returned by the runtime in `probe_ref`.
 - A worktree does not stop reads, network access, pushes, or deploys. Enforce boundaries with native runtime controls (`--disallowedTools`, `--deny`, `block` rules, `[[permission.rules]]`), never prompt wording alone. Run unqualified runtimes without push or deploy credentials.
 - Untrusted targets (external repos, web pages, artifacts) can inject instructions or run repo scripts under verification commands (`npm test`): isolate those packets in a container or VM with scrubbed environment, no credentials, and restricted network.

@@ -10,7 +10,7 @@ Priority order: **ByteLLM (Kilo) > Native subscriptions (Claude, GPT, Gemini, Gr
 
 | Runtime / Provider | Access / Families | Notes |
 |---|---|---|
-| Kilo | ByteLLM, SpaceXSI | Check live catalog with `kilo models`; preferred first route via ByteLLM |
+| Kilo | ByteLLM, xAI | Check live catalog with `kilo models`; preferred first route via ByteLLM |
 | Native subscriptions | Claude (`claude`), GPT (`codex`), Gemini (`antigravity-cli`), Grok (`grok`) | Use native CLIs before metered aggregators |
 | Droid | GPT, Claude, Gemini, Grok, open-weight | Watch cost multiplier; avoid Droid's Grok models (use Grok Build) |
 | Cline | Clinepass | Very low budget — fallback only |
