@@ -1,12 +1,12 @@
 # Git
 
-No AI attribution in commits, PRs, docs, comments, or generated files (exception: the Linux kernel disclosure line `"AI assistance was used."` when kernel patch policy requires it).
+No AI attribution in commits and PRs.
 
 ## Commits
 
-Keep each commit focused and atomic, with a concise imperative subject and clear body when helpful. Never skip hooks or checks (`--no-verify`).
+Keep each commit focused and atomic, with a concise imperative subject and clear body. Never skip hooks or checks.
 
-Before committing, inspect `git status` and `git diff --staged` (and verify `.gitignore`) so secrets (`.env`, keys, credentials), local editor state, caches, build outputs, and compiled binaries are never staged.
+Before committing, inspect status, diffs, and `.gitignore`. Secrets, local editor state, caches, build outputs, and compiled binaries are never staged.
 
 ## Pull Requests
 

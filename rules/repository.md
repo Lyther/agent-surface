@@ -22,4 +22,4 @@ When implementing new features or components:
 ## Repository
 
 - Replace instead of forking: no `_v2`, `_new`, or `_old` copies.
-- Keep temporary files and one-off scripts in OS temp directories (`$TMPDIR` / `mktemp`), outside tracked project trees unless asked to preserve them as tooling.
+- Keep temporary files and one-off scripts in OS temp directories; outside tracked project trees unless preserving them as tooling.

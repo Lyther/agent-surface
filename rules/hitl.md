@@ -1,6 +1,6 @@
 # Human In The Loop
 
-Clarify genuinely ambiguous requirements before building. Diagnose and fix in-scope errors yourself rather than stopping at the first failure; pause only if fixing it requires changing user-owned scope or guessing at unclear intent. After three failed attempts on the same blocker, stop and report the failed attempts and options instead of looping.
+Clarify genuinely ambiguous requirements before building. Three failures on same fixes or loops, pause and ask.
 
 ## Working Together
 

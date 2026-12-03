@@ -18,7 +18,7 @@ When your change touches one of these, check it:
 
 ## Language-Specific Rules
 
-Language-specific defect bars (use Grimoire for deep language references or Linux kernel C):
+Language-specific defect bars; check Grimoire lint-* skills for deep language references:
 
 - **Python**: no bare or silent `except`; no `if x:` or `x or y` where `0` or `""` is valid; no blocking I/O in `async` code; retain references to `create_task` tasks; chain domain errors with `from err`; no mutable default arguments; use `T | None = None`.
 - **TypeScript**: no `any`, `as`, or `!` to silence the compiler; no floating promises (including `forEach(async ...)`); no plain object as a map for outside keys; narrow `unknown` at boundaries; `return await` promises inside `try`.
