@@ -589,14 +589,14 @@ async function workflowSchemaValidators(errors) {
   const ajv = createAjv();
 
   for (const name of workflowSchemaFiles) {
-    const schemaPath = path.join(root, "schemas", name);
+    const schemaPath = path.join(root, "src", "schemas", name);
     let schema;
     try {
       schema = JSON.parse(await readFile(schemaPath, "utf8"));
       ajv.addSchema(schema, name);
       schemas.set(name, ajv.getSchema(name));
     } catch (error) {
-      errors.push(`workflow schema failed to load: schemas/${name}: ${error.message}`);
+      errors.push(`workflow schema failed to load: src/schemas/${name}: ${error.message}`);
     }
   }
 

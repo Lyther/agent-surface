@@ -1364,7 +1364,7 @@ function manifestShapeError(manifest) {
 
 // Legacy-listed manifests that live under another root's .agent-surface/ (a former install root).
 async function legacyNestedManifests() {
-  const legacy = await readJsonIfExists(path.join(root, "registry", "legacy-owned.json")) ?? {};
+  const legacy = await readJsonIfExists(path.join(root, "src", "registry", "legacy-owned.json")) ?? {};
   return (Array.isArray(legacy.files) ? legacy.files : []).flatMap((item) => {
     if (typeof item?.output !== "string") return [];
     const parts = item.output.split(/[\\/]+/);
@@ -1441,7 +1441,7 @@ async function probePresence(read, location, label = "editor extension location"
 }
 
 async function readLegacyOwnership(target) {
-  const legacy = await readJsonIfExists(path.join(root, "registry", "legacy-owned.json")) ?? {};
+  const legacy = await readJsonIfExists(path.join(root, "src", "registry", "legacy-owned.json")) ?? {};
   return {
     files: Array.isArray(legacy.files)
       ? legacy.files

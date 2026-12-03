@@ -261,7 +261,7 @@ async function validateSubagents(subagents) {
 
 async function readSubagentSchemaValidator() {
   if (subagentSchemaValidator) return subagentSchemaValidator;
-  const schema = JSON.parse(await readFile(path.join(root, "schemas", "subagent.schema.json"), "utf8"));
+  const schema = JSON.parse(await readFile(path.join(root, "src", "schemas", "subagent.schema.json"), "utf8"));
   const ajv = new Ajv2020({ allErrors: true, strict: false });
   addFormats(ajv);
   subagentSchemaValidator = ajv.compile(schema);

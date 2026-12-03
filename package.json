@@ -5,18 +5,18 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "agent-surface": "./scripts/agent-surface.mjs"
+    "agent-surface": "./src/cli.mjs"
   },
   "scripts": {
-    "inventory": "node scripts/agent-surface.mjs inventory",
-    "build": "node scripts/agent-surface.mjs build",
-    "check": "node scripts/agent-surface.mjs check",
-    "check:commands": "node scripts/agent-surface.mjs check commands",
-    "check:skills": "node scripts/agent-surface.mjs check skills",
-    "check:generated": "node scripts/agent-surface.mjs check generated",
-    "check:rules": "node scripts/agent-surface.mjs check rules",
-    "check:subagents": "node scripts/agent-surface.mjs check subagents",
-    "doctor": "node scripts/agent-surface.mjs doctor",
+    "inventory": "node src/cli.mjs inventory",
+    "build": "node src/cli.mjs build",
+    "check": "node src/cli.mjs check",
+    "check:commands": "node src/cli.mjs check commands",
+    "check:skills": "node src/cli.mjs check skills",
+    "check:generated": "node src/cli.mjs check generated",
+    "check:rules": "node src/cli.mjs check rules",
+    "check:subagents": "node src/cli.mjs check subagents",
+    "doctor": "node src/cli.mjs doctor",
     "install:synapse": "node mcps/synapse/install.mjs",
     "install:grimoire": "node mcps/grimoire/install.mjs",
     "install:mcps": "npm run install:synapse && npm run install:grimoire",

@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
-import { expandHome, launchSpec, loadEnvFile, mergedEnv, parseLaunchArgs, withRuntimePath } from "../../scripts/agent-surface/mcp-env-launch.mjs";
+import { expandHome, launchSpec, loadEnvFile, mergedEnv, parseLaunchArgs, withRuntimePath } from "../../src/compiler/mcp-env-launch.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const launcher = path.join(root, "scripts", "agent-surface", "mcp-env-launch.mjs");
+const launcher = path.join(root, "src", "compiler", "mcp-env-launch.mjs");
 const dir = mkdtempSync(path.join(tmpdir(), "as-mcp-launch-"));
 try {
   // ---- argument split ----------------------------------------------------

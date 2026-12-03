@@ -20,7 +20,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import os from "node:os";
 import path from "node:path";
 
-import { vsCodeUserRoot } from "../../scripts/agent-surface/roots.mjs";
+import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
 import { status } from "../lib/helpers.mjs";
 
 if (process.platform === "win32") {
@@ -261,7 +261,7 @@ try {
   // Claim sources: a legacy-listed nested manifest (Copilot's pre-146d8e8 user root) records what
   // that release wrote, rebased to the nested manifest's root, and cleaning the nested manifest up
   // never removes what it recorded. The moved document's old path goes only because
-  // registry/legacy-owned.json lists it; the path nothing else claims survives.
+  // src/registry/legacy-owned.json lists it; the path nothing else claims survives.
   // SUBSTITUTE_JUSTIFICATION
   // - substitute: a hand-written nested manifest in the pre-146d8e8 layout and the files it records
   // - replaces: a profile last installed by an agent-surface release older than 146d8e8

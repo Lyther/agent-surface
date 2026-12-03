@@ -30,7 +30,7 @@ if (!enabled) console.log("live-first-party: skipped (set AGENT_SURFACE_LIVE_FIR
 
 if (enabled) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-  const cli = path.join(root, "scripts", "agent-surface.mjs");
+  const cli = path.join(root, "src", "cli.mjs");
   const windows = process.platform === "win32";
 
   const dir = mkdtempSync(path.join(os.tmpdir(), "as-live-fp-"));

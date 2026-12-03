@@ -23,7 +23,7 @@ if (process.env.AGENT_SURFACE_LIVE_REA !== "1") {
     writeFileSync(path.join(fixture, "package.json"), JSON.stringify({ name: "rea-acceptance", version: "1.0.0", main: "main.js" }));
     writeFileSync(path.join(fixture, "main.js"), "const { ipcMain } = require('electron');\nipcMain.handle('qa:status', async () => 42);\n");
     writeFileSync(path.join(fixture, "preload.js"), "const { contextBridge, ipcRenderer } = require('electron');\ncontextBridge.exposeInMainWorld('qaApi', { status: () => ipcRenderer.invoke('qa:status') });\n");
-    const install = spawnSync(process.execPath, [path.join(root, "scripts/agent-surface.mjs"), "install",
+    const install = spawnSync(process.execPath, [path.join(root, "src", "cli.mjs"), "install",
       "--target", "droid,codex", "--scope", "user", "--dest", project, "--category", "mcps", "--service", "rea"], {
       encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home },
     });

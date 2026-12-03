@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { canonicalJson, sha256 } from "../../scripts/agent-surface/util.mjs";
+import { canonicalJson, sha256 } from "../../src/compiler/util.mjs";
 import { ownTempRoot, root, status } from "../lib/helpers.mjs";
 
 const ownTmp = ownTempRoot("workflow");

@@ -19,7 +19,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CODEX_PLUGIN_NAME, CODEX_PLUGIN_SKILLS } from "../../scripts/agent-surface/targets.mjs";
+import { CODEX_PLUGIN_NAME, CODEX_PLUGIN_SKILLS } from "../../src/compiler/targets.mjs";
 import { root, run } from "../lib/helpers.mjs";
 
 // The rule phase 4 judges a session by. It lives outside the live block so it can be exercised

@@ -15,10 +15,10 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkSkillMetadata } from "../../scripts/agent-surface/check.mjs";
-import { readRules } from "../../scripts/agent-surface/rules.mjs";
-import { parseSkill } from "../../scripts/agent-surface/skills.mjs";
-import { targets } from "../../scripts/agent-surface/targets.mjs";
+import { checkSkillMetadata } from "../../src/compiler/check.mjs";
+import { readRules } from "../../src/compiler/rules.mjs";
+import { parseSkill } from "../../src/compiler/skills.mjs";
+import { targets } from "../../src/compiler/targets.mjs";
 import {
   disposableCheckout,
   expectedCommandCount,
@@ -51,7 +51,7 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
 // - necessity: boundary sizes need exact bodies that no canonical skill can hold
 // - real-option: the real parseSkill and checkSkillMetadata run unchanged; only the input is constructed
 // - proof-limit: proves the check's arithmetic, not how much Antigravity CLI loads
-// - real-proof: Antigravity CLI 1.4.2 `plugin validate --json`, recorded in adapters/antigravity-cli/README.md
+// - real-proof: Antigravity CLI 1.4.2 `plugin validate --json`, recorded in docs/adapters/antigravity-cli/README.md
 {
   const bodyErrors = (body) => {
     const errors = [];
@@ -65,7 +65,7 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
   ]);
   assert.match(bodyErrors("\u00e9".repeat(12001)).join("\n"), /body is 24002 bytes/);
 }
-const targetCapabilities = JSON.parse(readFileSync(path.join(root, "registry", "target-capabilities.json"), "utf8"));
+const targetCapabilities = JSON.parse(readFileSync(path.join(root, "src", "registry", "target-capabilities.json"), "utf8"));
 const clineCapabilities = targetCapabilities.targets.cline;
 assert.ok(clineCapabilities.generated_render_tokens.includes("subagents"));
 assert.equal(clineCapabilities.surfaces.subagents.generation, "generated");
@@ -88,7 +88,7 @@ assert.deepEqual(targetCapabilities.targets.vscode.surfaces.instructions.paths, 
 const sandbox = disposableCheckout();
 
 // renders validation: registry must not claim a surface token that no producer emits
-const targetsRegistryPath = path.join(sandbox.root, "registry", "targets.json");
+const targetsRegistryPath = path.join(sandbox.root, "src", "registry", "targets.json");
 const targetsRegistryOriginal = readFileSync(targetsRegistryPath, "utf8");
 try {
   const mutatedTargets = JSON.parse(targetsRegistryOriginal);
@@ -109,7 +109,7 @@ assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 // - real-option: the production check command and real registry loader are used; only the invalid input is controlled
 // - proof-limit: proves structural validation, not the later filesystem cleanup operation
 // - real-proof: tests/suites/install.test.mjs exercises real retired-target cleanup on a disposable filesystem
-const legacyOwnedPath = path.join(sandbox.root, "registry", "legacy-owned.json");
+const legacyOwnedPath = path.join(sandbox.root, "src", "registry", "legacy-owned.json");
 const legacyOwnedOriginal = readFileSync(legacyOwnedPath, "utf8");
 try {
   const malformedLegacyOwned = JSON.parse(legacyOwnedOriginal);
@@ -117,13 +117,13 @@ try {
   writeFileSync(legacyOwnedPath, `${JSON.stringify(malformedLegacyOwned, null, 2)}\n`);
   const malformedLegacy = sandbox.status(["check"]);
   assert.equal(malformedLegacy.status, 1);
-  assert.match(`${malformedLegacy.stdout}${malformedLegacy.stderr}`, /registry\/legacy-owned\.json/);
+  assert.match(`${malformedLegacy.stdout}${malformedLegacy.stderr}`, /src\/registry\/legacy-owned\.json/);
 } finally {
   writeFileSync(legacyOwnedPath, legacyOwnedOriginal);
 }
 assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 
-const optionalServicesPath = path.join(sandbox.root, "registry", "optional-services.json");
+const optionalServicesPath = path.join(sandbox.root, "src", "registry", "optional-services.json");
 const optionalServicesOriginal = readFileSync(optionalServicesPath, "utf8");
 try {
   const mutatedServices = JSON.parse(optionalServicesOriginal);
@@ -131,7 +131,7 @@ try {
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutatedServices, null, 2)}\n`);
   const inconsistentService = sandbox.status(["check"]);
   assert.equal(inconsistentService.status, 1);
-  assert.match(`${inconsistentService.stdout}${inconsistentService.stderr}`, /registry\/optional-services\.json/);
+  assert.match(`${inconsistentService.stdout}${inconsistentService.stderr}`, /src\/registry\/optional-services\.json/);
   assert.match(`${inconsistentService.stdout}${inconsistentService.stderr}`, /optional/);
 } finally {
   writeFileSync(optionalServicesPath, optionalServicesOriginal);
@@ -161,7 +161,7 @@ try {
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutatedServices, null, 2)}\n`);
   const demotedFirstParty = sandbox.status(["check"]);
   assert.equal(demotedFirstParty.status, 1);
-  assert.match(`${demotedFirstParty.stdout}${demotedFirstParty.stderr}`, /registry\/optional-services\.json/);
+  assert.match(`${demotedFirstParty.stdout}${demotedFirstParty.stderr}`, /src\/registry\/optional-services\.json/);
 } finally {
   writeFileSync(optionalServicesPath, optionalServicesOriginal);
 }
@@ -197,7 +197,7 @@ const expectedInventory = {
   commands: countExt("commands", [".md"]),
   subagents: countExt("subagents", [".md"]),
   external: readdirSync(path.join(root, "external"), { withFileTypes: true }).filter((e) => e.isDirectory()).length,
-  schemas: countExt("schemas", [".json"]),
+  schemas: countExt(path.join("src", "schemas"), [".json"]),
 };
 for (const [key, count] of Object.entries(expectedInventory)) {
   assert.match(inventory, new RegExp(`^${key}: ${count}$`, "m"));
@@ -284,7 +284,7 @@ try {
   renameSync(path.join(modulesRoot, "package"), packagedRoot);
   symlinkSync(path.join(root, "node_modules"), path.join(packagedRoot, "node_modules"), "dir");
   const packagedCheck = await import(pathToFileURL(
-    path.join(packagedRoot, "scripts", "agent-surface", "check.mjs"),
+    path.join(packagedRoot, "src", "compiler", "check.mjs"),
   ));
   const packagedCommands = await packagedCheck.exportableCommands();
   assert.deepEqual(

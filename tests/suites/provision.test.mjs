@@ -6,7 +6,7 @@ import path from "node:path";
 import {
   detectPrerequisite, formatProvisioningPlan, isExecutableFile, launchNameOf, provisioningActions,
   provisioningStatus, satisfiesFloor, selectRecipe, unrecipedRequired, whichSync,
-} from "../../scripts/agent-surface/provision.mjs";
+} from "../../src/compiler/provision.mjs";
 
 // ---- version floor comparison ------------------------------------------
 assert.equal(satisfiesFloor("22.17.0", ">=22.17.0"), true, "equal satisfies");

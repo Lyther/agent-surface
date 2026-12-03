@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Two levels up from scripts/agent-surface/ = the repo root.
+// Two levels up from src/compiler/ = the repo root.
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 // Repo-root-relative path for display.
@@ -15,28 +15,28 @@ export function relative(file) {
 let sourceKindsCache;
 export async function readSourceKinds() {
   if (sourceKindsCache !== undefined) return sourceKindsCache;
-  sourceKindsCache = JSON.parse(await readFile(path.join(root, "registry", "source-kinds.json"), "utf8"));
+  sourceKindsCache = JSON.parse(await readFile(path.join(root, "src", "registry", "source-kinds.json"), "utf8"));
   return sourceKindsCache;
 }
 
 let targetCapabilitiesCache;
 export async function readTargetCapabilities() {
   if (targetCapabilitiesCache !== undefined) return targetCapabilitiesCache;
-  targetCapabilitiesCache = JSON.parse(await readFile(path.join(root, "registry", "target-capabilities.json"), "utf8"));
+  targetCapabilitiesCache = JSON.parse(await readFile(path.join(root, "src", "registry", "target-capabilities.json"), "utf8"));
   return targetCapabilitiesCache;
 }
 
 let targetRegistryCache;
 export async function readTargetRegistry() {
   if (targetRegistryCache !== undefined) return targetRegistryCache;
-  targetRegistryCache = JSON.parse(await readFile(path.join(root, "registry", "targets.json"), "utf8")).in_scope;
+  targetRegistryCache = JSON.parse(await readFile(path.join(root, "src", "registry", "targets.json"), "utf8")).in_scope;
   return targetRegistryCache;
 }
 
 let optionalServicesCache;
 export async function readOptionalServices() {
   if (optionalServicesCache !== undefined) return optionalServicesCache;
-  optionalServicesCache = JSON.parse(await readFile(path.join(root, "registry", "optional-services.json"), "utf8"));
+  optionalServicesCache = JSON.parse(await readFile(path.join(root, "src", "registry", "optional-services.json"), "utf8"));
   return optionalServicesCache;
 }
 
@@ -51,7 +51,7 @@ let assetCategoriesCache;
 export async function readAssetCategories() {
   if (assetCategoriesCache !== undefined) return assetCategoriesCache;
   const entries = await Promise.all(Object.entries(assetCategoryFiles).map(async ([name, file]) => {
-    const value = JSON.parse(await readFile(path.join(root, "registry", file), "utf8"));
+    const value = JSON.parse(await readFile(path.join(root, "src", "registry", file), "utf8"));
     if (value.category !== name) throw new Error(`asset category ${file} declares ${value.category ?? "no category"}`);
     return [name, value];
   }));

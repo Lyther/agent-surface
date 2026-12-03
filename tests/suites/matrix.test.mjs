@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readCommands } from "../../scripts/agent-surface/commands.mjs";
-import { readSkills } from "../../scripts/agent-surface/skills.mjs";
-import { CODEX_PLUGIN_SKILLS, targetOutputs, targetProducers, targets } from "../../scripts/agent-surface/targets.mjs";
+import { readCommands } from "../../src/compiler/commands.mjs";
+import { readSkills } from "../../src/compiler/skills.mjs";
+import { CODEX_PLUGIN_SKILLS, targetOutputs, targetProducers, targets } from "../../src/compiler/targets.mjs";
 import { hasLocalOpsServerCommand, root } from "../lib/helpers.mjs";
 
 const publishableCommandPaths = new Set(

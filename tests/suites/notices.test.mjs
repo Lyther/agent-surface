@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 
-import { claudeRulesImportNotice, gooseXdgConfigNotice, localDate, noticeTiming, opencodeConfigRootNotices, sharedSkillRootNotice } from "../../scripts/agent-surface/notices.mjs";
+import { claudeRulesImportNotice, gooseXdgConfigNotice, localDate, noticeTiming, opencodeConfigRootNotices, sharedSkillRootNotice } from "../../src/compiler/notices.mjs";
 import { files, run, writeFirstPartyLaunchers } from "../lib/helpers.mjs";
 
 // Split an install plan printout into one section per target.

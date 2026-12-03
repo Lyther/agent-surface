@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { dedupeActions, provisioningDecision, runProvisioning } from "../../scripts/agent-surface/provision-exec.mjs";
+import { dedupeActions, provisioningDecision, runProvisioning } from "../../src/compiler/provision-exec.mjs";
 
 const platform = process.platform;
 // Windows decides executability by extension, so a fixture "binary" must carry a PATHEXT one to be

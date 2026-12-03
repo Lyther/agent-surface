@@ -33,7 +33,7 @@ export interface ServedPack {
 }
 
 export function loadRegistry(repoRoot: string): RegistryFile {
-  const file = join(repoRoot, "registry", "optional-services.json");
+  const file = join(repoRoot, "src", "registry", "optional-services.json");
   return JSON.parse(readFileSync(file, "utf8")) as RegistryFile;
 }
 

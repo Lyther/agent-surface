@@ -27,7 +27,7 @@ if (!enabled) console.log("live-provision: skipped (set AGENT_SURFACE_LIVE_PROVI
 
 if (enabled) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-  const cli = path.join(root, "scripts", "agent-surface.mjs");
+  const cli = path.join(root, "src", "cli.mjs");
   const windows = process.platform === "win32";
 
   const dir = mkdtempSync(path.join(os.tmpdir(), "as-live-prov-"));
@@ -90,7 +90,7 @@ if (enabled) {
     // result does not depend on whatever the operator's shell exports. The module names come from the
     // registry, so this imports exactly what detection claims to have checked — a weakened probe
     // cannot pass here unnoticed.
-    const providers = JSON.parse(readFileSync(path.join(root, "registry", "optional-services.json"), "utf8"))
+    const providers = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8"))
       .services.openosint.provisioning.prerequisites.find((prereq) => prereq.id === "openosint-extras")
       .detect.python.modules;
     assert.ok(providers.length >= 4, `the registry declares the provider extras to probe: ${providers.join(", ")}`);

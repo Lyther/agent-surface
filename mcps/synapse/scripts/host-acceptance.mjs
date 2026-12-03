@@ -22,8 +22,8 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { whichSync } from "../../../scripts/agent-surface/provision.mjs";
-import { mergeSynapseHook, synapseHookRoute } from "../../../scripts/agent-surface/synapse-hook.mjs";
+import { whichSync } from "../../../src/compiler/provision.mjs";
+import { mergeSynapseHook, synapseHookRoute } from "../../../src/compiler/synapse-hook.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_JS = path.join(here, "..", "dist", "src", "server.js");

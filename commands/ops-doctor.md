@@ -18,8 +18,8 @@ Diagnose whether `agent-surface` is internally consistent and whether local gene
 ```bash
 pwd
 git status --short --branch
-node scripts/agent-surface.mjs inventory
-node scripts/agent-surface.mjs doctor
+node src/cli.mjs inventory
+node src/cli.mjs doctor
 ```
 
 Report current branch, dirty state, inventory counts (`skills`, `commands`, `rules`, `subagents`, `ignores`, `schemas`, `packs`/external services), and local tool availability. Dirty worktree fails only if the requested health claim requires clean state.
@@ -36,7 +36,7 @@ Report skill, pack-skill, and manual-command counts, metadata errors, unresolved
 
 ## 3. Generated Surface Integrity
 
-Run `npm run check:generated` and report one line per target defined in `registry/targets.json` (generated output count, failed target checks, missing carrier files, unexpected duplicates). Derive active vs deprecated targets dynamically from `registry/targets.json` (`in_scope`) rather than relying on a hardcoded list.
+Run `npm run check:generated` and report one line per target defined in `src/registry/targets.json` (generated output count, failed target checks, missing carrier files, unexpected duplicates). Derive active vs deprecated targets dynamically from `src/registry/targets.json` (`in_scope`) rather than relying on a hardcoded list.
 
 ## 4. Rules
 
@@ -44,24 +44,24 @@ Run `npm run check:rules` and report attached file/line/byte/token counts plus a
 
 ## 5. Install Dry-Runs (`standard` / `full`)
 
-Dry-run representative user-scope installs and project-only ignore targets against a temp directory (`registry/targets.json` `in_scope` + `supports_install`):
+Dry-run representative user-scope installs and project-only ignore targets against a temp directory (`src/registry/targets.json` `in_scope` + `supports_install`):
 
 ```bash
-node scripts/agent-surface.mjs install --target claude-code --scope user --dry-run
-node scripts/agent-surface.mjs install --target codex --scope user --dry-run
-node scripts/agent-surface.mjs install --target cursor --scope user --dry-run
-node scripts/agent-surface.mjs install --target kilo --scope user --dry-run
-node scripts/agent-surface.mjs install --target antigravity-cli --scope user --dry-run
-node scripts/agent-surface.mjs install --target cursor --dest /tmp/agent-surface-doctor-project --dry-run
-node scripts/agent-surface.mjs install --target kilo --dest /tmp/agent-surface-doctor-project --dry-run
-node scripts/agent-surface.mjs install --target cline --dest /tmp/agent-surface-doctor-project --dry-run
+node src/cli.mjs install --target claude-code --scope user --dry-run
+node src/cli.mjs install --target codex --scope user --dry-run
+node src/cli.mjs install --target cursor --scope user --dry-run
+node src/cli.mjs install --target kilo --scope user --dry-run
+node src/cli.mjs install --target antigravity-cli --scope user --dry-run
+node src/cli.mjs install --target cursor --dest /tmp/agent-surface-doctor-project --dry-run
+node src/cli.mjs install --target kilo --dest /tmp/agent-surface-doctor-project --dry-run
+node src/cli.mjs install --target cline --dest /tmp/agent-surface-doctor-project --dry-run
 ```
 
 Report blocked writes, stale managed removals, and project-only skips; never pass `--allow-scope-root` from `/ops-doctor`.
 
 ## 6. Local Distribution Drift (`local` / `all`)
 
-Inspect user install manifests under `~/.agent-surface/*-manifest.json` and `~/.gemini/.agent-surface/*-manifest.json` (plus active targets from `registry/targets.json`) without modifying them: verify valid JSON, matching `target`, existing managed paths, and age relative to HEAD. Missing manifests are warnings unless the user expects that target installed.
+Inspect user install manifests under `~/.agent-surface/*-manifest.json` and `~/.gemini/.agent-surface/*-manifest.json` (plus active targets from `src/registry/targets.json`) without modifying them: verify valid JSON, matching `target`, existing managed paths, and age relative to HEAD. Missing manifests are warnings unless the user expects that target installed.
 
 ## 7. Full Verification (`full` only — run strictly sequentially)
 

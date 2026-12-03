@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { detectPrerequisite } from "../../scripts/agent-surface/provision.mjs";
+import { detectPrerequisite } from "../../src/compiler/provision.mjs";
 import { root, status, writeFirstPartyLaunchers } from "../lib/helpers.mjs";
 
 // doctor's first-party lines describe the home it runs under: the Grimoire index, the synapse-hook
@@ -88,7 +88,7 @@ try {
 // The route fixtures' launchers must satisfy the production detector under each platform's naming
 // rule: Windows rejects an extensionless file, so a fixture written for it needs the .cmd names.
 {
-  const services = JSON.parse(readFileSync(path.join(root, "registry", "optional-services.json"), "utf8")).services;
+  const services = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services;
   const launcherIds = ["synapse-bridge", "synapse-hook", "grimoire-server"];
   const prerequisites = Object.values(services).flatMap((service) => service.provisioning?.prerequisites ?? [])
     .filter((prereq) => launcherIds.includes(prereq.id));

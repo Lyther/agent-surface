@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { vsCodeUserRoot } from "../../scripts/agent-surface/roots.mjs";
-import { readSkills } from "../../scripts/agent-surface/skills.mjs";
-import { subagentOutputs } from "../../scripts/agent-surface/source-primitives.mjs";
-import { codexOpenAiAgentPolicyOutput, externalSkillOutputs, produceSkillOutputs, targets } from "../../scripts/agent-surface/targets.mjs";
+import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
+import { readSkills } from "../../src/compiler/skills.mjs";
+import { subagentOutputs } from "../../src/compiler/source-primitives.mjs";
+import { codexOpenAiAgentPolicyOutput, externalSkillOutputs, produceSkillOutputs, targets } from "../../src/compiler/targets.mjs";
 import {
   assertCodexAgentTomlParses,
   disposableCheckout,
@@ -352,7 +352,7 @@ assert.match(gooseMcp, /cmd: ~\/\.local\/bin\/grimoire-server/);
 const mcpsDefaultPlan = run(["install", "--target", "qwen-code", "--dest", "/tmp/agent-surface-f001", "--category", "mcps", "--dry-run"]);
 assert.match(mcpsDefaultPlan, /MCP \+= grimoire, synapse/);
 
-const targetsRegistry = JSON.parse(readFileSync(path.join(root, "registry", "targets.json"), "utf8"));
+const targetsRegistry = JSON.parse(readFileSync(path.join(root, "src", "registry", "targets.json"), "utf8"));
 const generatedCheck = run(["check", "generated"]);
 for (const target of Object.keys(targetsRegistry.in_scope)) {
   assert.match(generatedCheck, new RegExp(`^${target}: generated outputs \\d+ ok$`, "m"));

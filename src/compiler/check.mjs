@@ -44,15 +44,15 @@ export const workflowSchemaFiles = [
 ];
 
 export const registrySchemaFiles = [
-  { schema: "targets.schema.json", file: "registry/targets.json" },
-  { schema: "target-capabilities.schema.json", file: "registry/target-capabilities.json" },
-  { schema: "artifacts.schema.json", file: "registry/artifacts.json" },
-  { schema: "source-kinds.schema.json", file: "registry/source-kinds.json" },
-  { schema: "optional-services.schema.json", file: "registry/optional-services.json" },
-  { schema: "asset-category.schema.json", file: "registry/development-assets.json" },
-  { schema: "asset-category.schema.json", file: "registry/cybersecurity-assets.json" },
-  { schema: "asset-category.schema.json", file: "registry/private-secret.json" },
-  { schema: "legacy-owned.schema.json", file: "registry/legacy-owned.json" },
+  { schema: "targets.schema.json", file: "src/registry/targets.json" },
+  { schema: "target-capabilities.schema.json", file: "src/registry/target-capabilities.json" },
+  { schema: "artifacts.schema.json", file: "src/registry/artifacts.json" },
+  { schema: "source-kinds.schema.json", file: "src/registry/source-kinds.json" },
+  { schema: "optional-services.schema.json", file: "src/registry/optional-services.json" },
+  { schema: "asset-category.schema.json", file: "src/registry/development-assets.json" },
+  { schema: "asset-category.schema.json", file: "src/registry/cybersecurity-assets.json" },
+  { schema: "asset-category.schema.json", file: "src/registry/private-secret.json" },
+  { schema: "legacy-owned.schema.json", file: "src/registry/legacy-owned.json" },
 ];
 
 export const workflowFixtureFiles = [
@@ -112,8 +112,8 @@ export async function check() {
   const skills = await readSkills();
   const commandFiles = commands.map((command) => command.file);
   const ruleFiles = await files("rules", [".md"]);
-  const targetsConfig = JSON.parse(await readFile(path.join(root, "registry", "targets.json"), "utf8"));
-  const artifactsConfig = JSON.parse(await readFile(path.join(root, "registry", "artifacts.json"), "utf8"));
+  const targetsConfig = JSON.parse(await readFile(path.join(root, "src", "registry", "targets.json"), "utf8"));
+  const artifactsConfig = JSON.parse(await readFile(path.join(root, "src", "registry", "artifacts.json"), "utf8"));
   const sourceKindsConfig = await readSourceKinds();
   const banned = new Set(targetsConfig.out_of_scope);
 
@@ -128,20 +128,19 @@ export async function check() {
   }
 
   for (const name of banned) {
-    if (await exists(path.join(root, "adapters", name))) {
+    if (await exists(path.join(root, "docs", "adapters", name))) {
       errors.push(`out-of-scope adapter exists: ${name}`);
     }
   }
 
-  for (const dir of await directDirectories(path.join(root, "adapters"))) {
+  for (const dir of await directDirectories(path.join(root, "docs", "adapters"))) {
     const name = path.basename(dir);
-    if (name === "adapters") continue;
     if (banned.has(name)) errors.push(`out-of-scope adapter exists: ${name}`);
     if (!Object.hasOwn(targetsConfig.in_scope, name)) errors.push(`adapter missing from registry: ${name}`);
   }
 
   for (const name of Object.keys(targetsConfig.in_scope)) {
-    if (!(await exists(path.join(root, "adapters", name)))) {
+    if (!(await exists(path.join(root, "docs", "adapters", name)))) {
       errors.push(`registry target missing adapter directory: ${name}`);
     }
     const implemented = Object.hasOwn(targets, name);
@@ -474,11 +473,11 @@ export async function checkGenerated(args) {
 
 export async function checkRegistrySchemas(errors) {
   for (const fixture of registrySchemaFiles) {
-    const schemaFile = path.join(root, "schemas", fixture.schema);
+    const schemaFile = path.join(root, "src", "schemas", fixture.schema);
     const dataFile = path.join(root, fixture.file);
 
     if (!(await exists(schemaFile))) {
-      errors.push(`registry schema missing: schemas/${fixture.schema}`);
+      errors.push(`registry schema missing: src/schemas/${fixture.schema}`);
       continue;
     }
 
@@ -572,7 +571,7 @@ export function checkSourceKinds(sourceKindsConfig, artifactsConfig, errors) {
   const sourceKinds = new Set(Object.keys(sourceKindsConfig.source_kinds));
   for (const [name, policy] of Object.entries(sourceKindsConfig.source_kinds)) {
     if (!artifactsConfig.source_types.includes(policy.source_dir)) {
-      errors.push(`source kind ${name} points at source_dir missing from registry/artifacts.json: ${policy.source_dir}`);
+      errors.push(`source kind ${name} points at source_dir missing from src/registry/artifacts.json: ${policy.source_dir}`);
     }
     if (!Array.isArray(policy.install_scopes) || policy.install_scopes.length === 0) {
       errors.push(`source kind ${name} must declare at least one install scope`);
@@ -596,7 +595,7 @@ export function checkSourceKinds(sourceKindsConfig, artifactsConfig, errors) {
 export async function checkTargetCapabilities(targetsConfig, errors) {
   let capabilities;
   try {
-    capabilities = JSON.parse(await readFile(path.join(root, "registry", "target-capabilities.json"), "utf8"));
+    capabilities = JSON.parse(await readFile(path.join(root, "src", "registry", "target-capabilities.json"), "utf8"));
   } catch (error) {
     errors.push(`target capabilities registry is not valid JSON: ${error.message}`);
     return;
@@ -678,9 +677,9 @@ export async function checkWorkflowSchemas(errors) {
   const ajv = createAjv();
 
   for (const name of workflowSchemaFiles) {
-    const file = path.join(root, "schemas", name);
+    const file = path.join(root, "src", "schemas", name);
     if (!(await exists(file))) {
-      errors.push(`workflow schema missing: schemas/${name}`);
+      errors.push(`workflow schema missing: src/schemas/${name}`);
       continue;
     }
 
@@ -688,22 +687,22 @@ export async function checkWorkflowSchemas(errors) {
     try {
       schema = JSON.parse(await readFile(file, "utf8"));
     } catch (error) {
-      errors.push(`workflow schema is not valid JSON: schemas/${name}: ${error.message}`);
+      errors.push(`workflow schema is not valid JSON: src/schemas/${name}: ${error.message}`);
       continue;
     }
 
     if (schema.$schema !== "https://json-schema.org/draft/2020-12/schema") {
-      errors.push(`workflow schema missing draft 2020-12 marker: schemas/${name}`);
+      errors.push(`workflow schema missing draft 2020-12 marker: src/schemas/${name}`);
     }
     if (schema.type !== "object") {
-      errors.push(`workflow schema must describe an object: schemas/${name}`);
+      errors.push(`workflow schema must describe an object: src/schemas/${name}`);
     }
 
     schemas.set(name, schema);
     try {
       ajv.addSchema(schema, name);
     } catch (error) {
-      errors.push(`workflow schema failed to compile: schemas/${name}: ${error.message}`);
+      errors.push(`workflow schema failed to compile: src/schemas/${name}: ${error.message}`);
     }
   }
 

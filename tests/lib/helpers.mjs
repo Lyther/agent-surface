@@ -3,11 +3,11 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSyn
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { shimFileName } from "../../scripts/agent-surface/mcp-shims.mjs";
+import { shimFileName } from "../../src/compiler/mcp-shims.mjs";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-export const cli = path.join(root, "scripts", "agent-surface.mjs");
-export const stripAiAttributionHook = path.join(root, "hooks", "strip-ai-attribution.sh");
+export const cli = path.join(root, "src", "cli.mjs");
+export const stripAiAttributionHook = path.join(root, "src", "hooks", "strip-ai-attribution.sh");
 const opsServerCommandPath = path.join(root, "commands", "ops-server.md");
 export const hasLocalOpsServerCommand = existsSync(opsServerCommandPath);
 export const expectedCommandCount = 11 + Number(hasLocalOpsServerCommand);
@@ -162,7 +162,7 @@ export function disposableCheckout({ linkSubmodules = false } = {}) {
       if (initialized) link(initialized[1]);
     }
   }
-  const sandboxCli = path.join(dir, "scripts", "agent-surface.mjs");
+  const sandboxCli = path.join(dir, "src", "cli.mjs");
   // For check and build only: an install here would rewrite the MCP launcher in HOME with this
   // sandbox's copy.
   return {

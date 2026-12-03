@@ -11,8 +11,8 @@ import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertNodeFloor, binEntries, installAndBuild, run } from "../../scripts/agent-surface/mcp-build.mjs";
-import { pinnedNodePath, writeShims } from "../../scripts/agent-surface/mcp-shims.mjs";
+import { assertNodeFloor, binEntries, installAndBuild, run } from "../../src/compiler/mcp-build.mjs";
+import { pinnedNodePath, writeShims } from "../../src/compiler/mcp-shims.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..", "..");
@@ -38,7 +38,7 @@ const onPath = process.platform === "win32"
   : pathEntries.includes(binDir);
 if (!onPath) console.log(`NOTE: add ${binDir} to your PATH`);
 
-// Build the index from the pinned packs (served_by grimoire in registry/optional-services.json).
+// Build the index from the pinned packs (served_by grimoire in src/registry/optional-services.json).
 // A required pack that is absent FAILS rather than silently succeeding without rebuilding. The
 // indexer builds one temp file and publishes it with a rename; an interrupted build leaves the
 // previous index in place.

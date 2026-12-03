@@ -41,7 +41,7 @@ Ledger files under `.agent-surface/workflows/` are project-local and gitignored:
 
 - One active formal run per project. Never pick a handoff by `mtime` or chat history.
 - Task-state buckets (`active`, `accepted`, `rework`, `deferred`, `closed`) are mutually exclusive.
-- Mutate ledger state only via `agent-surface` CLI (`node scripts/agent-surface.mjs` inside the agent-surface source checkout):
+- Mutate ledger state only via `agent-surface` CLI (`node src/cli.mjs` inside the agent-surface source checkout):
 
 ```bash
 agent-surface workflow init --run <run_id>
@@ -50,7 +50,7 @@ agent-surface workflow close --run <run_id> --state closed|quarantined|aborted
 agent-surface workflow doctor --run <run_id>
 ```
 
-If neither `agent-surface` on `PATH` nor `scripts/agent-surface.mjs` is available, do not start a formal run and never hand-edit `run.json`, `events.ndjson`, or `current.json` (fall back to `reviewed`).
+If neither `agent-surface` on `PATH` nor `src/cli.mjs` is available, do not start a formal run and never hand-edit `run.json`, `events.ndjson`, or `current.json` (fall back to `reviewed`).
 
 For `orchestrated` / `release` runs, spawn `workflow-boss` (<=5 tasks per batch, normally <=3) only when >=2 writable tasks are genuinely independent/isolated or durable long-running/release state is required; otherwise downgrade to `reviewed`. Pair routed workers (`dev-feature`, `dev-fix`, or `workflow-worker`) with `workflow-worker` (Grimoire) so `worker.json` and evidence refs advance cleanly.
 

@@ -1172,7 +1172,7 @@ export async function optionalMcpOutputs(adapter, context) {
     outputs.push({
       sourceKind: "external",
       renderKind: "mcps",
-      source: "registry/optional-services.json",
+      source: "src/registry/optional-services.json",
       relativeOutput: outputRootFor(mcpConfig.relativeOutput, context),
       content: renderMcpConfig(mcpConfig.format, entries, rootProperties),
       assetCategory: entryCategories.length === 1 ? entryCategories[0] : null,

@@ -7,14 +7,14 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
-import { parseJsonc, removeJsoncValue } from "../../scripts/agent-surface/jsonc.mjs";
-import { detectPrerequisite } from "../../scripts/agent-surface/provision.mjs";
-import { reconcileExecuteBits } from "../../scripts/agent-surface/install.mjs";
-import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig } from "../../scripts/agent-surface/merge.mjs";
-import { writeShims } from "../../scripts/agent-surface/mcp-shims.mjs";
-import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher, synapseHookStatus } from "../../scripts/agent-surface/synapse-hook.mjs";
-import { kimiCodeCursorSettingsPath, kimiCodeVsCodeSettingsPath, vsCodeUserRoot } from "../../scripts/agent-surface/roots.mjs";
-import { targets } from "../../scripts/agent-surface/targets.mjs";
+import { parseJsonc, removeJsoncValue } from "../../src/compiler/jsonc.mjs";
+import { detectPrerequisite } from "../../src/compiler/provision.mjs";
+import { reconcileExecuteBits } from "../../src/compiler/install.mjs";
+import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
+import { writeShims } from "../../src/compiler/mcp-shims.mjs";
+import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher, synapseHookStatus } from "../../src/compiler/synapse-hook.mjs";
+import { kimiCodeCursorSettingsPath, kimiCodeVsCodeSettingsPath, vsCodeUserRoot } from "../../src/compiler/roots.mjs";
+import { targets } from "../../src/compiler/targets.mjs";
 import {
   clineIdeUserDataRoot,
   clineUserMcpRoutes,
@@ -1229,7 +1229,7 @@ if (process.platform !== "win32") {
   const optionalTools = /^(holehe|sublist3r|sherlock)/i;
   // Resolved the way production resolves it: the registry's uv prerequisite, PATH command first and
   // then ~/.local/bin/uv, so a uv that only the home directory provides is found too.
-  const uvPrerequisite = JSON.parse(readFileSync(path.join(root, "registry", "optional-services.json"), "utf8"))
+  const uvPrerequisite = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8"))
     .services.openosint.provisioning.prerequisites.find((item) => item.id === "uv");
   const uvDetected = detectPrerequisite(uvPrerequisite);
   const uvPath = uvDetected.satisfied ? uvDetected.resolvedPath : null;
@@ -2533,7 +2533,7 @@ for (const required of [
   assert.equal(packedPaths.has(required), true, `npm package missing ${required}`);
 }
 // A category install fails when a registered skill pack or its license is absent, so every one ships.
-for (const [id, service] of Object.entries(JSON.parse(readFileSync(path.join(root, "registry", "optional-services.json"), "utf8")).services)) {
+for (const [id, service] of Object.entries(JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services)) {
   if (!["skill-pack", "behavior-pack"].includes(service.kind)) continue;
   for (const skillRoot of service.skill_roots) {
     const shipped = skillRoot.endsWith("/*")
@@ -2567,7 +2567,7 @@ assert.equal([...packedPaths].some((file) => file.startsWith(".agent-surface/"))
     // - necessity: the de-scoping regression requires prior manifest-owned private files without publishing the secret source
     // - real-option: the production public package and installer are exercised; only the unavailable private bytes are seeded
     // - proof-limit: this setup does not prove rendering from the private source; it proves default removal
-    // - real-proof: node scripts/agent-surface.mjs install --target codex --scope user --allow-scope-root --category private
+    // - real-proof: node src/cli.mjs install --target codex --scope user --allow-scope-root --category private
     const privateSkillRel = path.join(".codex", "skills", "ops-server", "SKILL.md");
     const privatePolicyRel = path.join(".codex", "skills", "ops-server", "agents", "openai.yaml");
     const privateSkill = path.join(dest, privateSkillRel);
@@ -2605,14 +2605,14 @@ assert.equal([...packedPaths].some((file) => file.startsWith(".agent-surface/"))
     assert.equal(existsSync(path.join(packagedRoot, "skills", "ops-server")), false);
     const packagedSkills = JSON.parse(execFileSync(
       process.execPath,
-      [path.join(packagedRoot, "scripts", "agent-surface.mjs"), "skills", "--json"],
+      [path.join(packagedRoot, "src", "cli.mjs"), "skills", "--json"],
       { cwd: packagedRoot, encoding: "utf8" },
     ));
     assert.equal(packagedSkills.skills.some((skill) => skill.name === "ops-server"), false);
 
     execFileSync(
       process.execPath,
-      [path.join(packagedRoot, "scripts", "agent-surface.mjs"), "install", "--target", "codex", "--dest", dest],
+      [path.join(packagedRoot, "src", "cli.mjs"), "install", "--target", "codex", "--dest", dest],
       { cwd: packagedRoot, encoding: "utf8" },
     );
 
@@ -2665,7 +2665,7 @@ try {
   // written somewhere invented. Asserted explicitly so the skip stays deliberate. A deprecated
   // target stays out of `all` too, and the plan says so.
   const planTargets = (output) => [...output.matchAll(/^target: (\S+)$/gm)].map((match) => match[1]);
-  const deprecated = Object.entries(JSON.parse(readFileSync(path.join(root, "registry", "targets.json"), "utf8")).in_scope)
+  const deprecated = Object.entries(JSON.parse(readFileSync(path.join(root, "src", "registry", "targets.json"), "utf8")).in_scope)
     .filter(([, entry]) => entry.status === "deprecated")
     .map(([target]) => target);
   assert.ok(deprecated.length > 0, "the registry still holds a deprecated target to exercise");

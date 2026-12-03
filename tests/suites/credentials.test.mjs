@@ -10,7 +10,7 @@ import {
   collectMissingRequired, CredentialPromptCancelled, credentialStatus, ensureSecretIgnored,
   envExampleContent, envValueLiteral, formatEnvOnlyWarning, formatMissingCredentialError, missingRequiredKeys, promptHidden,
   readEnvFile, resolveEnvFilePath, secretIgnorePatterns, writeEnvExample, writeEnvValues,
-} from "../../scripts/agent-surface/credentials.mjs";
+} from "../../src/compiler/credentials.mjs";
 import { status as cliStatus } from "../lib/helpers.mjs";
 
 const dir = mkdtempSync(path.join(tmpdir(), "as-credentials-"));

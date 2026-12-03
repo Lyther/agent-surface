@@ -2,17 +2,17 @@
 
 import path from "node:path";
 import process from "node:process";
-import { check, checkCommands, checkGenerated, checkRules, checkSkills, commandPhases, exportableCatalog, exportableCommands } from "./agent-surface/check.mjs";
-import { commandPhaseFromName } from "./agent-surface/commands.mjs";
-import { doctor } from "./agent-surface/doctor.mjs";
-import { directDirectories, files } from "./agent-surface/fs-tree.mjs";
-import { build, install } from "./agent-surface/install.mjs";
-import { root } from "./agent-surface/registry.mjs";
-import { readSkills } from "./agent-surface/skills.mjs";
-import { checkIgnores, checkSubagents } from "./agent-surface/source-primitives.mjs";
-import { commandRelativeOutput, skillRelativeOutput, targets } from "./agent-surface/targets.mjs";
-import { argValue, fail, helpRequested, rejectUnknownArgs } from "./agent-surface/util.mjs";
-import { workflow } from "./agent-surface/workflow.mjs";
+import { check, checkCommands, checkGenerated, checkRules, checkSkills, commandPhases, exportableCatalog, exportableCommands } from "./compiler/check.mjs";
+import { commandPhaseFromName } from "./compiler/commands.mjs";
+import { doctor } from "./compiler/doctor.mjs";
+import { directDirectories, files } from "./compiler/fs-tree.mjs";
+import { build, install } from "./compiler/install.mjs";
+import { root } from "./compiler/registry.mjs";
+import { readSkills } from "./compiler/skills.mjs";
+import { checkIgnores, checkSubagents } from "./compiler/source-primitives.mjs";
+import { commandRelativeOutput, skillRelativeOutput, targets } from "./compiler/targets.mjs";
+import { argValue, fail, helpRequested, rejectUnknownArgs } from "./compiler/util.mjs";
+import { workflow } from "./compiler/workflow.mjs";
 
 // Every subcommand and option each command reads. An unread option or word is a typo or a stale
 // invocation, and running on without it can do something else entirely: `install --categroy
@@ -153,7 +153,7 @@ async function inventory() {
     mcps: (await files("mcps", [".json", ".toml", ".yaml", ".yml"])).length,
     ignores: (await files("ignores", [".ignore", ".gitignore", ".clineignore", ".md", ".txt"])).length,
     external: (await directDirectories(path.join(root, "external"))).length,
-    schemas: (await files("schemas", [".json"])).length,
+    schemas: (await files(path.join("src", "schemas"), [".json"])).length,
   };
 
   for (const [type, count] of Object.entries(counts)) {

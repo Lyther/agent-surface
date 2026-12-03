@@ -25,7 +25,7 @@ if (!enabled) console.log("live-launch: skipped (set AGENT_SURFACE_LIVE_LAUNCH=1
 
 if (enabled) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-  const cli = path.join(root, "scripts", "agent-surface.mjs");
+  const cli = path.join(root, "src", "cli.mjs");
   const windows = process.platform === "win32";
 
   // new_page answers with the browser's page list, marking the new one [selected]; take_snapshot
@@ -124,7 +124,7 @@ if (enabled) {
     // both fail the same way, the failure is reproduced outside anything agent-surface generates.
     let control = null;
     if (!generatedRender.rendered) {
-      const upstream = JSON.parse(readFileSync(path.join(root, "registry", "optional-services.json"), "utf8")).services["chrome-devtools"].mcp.server;
+      const upstream = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services["chrome-devtools"].mcp.server;
       const upstreamArgs = [...upstream.args, "--headless", "--isolated"];
       // `npx` is a batch shim on Windows, which Node will not spawn directly; route it through
       // cmd.exe here rather than reusing the product's launcher, so the control stays independent.

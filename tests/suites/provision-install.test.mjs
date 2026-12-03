@@ -9,13 +9,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MCP_ENV_LAUNCHER, mcpLaunchScriptCopy } from "../../scripts/agent-surface/merge.mjs";
-import { dedupeActions } from "../../scripts/agent-surface/provision-exec.mjs";
-import { provisioningStatus, selectRecipe } from "../../scripts/agent-surface/provision.mjs";
-import { selectedMcpServiceEntries } from "../../scripts/agent-surface/targets.mjs";
+import { MCP_ENV_LAUNCHER, mcpLaunchScriptCopy } from "../../src/compiler/merge.mjs";
+import { dedupeActions } from "../../src/compiler/provision-exec.mjs";
+import { provisioningStatus, selectRecipe } from "../../src/compiler/provision.mjs";
+import { selectedMcpServiceEntries } from "../../src/compiler/targets.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const cli = path.join(root, "scripts", "agent-surface.mjs");
+const cli = path.join(root, "src", "cli.mjs");
 const dir = mkdtempSync(path.join(os.tmpdir(), "as-prov-install-"));
 
 // REA is selected by name, never by a general or asset-category install.
@@ -101,7 +101,7 @@ try {
   // distro's chromium recipe instead of having none (which previously made it a hard blocker).
   // Asserted against the REAL registry by exposing only one package manager on PATH. (Full detection
   // is not used here: this host's own /Applications Chrome would satisfy the absolute detect paths.)
-  const registry = JSON.parse(readFileSync(path.join(root, "registry", "optional-services.json"), "utf8")).services;
+  const registry = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services;
   const browserPrereq = registry["chrome-devtools"].provisioning.prerequisites.find((p) => p.id === "google-chrome");
   assert.equal(browserPrereq.launch_arg, "--executablePath", "the browser prerequisite wires its resolved path into the launch command");
   assert.ok(browserPrereq.detect.paths.includes("/usr/bin/chromium"), "chromium is a detected browser location, so an Arch/openSUSE install resolves after provisioning");
