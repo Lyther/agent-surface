@@ -2,9 +2,9 @@
 
 Write your coding-agent setup **once**, render it into **every** agent host.
 
-Reusable workflows, rules, subagents, external skill packs, ignore files, and first-party MCP services live once in this repo's source tree. `agent-surface` compiles them into native formats for 27 registry targets (26 implemented, including the `codex-plugin` export, plus the deprecated `openhands`) - Claude Code, Codex, Cursor, Droid, Kilo, Kimi Code, Qoder, Qwen Code, Kiro, DSH, Zed, OpenCode, OpenHands, and more - so you maintain one source instead of editing each host's config by hand.
+Reusable rules, workflows, skills, subagents, external skill packs, ignore files, and first-party MCP services live once in this repo's source tree. `agent-surface` compiles them into native formats for 27 registry targets (26 implemented, including the `codex-plugin` export, plus the deprecated `openhands`) - Claude Code, Codex, Cursor, Droid, Kilo, Kimi Code, Qoder, Qwen Code, Kiro, DSH, Zed, OpenCode, OpenHands, and more - so you maintain one source instead of editing each host's config by hand.
 
-It is a **source compiler**, not an app: there is no `src/`. Typed source primitives in → host-native surfaces out, validated by `check` and tracked by per-target manifests.
+The compiler, registries, schemas, and git hooks live under [`src/`](src/) (`src/cli.mjs` + `src/compiler/`), structured around four prompt/retrieval layers: always-on `rules/`, model-invocable core `skills/`, explicit-only `commands/`, and on-demand specialist `packs/` indexed by Grimoire.
 
 ## Quick start
 
@@ -12,8 +12,8 @@ It is a **source compiler**, not an app: there is no `src/`. Typed source primit
 git submodule update --init --recursive # external skill packs; check and tests read them
 npm ci
 npm run check                           # validate source, registry, generated output
-npm run install:mcps                    # installs, builds and links the Synapse/Grimoire servers the tests need one-time prerequisite for npm test: installs OpenOSINT (and uv, if absent) so the Qwen MCP case finds them
-node scripts/agent-surface.mjs install --target droid --dest "$(mktemp -d)" --category mcps --service openosint -y
+npm run install:mcps                    # build and link Synapse + Grimoire (and build Grimoire's SQLite index)
+node src/cli.mjs install --target droid --dest "$(mktemp -d)" --category mcps --service openosint -y # optional prerequisite for the OpenOSINT Qwen MCP test
 npm test                                # integration tests
 npm run build -- --target all           # render every non-deprecated target into dist/
 ```
@@ -25,8 +25,8 @@ npm run build -- --target all           # render every non-deprecated target int
 Preview an install before touching disk, then apply it:
 
 ```bash
-node scripts/agent-surface.mjs install --target claude-code --scope user --dry-run
-node scripts/agent-surface.mjs install --target claude-code --scope user --allow-scope-root
+node src/cli.mjs install --target claude-code --scope user --dry-run
+node src/cli.mjs install --target claude-code --scope user --allow-scope-root
 npm run install:mcps    # build + link the Synapse/Grimoire binaries the wired MCP configs point at
 ```
 
@@ -47,27 +47,39 @@ Twenty-five implemented host targets and the deprecated `openhands`, ranked 1–
 
 **Full matrix - per-target surfaces and MCP wiring: [docs/reference/targets.md](docs/reference/targets.md).**
 
-One additional target, `codex-plugin`, is an export format rather than a host: `build` renders a portable plugin package and the local marketplace manifest a host's own plugin manager consumes, and `install` refuses it. See [adapters/codex-plugin/README.md](adapters/codex-plugin/README.md).
+One additional target, `codex-plugin`, is an export format rather than a host: `build` renders a portable plugin package and the local marketplace manifest a host's own plugin manager consumes, and `install` refuses it. See [docs/adapters/codex-plugin/README.md](docs/adapters/codex-plugin/README.md).
 
 Planned and out-of-scope hosts are listed at the end of [docs/reference/targets.md](docs/reference/targets.md).
+
+## Four-layer model & `ab05` milestone
+
+- **Layer 1 (`rules/`)**: 8 concise always-on rules (`2,771` approximate tokens per `check:rules`) synced to every host that accepts rules.
+- **Layer 2 (`skills/`)**: 8 core model-invocable Agent Skills for high-frequency coding, debugging, review, and coordination workflows.
+- **Layer 3 (`commands/`)**: 11 committed explicit-only manual workflows (`disable-model-invocation` / explicit `$name` or `/name`), plus optional private command overlays.
+- **Layer 4 (`packs/` + `external/` via Grimoire)**: 30 first-party specialist skills (`packs/agent-surface/skills/`) and 18 indexed external packs served just-in-time over MCP instead of crowding startup catalogs.
+
+In a controlled 128-trial evaluation on OpenAI Codex `0.173.0` + `gpt-6-luna` (`16` tasks × `2` reps × `4` arms), the `dev` and `dev-grimoire` arms doubled task pass rate over baseline (**25.0% `8/32` (`none`) -> 34.4% `11/32` (`rules`) -> 50.0% `16/32` (`dev`, `p = 0.0215`) and `50.0%` `16/32` (`dev-grimoire`, `p = 0.0078`, 0 regressions)**). Full writeup: [docs/evals/ab05-codex-luna.md](docs/evals/ab05-codex-luna.md).
 
 ## Project layout
 
 ```text
-skills/      - Core model-invocable Agent Skills; a skill is a directory and may carry the reference material its SKILL.md points at
+rules/       - Always-on behavior policy (8 plain-Markdown files)
+skills/      - Core model-invocable Agent Skills; a skill is a directory and may carry reference material
 commands/    - Manual workflows that require explicit user invocation
-packs/       - First-party specialist skills indexed on demand via Grimoire
-rules/       - Always-on behavior policy
+packs/       - First-party specialist skills (30) indexed on demand via Grimoire
 subagents/   - Normalized subagent definitions
-mcps/        - First-party MCP services (synapse, grimoire)
 ignores/     - Project ignore templates
-registry/    - Target, capability, asset-category, optional-service, and source-kind policy
-schemas/     - JSON schemas for registry and workflow artifacts
-scripts/     - CLI compiler and helpers
-adapters/    - Per-target install docs (one README each)
-hooks/       - Commit-message hook that strips AI attribution (install: CONTRIBUTING.md)
-tests/       - Suites behind `npm test`: build, check, install matrix, MCP wiring
-external/    - Reviewed git-submodule sources; registries decide what is distributed or indexed
+mcps/        - First-party MCP services (synapse, grimoire)
+src/
+  cli.mjs    - CLI entrypoint (`agent-surface`)
+  compiler/  - Source readers, target adapters, renderers, installer, merge, checks, doctor
+  registry/  - Target, capability, asset-category, optional-service, legacy-owned, and source-kind policy
+  schemas/   - JSON schemas for registries, targets, and workflow artifacts
+  hooks/     - Commit-message hook that strips AI attribution (install: CONTRIBUTING.md)
+docs/        - Documentation index (`docs/README.md`), architecture, roadmap, evals, references, runbooks, and `docs/adapters/`
+evals/       - Behavioral evaluation lab (Harbor scenarios, skill-load detector, cohort runner)
+tests/       - Suites behind `npm test`: build, check, install matrix, ownership, MCP wiring
+external/    - Reviewed git-submodule sources (20 submodules); registries decide what is distributed or indexed
 ```
 
 The development profile includes six subagent roles:
@@ -86,13 +98,13 @@ These are choices for delegation, not a required sequence. The parent handles pl
 ## Commands
 
 ```bash
-node scripts/agent-surface.mjs inventory        # source counts
-node scripts/agent-surface.mjs check            # full validation (skills, manual commands, rules, generated, registry)
-node scripts/agent-surface.mjs doctor           # repo health summary
-node scripts/agent-surface.mjs skills --json    # auto-invocable skill catalog (add --phase <phase> to filter)
-node scripts/agent-surface.mjs commands --json  # explicit-only command catalog
-node scripts/agent-surface.mjs build --target <t> --dry-run
-node scripts/agent-surface.mjs install --target <t> --scope user --dry-run
+node src/cli.mjs inventory        # source counts
+node src/cli.mjs check            # full validation (skills, manual commands, rules, generated, registry)
+node src/cli.mjs doctor           # repo health summary
+node src/cli.mjs skills --json    # auto-invocable skill catalog (add --phase <phase> to filter)
+node src/cli.mjs commands --json  # explicit-only command catalog
+node src/cli.mjs build --target <t> --dry-run
+node src/cli.mjs install --target <t> --scope user --dry-run
 ```
 
 `install` accepts repeated/comma-separated `--target` (or `--runtime`) IDs and `--category` selectors. Output selectors are `commands`, `rules`, `subagents`, `skills`, `recipes`, `mcps`, `external`, `instructions`, `prompts`, `plugins`, `ignores`, and `commands-as-workflows`. Asset selectors are `development`, `cybersecurity`, `private`; run asset and output selectors as separate installs. Omitting `--category` performs the general full sync; opt-in asset categories remain explicit. `--category everything` performs one full sync whose result is the general baseline plus `external` and every asset category, with the first-party MCPs, the categorized MCPs (Chrome DevTools, FenJing, OpenOSINT), and no optional service. `everything` and `--target all` must each be supplied alone, so `--category everything,development` and `--target all,codex` are rejected, and `--service` cannot accompany `everything`. `--category all` is retired and fails, because it was the general sync under a name that read like the full profile. `--service <id>` narrows the MCP services in an MCP or asset-category install without filtering its other assets.
@@ -132,8 +144,10 @@ Architecture-heavy work can stage model independence without the formal ledger: 
 
 ## More
 
-- Per-target install detail: `adapters/<target>/README.md`.
-- Source-kind and capability policy: `registry/source-kinds.json`, `registry/target-capabilities.json`.
+- Documentation index: [docs/README.md](docs/README.md)
+- `ab05` Codex + `gpt-6-luna` evaluation report: [docs/evals/ab05-codex-luna.md](docs/evals/ab05-codex-luna.md)
+- Per-target install detail: `docs/adapters/<target>/README.md`
+- Source-kind and capability policy: `src/registry/source-kinds.json`, `src/registry/target-capabilities.json`
 
 ## License
 

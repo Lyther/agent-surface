@@ -7,7 +7,7 @@ Source baseline: `3dbdbfe9c67fa7a95cf72a25280d2aa588782956`
 
 Separate workstream, 2026-10-13: [agent-reuse capability trial](#agent-reuse-capability-trial), accepted for a bounded experiment with one supervised MCP route observed. Its source review uses agent-surface `886f237` and MOMO `779f35a`; runtime-refresh history below does not qualify the delegate or its comparative capability.
 
-Separate workstream, 2026-11-20: [skill quality and distribution](#skill-quality-and-distribution), PROPOSED. An evaluation lab outside the product runtime gates description, skill and delivery changes; the lab (`evals/`) is built through SQ0.6 and no cohort has run, and it does not change the compiler or installer architecture below.
+Separate workstream, 2026-11-20: [skill quality and distribution](#skill-quality-and-distribution), PROPOSED. An evaluation lab outside the product runtime (`evals/`) validates skill/rule effects; see [ab05 Codex + `gpt-6-luna`](evals/ab05-codex-luna.md) for the subsequent 128-trial 4-arm evaluation milestone. The CLI, compiler modules, registries, schemas, and hooks now live under `src/` (`src/cli.mjs`, `src/compiler/`, `src/registry/`, `src/schemas/`, `src/hooks/`), and per-target adapter guides live under `docs/adapters/`.
 
 ## Executive Decision
 
@@ -30,7 +30,7 @@ The concept's `Q-RT-01` through `Q-RT-07` are the quality scenarios. Gates below
 
 ## Evidence and Source Reconciliation
 
-- `VERIFIED_EXISTING`: `registry/targets.json` has 27 targets (26 implemented outputs, including one build-only export, plus the deprecated `openhands`); the adapter table and capability registry provide the current source contract. The historical 25-target wording is not current inventory.
+- `VERIFIED_EXISTING`: `src/registry/targets.json` has 27 targets (26 implemented outputs, including one build-only export, plus the deprecated `openhands`); the adapter table and capability registry provide the current source contract. The historical 25-target wording is not current inventory.
 - `VERIFIED_EXISTING`: `support` and `generation` are already separate fields. Extend the existing capability record rather than creating parallel target catalogs.
 - `VERIFIED_EXISTING`: general installation resets previously managed opt-in content; category installs preserve unselected ownership, with an aggregate-document conflict guard. An explicit service filter does not reconcile an exact MCP allowlist.
 - `VERIFIED_EXISTING`: since `RT2.0`, ownership is read from every manifest in the install root plus the target's legacy entries and legacy nested manifests. An existing file nobody claims blocks as `UNOWNED_DESTINATION`, identical bytes included; a co-owned file is regenerated for the selection; stale cleanup retains a file another owner still claims; every participant's pending manifest is written before the run's first mutation. Before `RT2.0`, an unowned file was overwritten or adopted and a shared file could be deleted while another manifest claimed it. Preserving unknown config siblings is a different, key-level contract.
@@ -65,7 +65,7 @@ The compiler owns generated assets and named manifest entries, not runtime accou
 
 ### Runtime View
 
-`node scripts/agent-surface.mjs <command>` is the existing short-lived process. `build` produces a preview or export package. `install` resolves selection, renders outputs, inspects the destination, plans writes/removals/config merges, establishes selected MCP prerequisites and applies the plan. Regular generation needs no release-feed or advisory network request.
+`node src/cli.mjs <command>` is the existing short-lived process. `build` produces a preview or export package. `install` resolves selection, renders outputs, inspects the destination, plans writes/removals/config merges, establishes selected MCP prerequisites and applies the plan. Regular generation needs no release-feed or advisory network request.
 
 Proposed metadata lookup supplies target labels, lifecycle notices and qualification bounds before output application. It does not launch a runtime or add a background check. Warnings are distinct from existing blocking errors. A dated retirement notice does not silently change the generated artifact at midnight; an explicit code/registry migration changes it in a reviewed release.
 
@@ -93,18 +93,18 @@ agent-surface/
   docs/roadmap.md                       - Ordered implementation tasks and real acceptance gates.
   docs/contracts/runtime-refresh.md    - Domain/interface semantics and migration decisions.
   docs/reference/targets.md             - Human-facing projection of registry facts; no second catalog.
-  registry/targets.json                 - Selector and build availability and generated tokens; OpenHands deprecated, Cascade retired.
-  registry/target-capabilities.json     - Native support plus runtime, notice and qualification facts.
-  registry/source-kinds.json            - Canonical source-kind and install-scope policy, unchanged.
-  registry/*-assets.json                - Existing domain membership, unchanged by identity refresh.
-  registry/private-secret.json - Existing explicit content boundary, unchanged.
-  registry/optional-services.json       - Service definitions and provisioning, no new default MCPs.
-  registry/legacy-owned.json            - Existing known legacy ownership, not guessed from paths.
-  schemas/targets.schema.json           - Current selection schema; no status abuse for recommendation.
-  schemas/target-capabilities.schema.json - Capability schema, including the runtime, notice and qualification extension.
-  schemas/{source-kinds,asset-category,optional-services}.schema.json - Existing unchanged source/service contracts.
-  scripts/agent-surface.mjs             - CLI dispatch and human output; no new transport or updater.
-  scripts/agent-surface/
+  src/registry/targets.json             - Selector and build availability and generated tokens; OpenHands deprecated, Cascade retired.
+  src/registry/target-capabilities.json - Native support plus runtime, notice and qualification facts.
+  src/registry/source-kinds.json        - Canonical source-kind and install-scope policy, unchanged.
+  src/registry/*-assets.json            - Existing domain membership, unchanged by identity refresh.
+  src/registry/private-secret.json      - Existing explicit content boundary, unchanged.
+  src/registry/optional-services.json   - Service definitions and provisioning, no new default MCPs.
+  src/registry/legacy-owned.json        - Existing known legacy ownership, not guessed from paths.
+  src/schemas/targets.schema.json       - Current selection schema; no status abuse for recommendation.
+  src/schemas/target-capabilities.schema.json - Capability schema, including the runtime, notice and qualification extension.
+  src/schemas/{source-kinds,asset-category,optional-services}.schema.json - Existing unchanged source/service contracts.
+  src/cli.mjs                           - CLI dispatch and human output; no new transport or updater.
+  src/compiler/
     registry.mjs                       - JSON loading/cache; add capability reader here, not duplicate raw reads.
     targets.mjs                        - Adapter identities/producers and selected service projection; no I/O mutation.
     roots.mjs                          - Pure scope/platform/native-root helpers; no implicit account migration.
@@ -132,7 +132,7 @@ agent-surface/
     mcp-build.mjs                      - Existing first-party MCP build prerequisites; unchanged.
     mcp-shims.mjs                      - Existing platform launch shims; unchanged.
     workflow.mjs                       - Existing workflow ledger operations, outside refresh scope.
-  adapters/<target>/README.md           - Native component, supported scopes, omissions and proof commands.
+  docs/adapters/<target>/README.md      - Native component, supported scopes, omissions and proof commands.
   tests/suites/
     check.test.mjs                     - New metadata validity and semantic-reference negatives.
     build.test.mjs                     - Actual native output, size and unrelated-output parity.
@@ -144,7 +144,7 @@ agent-surface/
   mcps/{synapse,grimoire}/              - Separate existing stores/protocols/installers; no changes in this batch.
 ```
 
-The design schema was a pre-code artifact, not a new runtime schema registry. `RT1.1` moved its notice definition into the existing capability schema and removed the draft; the stored notices in `registry/target-capabilities.json` are the examples. Runtime and qualification records were dropped because no command reads them; native results live in each adapter README. Do not maintain two mutable copies.
+The design schema was a pre-code artifact, not a new runtime schema registry. `RT1.1` moved its notice definition into the existing capability schema and removed the draft; the stored notices in `src/registry/target-capabilities.json` are the examples. Runtime and qualification records were dropped because no command reads them; native results live in each adapter README. Do not maintain two mutable copies.
 
 ## Data and State
 
@@ -165,7 +165,7 @@ Domain/data: **REQUIRED**, because registry facts and install manifests persist 
 - **No recovery-copy store.** A moved route's old owned file is retired with its replacement. No backup directory, digest catalog or retention job is introduced.
 - **Native runtime state** remains external. No sessions, account tokens, provider keys, learned skills or schedules are imported into registry or manifest metadata.
 
-The [contract](contracts/runtime-refresh.md) and `schemas/target-capabilities.schema.json` define required/optional fields, source validation, notice projection and evidence limits. JSON registry updates are normal reviewed source changes; existing manifests do not require a version bump for metadata-only changes.
+The [contract](contracts/runtime-refresh.md) and `src/schemas/target-capabilities.schema.json` define required/optional fields, source validation, notice projection and evidence limits. JSON registry updates are normal reviewed source changes; existing manifests do not require a version bump for metadata-only changes.
 
 ### Consistency and Migration
 
@@ -287,7 +287,7 @@ docs/context/concept-zero*.md      - Concept and source evidence; no runtime rea
 docs/contracts/agent-reuse.md      - Native-interface use and ownership; links upstream schemas.
 docs/roadmap.md                    - AS-AR proof sequence and MOMO handoff.
 docs/runbooks/pentestagent.md      - Qualified supervised setup, limits and removal; no benchmark claim.
-registry/optional-services.json   - CONDITIONAL: explicit pentestagent service after qualification.
+src/registry/optional-services.json - CONDITIONAL: explicit pentestagent service after qualification.
 tests/suites/live-launch.test.mjs - CONDITIONAL: extend the existing real launch boundary if registered.
 ```
 
@@ -467,7 +467,7 @@ Outside the system: the hosts' own release channels, public marketplaces (`OQ-SQ
 ### Source Tree and File Responsibilities (SQ)
 
 ```text
-evals/                                    - The behavioural evaluation lab (SQ0.1-SQ0.6); never imported by scripts/ or mcps/; excluded from the npm package via .npmignore.
+evals/                                    - The behavioural evaluation lab (SQ0.1-SQ0.6); never imported by src/ or mcps/; excluded from the npm package via .npmignore.
   pyproject.toml, uv.lock                 - Pinned lab dependencies (Harbor 0.26.0); nothing else depends on them.
   README.md                               - How to build images, run a cohort, capture listings and read the ledger; links to the contract.
   arms.py                                 - Profiles (a fixed table incl. the description arms), source copies without a dropped skill or with replaced descriptions, the installer render with --no-mcps and the reproducible pack; never edits canonical sources.
@@ -491,9 +491,9 @@ evals/                                    - The behavioural evaluation lab (SQ0.
   analyze.py                              - PROPOSED SQ1: rates and means with intervals, paired differences, cost and time; reads only preregistration and ledger.
 docs/contracts/skill-evaluation.md        - DRAFT SQ0.7: arms, metrics, detector and listing rules, ledger fields, validity gates, promotion rules; extends the Grimoire evaluation contract.
 skills/*/SKILL.md                         - VERIFIED_EXISTING; SQ2 moves descriptions to trigger form and adds the what-it-does paragraph to the body, per family, each through its own skill workflow.
-scripts/agent-surface/targets.mjs         - VERIFIED_EXISTING; SQ1.2 (only if the probe shows dropped descriptions) emits host listing-budget settings; SQ5.3 adds plugin package outputs beside the existing exports.
-scripts/agent-surface/install.mjs         - VERIFIED_EXISTING; shrinks per host only after a parity switch has held for a release (SQ5.5).
-scripts/agent-surface/doctor.mjs          - VERIFIED_EXISTING; SQ5.3 adds the route-parity line for switched hosts.
+src/compiler/targets.mjs                  - VERIFIED_EXISTING; SQ1.2 (only if the probe shows dropped descriptions) emits host listing-budget settings; SQ5.3 adds plugin package outputs beside the existing exports.
+src/compiler/install.mjs                  - VERIFIED_EXISTING; shrinks per host only after a parity switch has held for a release (SQ5.5).
+src/compiler/doctor.mjs                   - VERIFIED_EXISTING; SQ5.3 adds the route-parity line for switched hosts.
 tests/suites/live-plugin.test.mjs         - VERIFIED_EXISTING pattern; SQ5.3 extends it to the new routes.
 .agent-surface/research/<date>-sq-<id>/   - Private receipts: preregistration and amendments, attempt ledger, scrubbed logs, analysis; not distributed.
 ```

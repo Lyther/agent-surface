@@ -3,7 +3,7 @@
 An **export format**, not a host to install into. `build` renders a portable plugin package and the local marketplace manifest a host's own plugin manager consumes; that manager then owns installation, caching, enablement, and removal. `install --target codex-plugin` is refused, and `--target all` skips it, because agent-surface has no business deciding where a package belongs.
 
 ```bash
-node scripts/agent-surface.mjs build --target codex-plugin
+node src/cli.mjs build --target codex-plugin
 codex plugin marketplace add ./dist/codex-plugin
 codex plugin add agent-surface@agent-surface
 codex plugin list

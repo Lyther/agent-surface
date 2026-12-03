@@ -21,10 +21,10 @@ The root compiler uses locked Ajv and JSONC/TOML/YAML format dependencies and su
 
 ## Adding things
 
-- **Command / rule / subagent** - add the file under `commands/`, `rules/`, or `subagents/`. It renders only through adapters that declare that source surface; update normalized subagent target flags when adding a target. Run `check` + `test`.
-- **Target** — add the adapter entry (+ its producers) to `scripts/agent-surface/targets.mjs`, its render fns to `scripts/agent-surface/render.mjs`, and its install root to `scripts/agent-surface/roots.mjs`; then a matching entry in **`registry/targets.json`** (`renders` tokens) and **`registry/target-capabilities.json`** (`generated_render_tokens` + `surfaces`). The three must agree — `check` enforces it. Add an `adapters/<target>/README.md` and snapshot assertions in `tests/`.
-- **MCP wiring for a host** — add `mcpConfig` to the adapter in `targets.mjs` (`relativeOutput`, `format`, `defaultEnabled`; `scopes`/`emitOutput` as needed), with the merge logic in `scripts/agent-surface/merge.mjs`, and add the `mcps` token to both registries. New config formats need a **non-destructive merge** that preserves siblings/comments, is idempotent, and **blocks (never corrupts)** on an ambiguous shape — plus a merge test. Then classify the target `generated` in `surfaces.mcp`.
-- **External skill pack** — add it as a pinned submodule under `external/` and a `skill-pack` entry with `skill_roots` in `registry/optional-services.json`. Large packs that shouldn't load at startup stay `source-pack` (no `skill_roots`) and are served by an MCP via `served_by`.
+- **Command / rule / subagent / specialist skill** - add the file under `commands/`, `rules/`, `subagents/`, or `packs/agent-surface/skills/`. Commands, rules, and subagents render only through adapters that declare that source surface; update normalized subagent target flags when adding a target. Specialist skills under `packs/` are indexed on demand by Grimoire. Run `check` + `test`.
+- **Target** — add the adapter entry (+ its producers) to `src/compiler/targets.mjs`, its render fns to `src/compiler/render.mjs`, and its install root to `src/compiler/roots.mjs`; then a matching entry in **`src/registry/targets.json`** (`renders` tokens) and **`src/registry/target-capabilities.json`** (`generated_render_tokens` + `surfaces`). The three must agree — `check` enforces it. Add a `docs/adapters/<target>/README.md` and snapshot assertions in `tests/`.
+- **MCP wiring for a host** — add `mcpConfig` to the adapter in `src/compiler/targets.mjs` (`relativeOutput`, `format`, `defaultEnabled`; `scopes`/`emitOutput` as needed), with the merge logic in `src/compiler/merge.mjs`, and add the `mcps` token to both registries. New config formats need a **non-destructive merge** that preserves siblings/comments, is idempotent, and **blocks (never corrupts)** on an ambiguous shape — plus a merge test. Then classify the target `generated` in `surfaces.mcp`.
+- **External skill pack** — add it as a pinned submodule under `external/` and a `skill-pack` entry with `skill_roots` in `src/registry/optional-services.json`. Large packs that shouldn't load at startup stay `source-pack` (no `skill_roots`) and are served by an MCP via `served_by`.
 - **First-party MCP service** — build it under `mcps/<name>/` (own `package.json`/tests/`install.mjs`) and declare it `first_party kind:"mcp"` in `optional-services.json`. It rides the shared distribution rails into all MCP-capable hosts.
 
 ## Rules
@@ -48,12 +48,12 @@ Every always-on rule is paid on every turn of every host, every skill descriptio
 
 ## Commit-message hook
 
-`hooks/strip-ai-attribution.sh` removes AI attribution, co-author trailers, and vendor advertising from commit messages; `tests/suites/hooks.test.mjs` covers it. It is not installed by `npm ci`. To run it on every commit in this checkout:
+`src/hooks/strip-ai-attribution.sh` removes AI attribution, co-author trailers, and vendor advertising from commit messages; `tests/suites/hooks.test.mjs` covers it. It is not installed by `npm ci`. To run it on every commit in this checkout:
 
 ```bash
-git config core.hooksPath hooks
-printf '#!/bin/sh\nexec "$(dirname "$0")/strip-ai-attribution.sh" "$1"\n' > hooks/prepare-commit-msg
-chmod +x hooks/prepare-commit-msg
+git config core.hooksPath src/hooks
+printf '#!/bin/sh\nexec "$(dirname "$0")/strip-ai-attribution.sh" "$1"\n' > src/hooks/prepare-commit-msg
+chmod +x src/hooks/prepare-commit-msg
 ```
 
-`hooks/prepare-commit-msg` is ignored by Git, so the wrapper stays local. Use `strip-ai-attribution.sh --check <file>` to reject instead of rewrite.
+`src/hooks/prepare-commit-msg` is ignored by Git, so the wrapper stays local. Use `strip-ai-attribution.sh --check <file>` to reject instead of rewrite.

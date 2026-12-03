@@ -18,7 +18,7 @@ Status: deprecated 2026-11-24. Upstream no longer maintains the OpenHands V1 CLI
 agent-surface leaves an existing OpenHands install in place. `--target all` does not touch it, and an explicit `--target openhands` only rewrites what it still renders.
 
 - Shared and kept: `~/.agents/skills` and `<project>/.agents/skills` (other targets write there too, and Agent Canvas reads them), and `<project>/AGENTS.md`.
-- The install record is `~/.agent-surface/openhands-manifest.json` for user scope and `<project>/.agent-surface/openhands-manifest.json` for project scope. `scripts/agent-surface/install.mjs` defines the path (`manifestPath`).
+- The install record is `~/.agent-surface/openhands-manifest.json` for user scope and `<project>/.agent-surface/openhands-manifest.json` for project scope. `src/compiler/install.mjs` defines the path (`manifestPath`).
 - To drop the OpenHands-specific install, run these steps in order, with the scope the install was made with. Paths in steps 2 and 3 are relative to `~` for user scope and to `<project>` for project scope.
   1. Run `install --target openhands` at that scope (user: `--scope user --allow-scope-root`; project: `--scope project --dest <project>`). It prunes the skills and references this record claims that the repo no longer has.
   2. Delete the OpenHands-only files that remain:

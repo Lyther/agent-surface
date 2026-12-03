@@ -31,7 +31,7 @@ Project scope:
 
 Safe reusable procedures are native Agent Skills and can be selected through Cline's skill tool. Only available high-impact commands remain workflows; invoke those by stem and do not add the `.md` suffix.
 
-`registry/targets.json` records normalized render classes, not Cline product labels. The Cline mappings are:
+`src/registry/targets.json` records normalized render classes, not Cline product labels. The Cline mappings are:
 
 | Render token | agent-surface input | Cline output |
 |---|---|---|
