@@ -257,6 +257,65 @@ class Constructed(unittest.TestCase):
         self.assertEqual(len(without["workspace_skill_reads"]), 1)
         self.assertEqual(verdict(self.attempt("droid", calls, opens=[(1002.0, "qa-review")]), "droid")["loaded"], ["qa-review"])
 
+    def test_codex_custom_tool_call_exec_loads_and_negative_control(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            attempt = Path(tmp)
+            agent = attempt / "agent"
+            sessions = agent / "codex-sessions"
+            sessions.mkdir(parents=True)
+            (agent / "arm-skills.txt").write_text(".agents/skills/dev-fix/SKILL.md\n.agents/skills/qa-review/SKILL.md\n")
+            (agent / "skill-opens.log").write_text(
+                "1000.0 OPEN /root/.agents/skills/dev-fix/SKILL.md\n"
+                "1000.1 OPEN /root/.agents/skills/qa-review/SKILL.md\n"
+                "1002.0 OPEN /root/.agents/skills/dev-fix/SKILL.md\n"
+            )
+            rollout = [
+                {"timestamp": "1970-01-01T00:16:40.500Z", "type": "turn_context", "payload": {"cwd": "/app"}},
+                {
+                    "timestamp": "1970-01-01T00:16:41.000Z",
+                    "type": "response_item",
+                    "payload": {
+                        "type": "custom_tool_call",
+                        "name": "exec",
+                        "input": 'const r = await tools.exec_command({cmd:"ls -la /app",workdir:"/app"}); text(r.output);\n',
+                    },
+                },
+                {
+                    "timestamp": "1970-01-01T00:16:42.000Z",
+                    "type": "response_item",
+                    "payload": {
+                        "type": "custom_tool_call",
+                        "name": "exec",
+                        "input": 'const r = await tools.exec_command({cmd:"cat /root/.agents/skills/dev-fix/SKILL.md",workdir:"/app"}); text(r.output);\n',
+                    },
+                },
+                {
+                    "timestamp": "1970-01-01T00:16:43.000Z",
+                    "type": "response_item",
+                    "payload": {
+                        "type": "custom_tool_call",
+                        "name": "exec",
+                        "input": 'const patch = "*** Begin Patch\\n*** End Patch";\n',
+                    },
+                },
+            ]
+            (sessions / "rollout-x.jsonl").write_text("".join(json.dumps(e) + "\n" for e in rollout))
+            got = verdict(attempt, "codex")
+            self.assertEqual(got["loaded"], ["dev-fix"])
+            self.assertEqual(got["evidence"], {"dev-fix": "exec: exec_command of SKILL.md"})
+            self.assertEqual(got["audit_loads"], ["dev-fix"])
+            self.assertEqual(got["disagreements"], [])
+            self.assertEqual(got["first_load"]["calls_before"], 1)
+
+            # Negative control: only non-skill custom_tool_call sets startup_end with no loads or disagreements.
+            (sessions / "rollout-x.jsonl").write_text(json.dumps(rollout[0]) + "\n" + json.dumps(rollout[1]) + "\n")
+            (agent / "skill-opens.log").write_text("1000.0 OPEN /root/.agents/skills/dev-fix/SKILL.md\n")
+            neg = verdict(attempt, "codex")
+            self.assertEqual(neg["loaded"], [])
+            self.assertEqual(neg["audit_loads"], [])
+            self.assertEqual(neg["disagreements"], [])
+            self.assertIsNone(neg["first_load"])
+
 
 if __name__ == "__main__":
     unittest.main()
