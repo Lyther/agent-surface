@@ -33,7 +33,6 @@ for (const target of [
   "deepagents",
   "goose",
   "grok-build",
-  "openhands",
   "pi",
   "pool",
   "zed",

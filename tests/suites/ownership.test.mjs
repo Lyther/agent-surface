@@ -42,7 +42,7 @@ for (const name of ["grimoire-server", "synapse-bridge", "synapse-hook"]) {
   assert.ok(existsSync(path.join(operatorBin, name)), `${name} is missing; run npm run install:mcps first`);
   symlinkSync(path.join(operatorBin, name), path.join(home, ".local", "bin", name));
 }
-const shipDeploy = path.join(".agents", "skills", "ship-deploy", "SKILL.md");
+const devFeature = path.join(".agents", "skills", "dev-feature", "SKILL.md");
 
 function install(args, extraEnv = {}) {
   const result = status(["install", ...args], { env: { ...env, ...extraEnv } });
@@ -120,19 +120,19 @@ try {
     mkdirSync(dest, { recursive: true });
     writeFileSync(path.join(dest, "AGENTS.md"), "# Operator rules\n");
     const before = snapshot(dest);
-    const live = project(dest, "openhands", ["--category", "rules"]);
+    const live = project(dest, "zed", ["--category", "rules"]);
     assert.equal(live.code, 1, live.out);
     assert.match(live.out, /^ {2}UNOWNED_DESTINATION: AGENTS\.md exists and no agent-surface manifest in this install root claims it; move or remove it, then rerun$/m);
     assert.deepEqual(snapshot(dest), before, "a refused plan writes nothing, manifest included");
   }
   const rulesReference = path.join(scratch, "reference");
-  assert.equal(project(rulesReference, "openhands", ["--category", "rules"]).code, 0);
+  assert.equal(project(rulesReference, "zed", ["--category", "rules"]).code, 0);
   {
     const dest = path.join(scratch, "unowned-identical");
     mkdirSync(dest, { recursive: true });
     writeFileSync(path.join(dest, "AGENTS.md"), read(rulesReference, "AGENTS.md"));
     const before = snapshot(dest);
-    const live = project(dest, "openhands", ["--category", "rules"]);
+    const live = project(dest, "zed", ["--category", "rules"]);
     assert.equal(live.code, 1, live.out);
     assert.match(live.out, /UNOWNED_DESTINATION: AGENTS\.md /);
     assert.deepEqual(snapshot(dest), before, "an identical unowned file is not adopted");
@@ -141,40 +141,40 @@ try {
   // Step 2, differing bytes with another owner's claim: regenerated, because another target's
   // manifest is not a veto, and both owners keep their claim.
   {
-    const dest = path.join(scratch, "droid-then-openhands");
+    const dest = path.join(scratch, "droid-then-zed");
     const droid = project(dest, "droid", ["--category", "rules"]);
     assert.equal(droid.code, 0, droid.out);
     writeFileSync(path.join(dest, "AGENTS.md"), "rules edited after the droid install\n");
-    const live = project(dest, "openhands", ["--category", "rules"]);
+    const live = project(dest, "zed", ["--category", "rules"]);
     assert.equal(live.code, 0, live.out);
     assert.equal(read(dest, "AGENTS.md"), read(rulesReference, "AGENTS.md"), "the shared file now holds the rules render");
-    assert.ok(claims(dest, "droid", "AGENTS.md") && claims(dest, "openhands", "AGENTS.md"), "both owners keep their claim");
+    assert.ok(claims(dest, "droid", "AGENTS.md") && claims(dest, "zed", "AGENTS.md"), "both owners keep their claim");
   }
 
   // Step 3, two development co-owners: one owner's reset keeps what the other still claims, the last
   // owner's release deletes it, and a joint reset and its repeat run without conflict or change.
   {
     const dest = path.join(scratch, "co-owners");
-    assert.equal(project(dest, "openhands", ["--category", "development"]).code, 0);
+    assert.equal(project(dest, "droid", ["--category", "development"]).code, 0);
     const second = project(dest, "zed", ["--category", "development"]);
     assert.equal(second.code, 0, second.out);
-    assert.ok(claims(dest, "zed", "AGENTS.md") && claims(dest, "zed", shipDeploy), "identical shared bytes become co-owned");
+    assert.ok(claims(dest, "zed", "AGENTS.md") && claims(dest, "zed", devFeature), "identical shared bytes become co-owned");
 
     const zedReset = project(dest, "zed");
     assert.equal(zedReset.code, 0, zedReset.out);
-    assert.match(zedReset.out, new RegExp(`^ {2}${escapeRegExp(shipDeploy)} \\(claimed by openhands\\)$`, "m"));
-    assert.ok(existsSync(path.join(dest, shipDeploy)), "cleanup retains a file another owner still claims");
-    assert.ok(!claims(dest, "zed", shipDeploy) && claims(dest, "openhands", shipDeploy), "the withdrawing target drops only its own claim");
+    assert.match(zedReset.out, new RegExp(`^ {2}${escapeRegExp(devFeature)} \\(claimed by droid\\)$`, "m"));
+    assert.ok(existsSync(path.join(dest, devFeature)), "cleanup retains a file another owner still claims");
+    assert.ok(!claims(dest, "zed", devFeature) && claims(dest, "droid", devFeature), "the withdrawing target drops only its own claim");
 
-    assert.equal(project(dest, "openhands").code, 0);
-    assert.ok(!existsSync(path.join(dest, shipDeploy)), "the last owner's release deletes the file");
+    assert.equal(project(dest, "droid").code, 0);
+    assert.ok(!existsSync(path.join(dest, devFeature)), "the last owner's release deletes the file");
 
-    assert.equal(project(dest, "openhands", ["--category", "development"]).code, 0);
+    assert.equal(project(dest, "droid", ["--category", "development"]).code, 0);
     assert.equal(project(dest, "zed", ["--category", "development"]).code, 0);
-    const joint = install(["--target", "openhands,zed", "--scope", "project", "--dest", dest]);
+    const joint = install(["--target", "droid,zed", "--scope", "project", "--dest", dest]);
     assert.equal(joint.code, 0, joint.out);
-    assert.ok(!existsSync(path.join(dest, shipDeploy)), "two participants that both stop claiming a path both remove it");
-    const repeat = install(["--target", "openhands,zed", "--scope", "project", "--dest", dest]);
+    assert.ok(!existsSync(path.join(dest, devFeature)), "two participants that both stop claiming a path both remove it");
+    const repeat = install(["--target", "droid,zed", "--scope", "project", "--dest", dest]);
     assert.equal(repeat.code, 0, repeat.out);
     assert.equal(count(repeat.out, /^ {2}wrote: 0$/gm), 2, "a repeat install writes nothing");
   }
@@ -248,11 +248,11 @@ try {
       target: "former-host",
       managed: [{ target: "former-host", source: "rules/*.mdc", output: "AGENTS.md" }],
     })}\n`);
-    const claimed = project(dest, "openhands", ["--category", "rules", "--dry-run"]);
+    const claimed = project(dest, "zed", ["--category", "rules", "--dry-run"]);
     assert.equal(claimed.code, 0, claimed.out);
 
     writeFileSync(path.join(agentSurface, "broken-manifest.json"), "{");
-    const broken = project(dest, "openhands", ["--category", "rules", "--dry-run"]);
+    const broken = project(dest, "zed", ["--category", "rules", "--dry-run"]);
     assert.equal(broken.code, 1, broken.out);
     assert.match(broken.out, /^install blocked: .*: MANIFEST_UNREADABLE: \.agent-surface[\\/]broken-manifest\.json is not valid JSON; /m);
     assert.doesNotMatch(broken.out, /UNOWNED_DESTINATION/, "an incomplete claim set reports no unowned files");
@@ -542,14 +542,14 @@ try {
     const opsDocs = path.join(".agents", "skills", "ops-docs", "SKILL.md");
     mkdirSync(path.join(dest, ".agents", "skills"), { recursive: true });
     mkdirSync(path.join(dest, ".agent-surface"), { recursive: true });
-    const joint = ["--target", "openhands,zed", "--scope", "project", "--dest", dest];
+    const joint = ["--target", "droid,zed", "--scope", "project", "--dest", dest];
     chmodSync(dest, 0o555);
     const first = install(joint);
     chmodSync(dest, 0o755);
     assert.notEqual(first.code, 0, first.out);
-    assert.match(first.out, /^install interrupted: openhands: /m);
+    assert.match(first.out, /^install interrupted: droid: /m);
     assert.ok(existsSync(path.join(dest, opsDocs)), "earlier writes landed before the failure");
-    assert.ok(claims(dest, "openhands", opsDocs) && claims(dest, "openhands", "AGENTS.md"), "the pending manifest claims every planned path");
+    assert.ok(claims(dest, "droid", opsDocs) && claims(dest, "droid", "AGENTS.md"), "the pending manifest claims every planned path");
     assert.ok(claims(dest, "zed", "AGENTS.md"), "a participant not yet applied already has its pending manifest");
     const rerun = install(joint);
     assert.equal(rerun.code, 0, rerun.out);
@@ -568,7 +568,7 @@ try {
       managed: [{ target: "codex", source: "rules/*.mdc", output: "generated/../AGENTS.md" }],
       config_entries: [],
     }, null, 2)}\n`);
-    const refused = project(dest, "openhands");
+    const refused = project(dest, "zed");
     assert.notEqual(refused.code, 0, refused.out);
     assert.match(refused.out, /UNOWNED_DESTINATION: AGENTS\.md exists/);
     assert.equal(read(dest, "AGENTS.md"), "operator notes\n");
@@ -581,16 +581,16 @@ try {
     const linked = path.join(scratch, "linked-root");
     mkdirSync(real);
     symlinkSync(real, linked, "dir");
-    const viaLink = project(linked, "openhands");
+    const viaLink = project(linked, "zed");
     assert.equal(viaLink.code, 0, viaLink.out);
-    assert.ok(existsSync(path.join(real, "AGENTS.md")) && claims(real, "openhands", "AGENTS.md"), "writes and the manifest land in the link's target");
+    assert.ok(existsSync(path.join(real, "AGENTS.md")) && claims(real, "zed", "AGENTS.md"), "writes and the manifest land in the link's target");
 
     const elsewhere = path.join(scratch, "elsewhere");
     mkdirSync(elsewhere);
     const inner = path.join(scratch, "inner-link");
     mkdirSync(inner);
     symlinkSync(elsewhere, path.join(inner, ".agents"), "dir");
-    const refused = project(inner, "openhands");
+    const refused = project(inner, "zed");
     assert.notEqual(refused.code, 0, refused.out);
     assert.match(refused.out, /traverses symbolic link: .*inner-link\/\.agents/);
     assert.deepEqual(readdirSync(elsewhere), [], "nothing is written through a link inside the root");
@@ -598,7 +598,7 @@ try {
 
     const dangling = path.join(scratch, "dangling-root");
     symlinkSync(path.join(scratch, "gone"), dangling, "dir");
-    const deadRoot = project(dangling, "openhands");
+    const deadRoot = project(dangling, "zed");
     assert.notEqual(deadRoot.code, 0, deadRoot.out);
     assert.match(deadRoot.out, /root is a dangling symbolic link: .*dangling-root/);
     assert.equal(existsSync(path.join(scratch, "gone")), false, "a dangling root is not created through its link");

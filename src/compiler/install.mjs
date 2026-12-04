@@ -24,7 +24,7 @@ import { assertJsonPropertyType, isMcpLauncherCommand, MCP_ENV_LAUNCH_SCRIPT, mc
 import { pinnedNodePath } from "./mcp-shims.mjs";
 import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
-import { assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, readTargetRegistry, relative, root, selectedAssetCategories } from "./registry.mjs";
+import { assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin } from "./roots.mjs";
 import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, retiredInstallTargets, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
 import { argValue, fail, isPathInside, isSafeRelativePath, isSafeTargetName, splitArgValues, uniqueStrings } from "./util.mjs";
@@ -32,18 +32,13 @@ import { argValue, fail, isPathInside, isSafeRelativePath, isSafeTargetName, spl
 export async function build(args) {
   const target = argValue(args, "--target") ?? "all";
   const dryRun = args.includes("--dry-run");
-  const registry = await readTargetRegistry();
 
   if (target !== "all") {
     if (!isSafeTargetName(target)) fail(`unsafe build target: ${target}`);
     if (!Object.hasOwn(targets, target)) fail(`unsupported build target: ${target}`);
-    // Build renders the full user-scope output, which an unbuildable target's host cannot load.
-    if (!registry[target].build_supported) fail(`${target} is not buildable: install it with --target ${target} and a selection its host can load`);
   }
 
-  const excluded = target === "all" ? deprecatedTargets(registry) : [];
-  const selected = target === "all" ? Object.keys(targets).filter((item) => !excluded.includes(item)) : [target];
-  for (const item of excluded) console.log(`${item}: excluded from --target all (deprecated${registry[item].build_supported ? "" : "; not buildable"})`);
+  const selected = target === "all" ? Object.keys(targets) : [target];
   const catalog = await exportableCatalog();
   const sourceKindsConfig = await readSourceKinds();
   const today = localDate();
@@ -96,14 +91,13 @@ export async function install(args) {
   const allTargetsSelected = installTargetsIncludeAll(args);
   const scope = argValue(args, "--scope") ?? "project";
   const dest = argValue(args, "--dest");
-  const excludedTargets = allTargetsSelected ? deprecatedTargets(await readTargetRegistry()) : [];
   // `install --target all` is the documented default run, and its default scope is project: a host
   // with no project layout would fail the whole plan ("codex install supports --scope user only"),
   // so `all` leaves it out and says so, while naming it explicitly still fails. --dest gives it a root.
   const homeOnlyExcluded = allTargetsSelected && scope === "project" && !dest
-    ? Object.keys(targets).filter((target) => targets[target].installRoot?.homeOnly === true && !excludedTargets.includes(target))
+    ? Object.keys(targets).filter((target) => targets[target].installRoot?.homeOnly === true)
     : [];
-  const selectedTargets = selectedInstallTargets(args).filter((target) => !excludedTargets.includes(target) && !homeOnlyExcluded.includes(target));
+  const selectedTargets = selectedInstallTargets(args).filter((target) => !homeOnlyExcluded.includes(target));
   const dryRun = args.includes("--dry-run");
   const allowScopeRoot = args.includes("--allow-scope-root");
   const categoryFilter = installCategoryFilter(args);
@@ -195,9 +189,6 @@ export async function install(args) {
   const unprovisionable = provisioning.blockers.length > 0
     ? `missing required prerequisites with no ${PLATFORM} recipe: ${provisioning.blockers.map((item) => `${item.service}/${item.id}`).join(", ")}`
     : null;
-  for (const target of excludedTargets) {
-    console.log(`${target}: excluded from --target all (deprecated); its installed files and manifest stay as they are; name --target ${target} to install it`);
-  }
   for (const target of homeOnlyExcluded) {
     console.log(`${target}: excluded from --target all at project scope (no project layout); use --scope user or --dest, or name --target ${target}`);
   }
@@ -344,11 +335,6 @@ async function buildInstallPlans(context) {
   protectCrossPlanLiveOutputs(plans);
   resolveSharedOwnership(plans);
   return plans;
-}
-
-// Deprecated targets stay addressable by name; `all` leaves them out and says so (contract, Selection).
-function deprecatedTargets(registry) {
-  return Object.keys(targets).filter((target) => registry[target].status === "deprecated");
 }
 
 function installTargetsIncludeAll(args) {

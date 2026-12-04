@@ -351,7 +351,7 @@ planHas(kiroPlan, [
   /\.kiro\/settings\/mcp\.json MCP \+= grimoire, synapse/,
 ], "kiro");
 
-for (const retired of ["gemini-cli", "windsurf"]) {
+for (const retired of ["gemini-cli", "windsurf", "openhands"]) {
   const retiredPlan = status(["install", "--target", retired, "--dest", ownTmp(retired), "--dry-run"]);
   assert.notEqual(retiredPlan.status, 0);
   assert.match(`${retiredPlan.stdout}${retiredPlan.stderr}`, new RegExp(`unsupported install target: ${retired}`));
@@ -362,7 +362,6 @@ for (const [target, patterns] of [
   ["cursor", [/\.cursor\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.cursor\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/, /\.cursor\/agents\/explorer\.md <- subagents\/explorer\.md/]],
   ["droid", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.factory\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/]],
   ["codex", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/]],
-  ["openhands", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/]],
   ["antigravity-cli", [/antigravity-cli\/plugins\/agent-surface\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/]],
   ["copilot", [/\.github\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.github\/agents\/explorer\.agent\.md <- subagents\/explorer\.md/]],
   ["goose", [/\.goose\/recipes\/ship-commit\.yaml <- commands\/ship-commit\.md/]],
@@ -371,9 +370,6 @@ for (const [target, patterns] of [
 }
 planHas(dryRun("grok-build"), [/\.grok\/config\.toml MCP \+= grimoire, synapse/], "grok-build default");
 planHas(dryRun("grok-build", ["--category", "development"]), [/\.grok\/agents\/explorer\.md <- subagents\/explorer\.md/, /\.grok\/agents\/worker\.md <- subagents\/worker\.md/], "grok-build development");
-
-// OpenHands MCP is user-scope only on project dry-run.
-planLacks(dryRun("openhands"), [/\.openhands\/mcp\.json MCP/], "openhands project");
 
 // Goose user-scope: commands use Agent Skills; project recipes never land in $HOME.
 // SUBSTITUTE_JUSTIFICATION
@@ -425,14 +421,14 @@ mkdirSync(path.dirname(sharedManualPath), { recursive: true });
 writeFileSync(sharedManualPath, "old shared command\n");
 mkdirSync(path.join(sharedRootHome, ".agent-surface"), { recursive: true });
 writeFileSync(
-  path.join(sharedRootHome, ".agent-surface", "openhands-manifest.json"),
+  path.join(sharedRootHome, ".agent-surface", "zed-manifest.json"),
   `${JSON.stringify({
-    target: "openhands",
+    target: "zed",
     scope: "user",
-    managed: [{ target: "openhands", output: sharedManualRel, version: "test" }],
+    managed: [{ target: "zed", output: sharedManualRel, version: "test" }],
   }, null, 2)}\n`,
 );
-run(["install", "--target", "codex,openhands", "--scope", "user", "--allow-scope-root", "--category", "development"], {
+run(["install", "--target", "codex,zed", "--scope", "user", "--allow-scope-root", "--category", "development"], {
   env: { ...process.env, HOME: sharedRootHome },
 });
 assert.match(readFileSync(sharedManualPath, "utf8"), /^disable-model-invocation: true$/m);
@@ -868,6 +864,29 @@ writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "windsurf-manifes
   managed: [{ target: "windsurf", output: retiredWindsurfRel, source: "retired" }],
   config_entries: [{ path: retiredWindsurfMcpRel, format: "mcpServers", ids: ["old-owned"] }],
 }, null, 2)}\n`);
+const retiredOpenhandsSkillRel = path.join(".agents", "skills", "old-openhands-skill", "SKILL.md");
+const retiredOpenhandsRulesRel = path.join(".openhands", "skills", "agent-surface-rules.md");
+const retiredOpenhandsKeepRel = path.join(".openhands", "skills", "keep-user.md");
+const retiredOpenhandsMcpRel = path.join(".openhands", "mcp.json");
+for (const rel of [retiredOpenhandsSkillRel, retiredOpenhandsRulesRel, retiredOpenhandsKeepRel]) {
+  mkdirSync(path.join(retiredVscodiumDest, path.dirname(rel)), { recursive: true });
+}
+writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsSkillRel), "remove\n");
+writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsRulesRel), "remove\n");
+writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsKeepRel), "keep\n");
+writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsMcpRel), `${JSON.stringify({
+  mcpServers: { existing: { command: "keep" }, "old-owned": { command: "remove" } },
+}, null, 2)}\n`);
+writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "openhands-manifest.json"), `${JSON.stringify({
+  target: "openhands",
+  scope: "user",
+  managed: [
+    { target: "openhands", output: retiredOpenhandsSkillRel, source: "retired" },
+    { target: "openhands", output: retiredOpenhandsRulesRel, source: "retired" },
+    { target: "openhands", output: sharedLiveSkillRel, source: "retired-shared-skill" },
+  ],
+  config_entries: [{ path: retiredOpenhandsMcpRel, format: "mcpServers", ids: ["old-owned"] }],
+}, null, 2)}\n`);
 const retiredVscodiumPlan = run(["install", "--target", "all", "--scope", "user", "--dest", retiredVscodiumDest, "--dry-run"]);
 assert.match(retiredVscodiumPlan, /planned stale managed paths retained for other owners:/);
 assert.match(retiredVscodiumPlan, new RegExp(liveKiloConfigRel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
@@ -875,8 +894,12 @@ run(["install", "--target", "all", "--scope", "user", "--dest", retiredVscodiumD
 assert.equal(existsSync(path.join(retiredVscodiumDest, retiredOwnedRel)), false);
 assert.equal(existsSync(path.join(retiredVscodiumDest, retiredGeminiRel)), false);
 assert.equal(existsSync(path.join(retiredVscodiumDest, retiredWindsurfRel)), false);
+assert.equal(existsSync(path.join(retiredVscodiumDest, retiredOpenhandsSkillRel)), false);
+assert.equal(existsSync(path.dirname(path.join(retiredVscodiumDest, retiredOpenhandsSkillRel))), false, "retired skill pruning removes emptied shared skill directories");
+assert.equal(existsSync(path.join(retiredVscodiumDest, retiredOpenhandsRulesRel)), false);
 assert.equal(readFileSync(path.join(retiredVscodiumDest, retiredUnownedRel), "utf8"), "keep\n");
 assert.equal(readFileSync(path.join(retiredVscodiumDest, retiredWindsurfUnownedRel), "utf8"), "keep\n");
+assert.equal(readFileSync(path.join(retiredVscodiumDest, retiredOpenhandsKeepRel), "utf8"), "keep\n");
 assert.equal(
   readFileSync(sharedLiveSkillPath, "utf8"),
   sharedLiveSkill,
@@ -890,7 +913,7 @@ assert.equal(
 const retiredMcp = JSON.parse(readFileSync(path.join(retiredVscodiumDest, retiredMcpRel), "utf8"));
 assert.equal(retiredMcp.servers.existing.command, "keep");
 assert.equal(Object.hasOwn(retiredMcp.servers, "old-owned"), false);
-for (const route of [retiredGeminiMcpRel, retiredGrokMcpRel, retiredWindsurfMcpRel]) {
+for (const route of [retiredGeminiMcpRel, retiredGrokMcpRel, retiredWindsurfMcpRel, retiredOpenhandsMcpRel]) {
   const config = JSON.parse(readFileSync(path.join(retiredVscodiumDest, route), "utf8"));
   assert.equal(config.mcpServers.existing.command, "keep");
   assert.equal(Object.hasOwn(config.mcpServers, "old-owned"), false);
@@ -1369,13 +1392,6 @@ assert.doesNotMatch(claudeUserScope.stdout, /\.mcp\.json/);
 assert.match(claudeUserScope.stdout, /\.claude\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
 assert.doesNotMatch(claudeUserScope.stdout, /\.claude\/agents\/explorer\.md/);
 assert.match(claudeUserScope.stdout, /\.claude\/settings\.json attribution := \{"commit":"","pr":""\}/);
-
-const openhandsUserScope = status(["install", "--target", "openhands", "--scope", "user", "--dry-run"], { env: userScopeEnv });
-assert.equal(openhandsUserScope.status, 0, `${openhandsUserScope.stdout}${openhandsUserScope.stderr}`);
-assert.match(openhandsUserScope.stdout, /\.agents\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
-assert.match(openhandsUserScope.stdout, /\.openhands\/skills\/agent-surface-rules\.md <- rules\/\*\.md/);
-assert.doesNotMatch(openhandsUserScope.stdout, /dev-feature|references\/rules/);
-assert.match(openhandsUserScope.stdout, /\.openhands\/mcp\.json MCP \+= grimoire, synapse/);
 rmSync(userScopeHome, { recursive: true, force: true });
 
 const kiloIgnoreDest = ownTmp("kilo-ignore-proj");
@@ -1779,22 +1795,6 @@ for (const scope of ["user", "project"]) {
     rmSync(guardRoot, { recursive: true, force: true });
   }
 }
-
-const existingOpenHandsMcpDest = ownTmp("openhands-existing-mcp");
-rmSync(existingOpenHandsMcpDest, { recursive: true, force: true });
-mkdirSync(path.join(existingOpenHandsMcpDest, ".openhands"), { recursive: true });
-writeFileSync(
-  path.join(existingOpenHandsMcpDest, ".openhands", "mcp.json"),
-  `${JSON.stringify({ mcpServers: { existing: { command: "local-existing", args: ["--ok"] } } }, null, 2)}\n`,
-);
-run(["install", "--target", "openhands", "--scope", "user", "--dest", existingOpenHandsMcpDest, "--category", "mcps", "--service", "synapse"]);
-const mergedOpenHandsMcp = JSON.parse(readFileSync(path.join(existingOpenHandsMcpDest, ".openhands", "mcp.json"), "utf8"));
-assert.equal(mergedOpenHandsMcp.mcpServers.existing.command, "local-existing");
-assert.equal(mergedOpenHandsMcp.mcpServers.synapse.command, path.join(os.homedir(), ".local", "bin", "synapse-bridge"));
-assert.deepEqual(mergedOpenHandsMcp.mcpServers.synapse.env, { SYNAPSE_ROOTS: "ignore" });
-assert.equal(Object.hasOwn(mergedOpenHandsMcp.mcpServers.existing, "env"), false);
-assert.equal(Object.hasOwn(mergedOpenHandsMcp.mcpServers, "agentmemory"), false);
-rmSync(existingOpenHandsMcpDest, { recursive: true, force: true });
 
 {
   // Deep Agents Code starts trusted project servers in the session directory and user-level ones in
@@ -2395,8 +2395,8 @@ for (const fx of [
 
 // A managed server keeps the keys a user added to it, and env merges by variable, while the keys
 // agent-surface renders are refreshed; comments keep their place, an owned server no longer rendered
-// is deleted whole, and a repeat install changes no byte. OpenHands is the JSONC host whose Synapse
-// README has users add env.SYNAPSE_PROJECT; Codex covers TOML and Goose YAML.
+// is deleted whole, and a repeat install changes no byte. Deep Agents Code project scope is the
+// JSONC host with rendered SYNAPSE_ROOTS; Codex covers TOML and Goose YAML.
 /*
 SUBSTITUTE_JUSTIFICATION
 - substitute: seeded host configs carrying user keys inside managed entries, and manifests recording those entries
@@ -2410,11 +2410,11 @@ SUBSTITUTE_JUSTIFICATION
   const synapseBin = path.join(os.homedir(), ".local", "bin", "synapse-bridge");
   const fixtures = [
     {
-      target: "openhands", rel: path.join(".openhands", "mcp.json"), format: "mcpServers",
+      target: "deepagents", scope: "project", rel: path.join(".deepagents", ".mcp.json"), format: "mcpServers",
       seed: '{\n  // my servers\n  "mcpServers": {\n    // my own server\n    "existing": { "command": "local-existing", "args": ["--keep"] },\n    "synapse": {\n      "command": "old",\n      "disabled": false, // my toggle\n      "alwaysAllow": ["memory_recall"],\n      "env": { "SYNAPSE_PROJECT": "mine" }\n    },\n    "old-owned": { "command": "old" }\n  }\n}\n',
       check: (text) => {
-        for (const comment of ["// my servers", "// my own server", "// my toggle"]) assert.ok(text.includes(comment), `openhands keeps ${comment}`);
-        const servers = parseJsonc(text, "openhands").mcpServers;
+        for (const comment of ["// my servers", "// my own server", "// my toggle"]) assert.ok(text.includes(comment), `deepagents keeps ${comment}`);
+        const servers = parseJsonc(text, "deepagents").mcpServers;
         assert.deepEqual(servers.existing, { command: "local-existing", args: ["--keep"] });
         assert.equal(servers.synapse.command, synapseBin, "a rendered key is refreshed");
         assert.equal(servers.synapse.disabled, false);
@@ -2451,14 +2451,15 @@ SUBSTITUTE_JUSTIFICATION
   ];
   for (const fx of fixtures) {
     const dest = mkdtempSync(ownTmp(`${fx.target}-owned-keys-`));
+    const scope = fx.scope ?? "user";
     try {
       mkdirSync(path.dirname(path.join(dest, fx.rel)), { recursive: true });
       mkdirSync(path.join(dest, ".agent-surface"), { recursive: true });
       writeFileSync(path.join(dest, fx.rel), fx.seed);
       writeFileSync(path.join(dest, ".agent-surface", `${fx.target}-manifest.json`), `${JSON.stringify({
-        target: fx.target, scope: "user", managed: [], config_entries: [{ path: fx.rel, format: fx.format, ids: ["old-owned", "synapse"] }],
+        target: fx.target, scope, managed: [], config_entries: [{ path: fx.rel, format: fx.format, ids: ["old-owned", "synapse"] }],
       }, null, 2)}\n`);
-      const args = ["install", "--target", fx.target, "--scope", "user", "--dest", dest, "--category", "mcps"];
+      const args = ["install", "--target", fx.target, "--scope", scope, "--dest", dest, "--category", "mcps"];
       run(args);
       const merged = readFileSync(path.join(dest, fx.rel), "utf8");
       const servers = fx.check(merged);
@@ -2662,23 +2663,12 @@ try {
   const manifestRoot = path.join(allTargetsDest, ".agent-surface");
   // `--target all` covers every INSTALLABLE target. An export format has no install destination of
   // its own — its package is handed to the host's own plugin manager — so it is skipped rather than
-  // written somewhere invented. Asserted explicitly so the skip stays deliberate. A deprecated
-  // target stays out of `all` too, and the plan says so.
+  // written somewhere invented. Asserted explicitly so the skip stays deliberate.
   const planTargets = (output) => [...output.matchAll(/^target: (\S+)$/gm)].map((match) => match[1]);
-  const deprecated = Object.entries(JSON.parse(readFileSync(path.join(root, "src", "registry", "targets.json"), "utf8")).in_scope)
-    .filter(([, entry]) => entry.status === "deprecated")
-    .map(([target]) => target);
-  assert.ok(deprecated.length > 0, "the registry still holds a deprecated target to exercise");
-  assert.ok(deprecated.includes("openhands"), "openhands is deprecated: all leaves it out");
-  assert.match(allTargetsInstall, /^openhands: excluded from --target all \(deprecated\); its installed files and manifest stay as they are;/m);
   const runtimeAllPlan = run(["install", "--runtime", "all", "--scope", "user", "--dest", allTargetsDest, "--dry-run"]);
-  for (const target of deprecated) {
-    assert.match(allTargetsInstall, new RegExp(`^${target}: excluded from --target all \\(deprecated\\)`, "m"));
-    assert.match(runtimeAllPlan, new RegExp(`^${target}: excluded from --target all \\(deprecated\\)`, "m"), "the --runtime alias selects the same set");
-  }
   assert.deepEqual(planTargets(runtimeAllPlan), planTargets(allTargetsInstall), "the --runtime alias selects the same set");
   for (const [target, adapter] of Object.entries(targets)) {
-    if (adapter.buildOnly || deprecated.includes(target)) {
+    if (adapter.buildOnly) {
       assert.ok(!existsSync(path.join(manifestRoot, `${target}-manifest.json`)), `${target}: not installed by --target all`);
       continue;
     }

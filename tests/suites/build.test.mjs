@@ -16,13 +16,6 @@ import {
 } from "../lib/helpers.mjs";
 
 const buildAll = run(["build", "--target", "all"]);
-
-// A deprecated target leaves `all` visibly, and `openhands` is deprecated but buildable, so `all`
-// leaves it out while an explicit build still renders it.
-assert.match(buildAll, /^openhands: excluded from --target all \(deprecated\)$/m);
-assert.equal(existsSync(path.join(root, "dist", "openhands")), false, "an all-target build writes no deprecated openhands output");
-run(["build", "--target", "openhands"]);
-assert.ok(existsSync(path.join(root, "dist", "openhands", ".openhands", "mcp.json")), "an explicit openhands build renders its output");
 const generated = files(path.join(root, "dist"));
 // Served anthropic packs must not leak into host skill catalogs.
 assert.equal(generated.some((file) => file.includes(`${path.sep}agent-surface-cybersecurity${path.sep}`)), false);
@@ -94,7 +87,6 @@ const mustExist = [
   ["trae-cli", path.join(".trae", "rules", "agent-surface-core.md")],
   ["grok-build", path.join(".grok", "agents", "explorer.md")],
   ["grok-build", path.join(".grok", "AGENTS.md")],
-  ["openhands", path.join(".openhands", "mcp.json")],
   ["goose", path.join(".config", "goose", "config.yaml")],
 ];
 for (const [target, rel] of mustExist) {
@@ -139,7 +131,6 @@ for (const target of [
   "kilo",
   "kimi-code",
   "opencode",
-  "openhands",
   "pi",
   "pool",
   "qoder",
@@ -280,7 +271,6 @@ const jsonMcpHosts = [
   [path.join(root, "dist", "kiro", ".kiro", "settings", "mcp.json"), "mcpServers"],
   [path.join(root, "dist", "copilot", ".copilot", "mcp-config.json"), "mcpServers"],
   [path.join(root, "dist", "cursor", ".cursor", "mcp.json"), "mcpServers"],
-  [path.join(root, "dist", "openhands", ".openhands", "mcp.json"), "mcpServers"],
   [path.join(root, "dist", "pi", ".pi", "agent", "mcp.json"), "mcpServers"],
   [path.join(root, "dist", "vscode", vsCodeUserRoot("Code", { scope: "user" }), "mcp.json"), "servers"],
   [path.join(root, "dist", "zed", ".config", "zed", "settings.json"), "context_servers"],
@@ -291,9 +281,7 @@ for (const [file, rootKey] of jsonMcpHosts) {
   assert.equal(servers.synapse.command, mcpAbs.synapse, file);
   assert.equal(servers.grimoire.command, mcpAbs.grimoire, file);
   assert.equal(Object.hasOwn(servers, "agentmemory"), false, file);
-  // Only a host whose MCP client advertises roots it cannot serve opts Synapse out of roots routing.
-  const rootsOptOut = path.relative(path.join(root, "dist"), file).split(path.sep)[0] === "openhands" ? { SYNAPSE_ROOTS: "ignore" } : undefined;
-  assert.deepEqual(servers.synapse.env, rootsOptOut, file);
+  assert.equal(Object.hasOwn(servers.synapse, "env"), false, file);
   assert.equal(Object.hasOwn(servers.grimoire, "env"), false, file);
 }
 const kimiMcp = JSON.parse(readFileSync(path.join(root, "dist", "kimi-code", "mcp.json"), "utf8"));

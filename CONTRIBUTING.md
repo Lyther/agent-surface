@@ -1,6 +1,6 @@
 # Contributing
 
-agent-surface compiles one source tree into 27 registry targets (26 implemented, including the `codex-plugin` export, plus the deprecated `openhands`). Architecture: [docs/architecture.md](docs/architecture.md). Registries are the source of truth; `check` + `test` gate every change.
+agent-surface compiles one source tree into 26 registry targets (25 implemented hosts plus the `codex-plugin` export). Architecture: [docs/architecture.md](docs/architecture.md). Registries are the source of truth; `check` + `test` gate every change.
 
 ## Setup
 

@@ -2,7 +2,7 @@
 
 Write your coding-agent setup **once**, render it into **every** agent host.
 
-Reusable rules, workflows, skills, subagents, external skill packs, ignore files, and first-party MCP services live once in this repo's source tree. `agent-surface` compiles them into native formats for 27 registry targets (26 implemented, including the `codex-plugin` export, plus the deprecated `openhands`) - Claude Code, Codex, Cursor, Droid, Kilo, Kimi Code, Qoder, Qwen Code, Kiro, DSH, Zed, OpenCode, OpenHands, and more - so you maintain one source instead of editing each host's config by hand.
+Reusable rules, workflows, skills, subagents, external skill packs, ignore files, and first-party MCP services live once in this repo's source tree. `agent-surface` compiles them into native formats for 26 registry targets (25 implemented hosts plus the `codex-plugin` export) - Claude Code, Codex, Cursor, Droid, Kilo, Kimi Code, Qoder, Qwen Code, Kiro, DSH, Zed, OpenCode, and more - so you maintain one source instead of editing each host's config by hand.
 
 The compiler, registries, schemas, and git hooks live under [`src/`](src/) (`src/cli.mjs` + `src/compiler/`), structured around four prompt/retrieval layers: always-on `rules/`, model-invocable core `skills/`, explicit-only `commands/`, and on-demand specialist `packs/` indexed by Grimoire.
 
@@ -15,7 +15,7 @@ npm run check                           # validate source, registry, generated o
 npm run install:mcps                    # build and link Synapse + Grimoire (and build Grimoire's SQLite index)
 node src/cli.mjs install --target droid --dest "$(mktemp -d)" --category mcps --service openosint -y # optional prerequisite for the OpenOSINT Qwen MCP test
 npm test                                # integration tests
-npm run build -- --target all           # render every non-deprecated target into dist/
+npm run build -- --target all           # render every target into dist/
 ```
 
 `npm test` also needs `python3` >= 3.11 on PATH: the generated Codex TOML is checked against Python's `tomllib`, an oracle independent of the generator, and macOS's `/usr/bin/python3` is 3.9. The check also tries `python3.13`, `python3.12` and `python3.11`, and otherwise fails naming this requirement.
@@ -38,12 +38,12 @@ The `install` step wires each host's MCP *config* to point at `~/.local/bin/syna
 
 - **Compiles source primitives** — `skills/`, manual-only `commands/`, `rules/`, `subagents/`, external packs, and `ignores/` become per-target outputs via explicit producers.
 - **Speaks each host natively** — each target gets the surfaces it understands: commands, workflows, skills, instructions, plugins, rules, subagents, MCP config, or ignore files.
-- **Wires first-party MCP** - Synapse (shared memory) and Grimoire (just-in-time skill retrieval) auto-merge, secretlessly and non-destructively, into all 24 MCP-capable hosts (JSON, TOML, and YAML config families).
+- **Wires first-party MCP** - Synapse (shared memory) and Grimoire (just-in-time skill retrieval) auto-merge, secretlessly and non-destructively, into all 23 MCP-capable hosts (JSON, TOML, and YAML config families).
 - **Installs deterministically** — dry-run previews, project-scope gating, manifest tracking, generated-file strict-sync, and non-destructive config merges that preserve unknown sibling entries.
 
 ## Supported targets
 
-Twenty-five implemented host targets and the deprecated `openhands`, ranked 1–5 by how much of the source model maps to native surfaces. The general sync delivers the two general-purpose skills (`ops-docs`, `ops-swarm`) and the first-party MCP wiring; `--category external` adds the native `archify` renderer pack; with `--category development` (see [Install behavior](#install-behavior)) full adapters receive the core engineering skills, every explicit manual workflow command, and the subagents; the intentionally limited DSH adapter receives skills only. Specialist skills (`packs/agent-surface/skills/`) and larger external packs are served on demand via Grimoire instead of crowding startup catalogs. Commands use a native explicit surface where one exists and an explicit-invocation compatibility skill otherwise.
+Twenty-five implemented host targets, ranked 1–5 by how much of the source model maps to native surfaces. The general sync delivers the two general-purpose skills (`ops-docs`, `ops-swarm`) and the first-party MCP wiring; `--category external` adds the native `archify` renderer pack; with `--category development` (see [Install behavior](#install-behavior)) full adapters receive the core engineering skills, every explicit manual workflow command, and the subagents; the intentionally limited DSH adapter receives skills only. Specialist skills (`packs/agent-surface/skills/`) and larger external packs are served on demand via Grimoire instead of crowding startup catalogs. Commands use a native explicit surface where one exists and an explicit-invocation compatibility skill otherwise.
 
 **Full matrix - per-target surfaces and MCP wiring: [docs/reference/targets.md](docs/reference/targets.md).**
 
@@ -113,7 +113,7 @@ node src/cli.mjs install --target <t> --scope user --dry-run
 
 - Sync-oriented: existing managed files are overwritten; manifests let stale outputs be pruned on the next install.
 - Ownership comes from every manifest in the install root. An existing file that no manifest claims blocks the install (`UNOWNED_DESTINATION`) instead of being overwritten; move or remove it and rerun. A file several targets own stays until the last owner releases it, and an interrupted install can be rerun to finish.
-- `--target all` at project scope (the default) leaves out the hosts that only install into the home directory (codex, vscode, cursor, antigravity, antigravity-cli, trae, trae-cn, trae-cli) and prints one line for each; name one explicitly, or pass `--dest`, to plan it. `--target all` also leaves out deprecated targets (`openhands`) at every scope and prints one line for each; naming one still plans or builds it.
+- `--target all` at project scope (the default) leaves out the hosts that only install into the home directory (codex, vscode, cursor, antigravity, antigravity-cli, trae, trae-cn, trae-cli) and prints one line for each; name one explicitly, or pass `--dest`, to plan it. At user scope, `--target all` (omitting `--category` or using `--category everything`) also cleans up retired targets (`gemini-cli`, `vscodium`, `windsurf`, `openhands`).
 - A plan prints `counts:` per target and a `plan total:` over several; it lists only the files it would write or whose permissions it would change (execute bits only, from the file's own mode) and counts the unchanged ones and the stale paths already gone (`already gone`, apart from `remove`), so a re-run on an installed root is short.
 - Project-only artifacts (`ignores/`) are skipped on user-scope installs — pass `--dest <project>` to write them.
 - A live write to the real scope root needs `--allow-scope-root` (or an explicit `--dest`) after a dry-run.
@@ -127,7 +127,7 @@ For all assets with only the two primary MCPs, run the three steps instead of `e
 
 ## First-party MCP services
 
-Built from `mcps/`, installed once, then auto-wired (non-destructive merge) into all 24 MCP-capable hosts across JSON/TOML/YAML config families - see [docs/reference/targets.md](docs/reference/targets.md):
+Built from `mcps/`, installed once, then auto-wired (non-destructive merge) into all 23 MCP-capable hosts across JSON/TOML/YAML config families - see [docs/reference/targets.md](docs/reference/targets.md):
 
 - **Synapse** — shared multi-agent memory + file-lock coordination.
 - **Grimoire** — read-only, just-in-time retrieval over first-party `agent-surface-specialists` (`packs/agent-surface/skills/`) and registered external Skill packs so the model searches instead of loading large catalogs at startup.

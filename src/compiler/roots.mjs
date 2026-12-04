@@ -373,20 +373,6 @@ export function opencodeMcpPath(context) {
   return path.join(opencodeConfigRoot(context), "opencode.json");
 }
 
-export const openhandsSkillRoot = sharedAgentSkillRoot;
-
-export function openhandsInstructionPath(context) {
-  return context.scope === "user" ? path.join(".openhands", "skills", "agent-surface-rules.md") : "AGENTS.md";
-}
-
-export function openhandsConfigRoot() {
-  return ".openhands";
-}
-
-export function openhandsMcpPath() {
-  return path.join(".openhands", "mcp.json");
-}
-
 export const gooseSkillRoot = sharedAgentSkillRoot;
 
 export function antigravitySkillRoot(context) {

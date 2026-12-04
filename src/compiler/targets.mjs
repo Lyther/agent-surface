@@ -12,7 +12,7 @@ import { MCP_ENV_LAUNCHER, mcpLauncherInvocation, optionalServiceMcpServers, ren
 import { normalizeExternalSkillFile } from "./postprocess.mjs";
 import { assetCategoryAllowed, assetCategoryFor, packageVersion, readAssetCategories, readOptionalServices, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { firstHeading, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderAntigravityWorkflow, renderClineWorkflow, renderCodexSubagent, renderCursorCommand, renderCursorSubagent, renderDroidCommand, renderGooseRecipe, renderInstructionDocument, renderKiloRuleDocument, renderKiloWorkflow, renderKiroManualSteering, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderNativeMarkdownCommand, renderOpenCodeCommand, renderOpenCodeSubagent, renderQwenCodeCommand, renderVanillaSkill, renderVsCodeInstructionDocument } from "./render.mjs";
-import { antigravitySkillRoot, antigravityWorkflowRoot, claudeMcpPath, claudeRulesDocument, claudeSettingsPath, clineAgentRoot, clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot, clineSkillRoot, clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, clineWorkflowRoot, codexInstructionPath, codexSkillOutputName, copilotAgentRoot, copilotInstructionPath, copilotMcpPath, copilotSkillRoot, cursorSkillRoot, deepagentsAgentRoot, deepagentsConfigRoot, deepagentsInstructionPath, deepagentsMcpPath, deepagentsSkillRoot, deepagentsSubagentOutputName, droidConfigRoot, droidInstructionPath, dshSkillRoot, flatMarkdownCommandOutputName, gooseMcpPath, gooseRecipeOutputName, gooseSkillRoot, grokBuildAgentRoot, grokBuildInstructionPath, grokBuildSkillRoot, installRootAntigravity, installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode, installRootUserOrProject, installRootVsCode, kiloAgentRoot, kiloConfigPath, kiloRuleRoot, kiloSkillRoot, kiloWorkflowRoot, kimiCodeAgentRoot, kimiCodeConfigPath, kimiCodeConfigRoot, kimiCodeCursorSettingsPath, kimiCodeInstructionPath, kimiCodeMcpPath, kimiCodeSkillRoot, kimiCodeVsCodeSettingsPath, kiroAgentRoot, kiroMcpPath, kiroPermissionsPath, kiroSkillRoot, kiroSteeringRoot, opencodeAgentRoot, opencodeCommandRoot, opencodeConfigRoot, opencodeInstructionPath, opencodeMcpPath, opencodeSkillRoot, openhandsConfigRoot, openhandsInstructionPath, openhandsMcpPath, openhandsSkillRoot, piConfigRoot, piInstructionPath, piMcpPath, piSkillRoot, poolConfigRoot, poolInstructionPath, poolSkillRoot, qoderAgentRoot, qoderCommandRoot, qoderConfigRoot, qoderInstructionPath, qoderSettingsPath, qoderSkillRoot, qwenCodeAgentRoot, qwenCodeCommandRoot, qwenCodeConfigRoot, qwenCodeInstructionPath, qwenCodeSettingsPath, qwenCodeSkillRoot, sharedAgentSkillRoot, traeAgentRoot, traeCliConfigPath, traeCnAgentRoot, traeCnSkillRoot, traeMcpPath, traeRuleFolder, traeRuleRoot, traeSkillRoot, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath, zedSkillRoot } from "./roots.mjs";
+import { antigravitySkillRoot, antigravityWorkflowRoot, claudeMcpPath, claudeRulesDocument, claudeSettingsPath, clineAgentRoot, clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot, clineSkillRoot, clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, clineWorkflowRoot, codexInstructionPath, codexSkillOutputName, copilotAgentRoot, copilotInstructionPath, copilotMcpPath, copilotSkillRoot, cursorSkillRoot, deepagentsAgentRoot, deepagentsConfigRoot, deepagentsInstructionPath, deepagentsMcpPath, deepagentsSkillRoot, deepagentsSubagentOutputName, droidConfigRoot, droidInstructionPath, dshSkillRoot, flatMarkdownCommandOutputName, gooseMcpPath, gooseRecipeOutputName, gooseSkillRoot, grokBuildAgentRoot, grokBuildInstructionPath, grokBuildSkillRoot, installRootAntigravity, installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode, installRootUserOrProject, installRootVsCode, kiloAgentRoot, kiloConfigPath, kiloRuleRoot, kiloSkillRoot, kiloWorkflowRoot, kimiCodeAgentRoot, kimiCodeConfigPath, kimiCodeConfigRoot, kimiCodeCursorSettingsPath, kimiCodeInstructionPath, kimiCodeMcpPath, kimiCodeSkillRoot, kimiCodeVsCodeSettingsPath, kiroAgentRoot, kiroMcpPath, kiroPermissionsPath, kiroSkillRoot, kiroSteeringRoot, opencodeAgentRoot, opencodeCommandRoot, opencodeConfigRoot, opencodeInstructionPath, opencodeMcpPath, opencodeSkillRoot, piConfigRoot, piInstructionPath, piMcpPath, piSkillRoot, poolConfigRoot, poolInstructionPath, poolSkillRoot, qoderAgentRoot, qoderCommandRoot, qoderConfigRoot, qoderInstructionPath, qoderSettingsPath, qoderSkillRoot, qwenCodeAgentRoot, qwenCodeCommandRoot, qwenCodeConfigRoot, qwenCodeInstructionPath, qwenCodeSettingsPath, qwenCodeSkillRoot, sharedAgentSkillRoot, traeAgentRoot, traeCliConfigPath, traeCnAgentRoot, traeCnSkillRoot, traeMcpPath, traeRuleFolder, traeRuleRoot, traeSkillRoot, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath, zedSkillRoot } from "./roots.mjs";
 import { readRules } from "./rules.mjs";
 import { SKILL_RESOURCE_EXTENSIONS } from "./skills.mjs";
 import { ignoreOutputs, subagentOutputs } from "./source-primitives.mjs";
@@ -693,31 +693,6 @@ export const targets = {
       replaceRootProperties: ["permission"],
     },
   },
-  openhands: {
-    label: "OpenHands AgentSkills, instructions, and MCP",
-    commandRenders: ["skills"],
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: openhandsSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    externalSkillOutputRoot: openhandsSkillRoot,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: openhandsSkillRoot,
-    commandOutputName: codexSkillOutputName,
-    renderCommand: renderManualPortableSkill,
-    installRoot: installRootUserOrProject,
-    staticOutputs: openhandsStaticOutputs,
-    mcpConfig: {
-      relativeOutput: openhandsMcpPath,
-      format: "mcpServers",
-      defaultEnabled: true,
-      scopes: ["user"],
-      // With two or more servers, OpenHands' FastMCP client proxies them through a client that
-      // advertises MCP roots it cannot serve. It starts stdio servers in its launch directory, which
-      // is the workspace unless OPENHANDS_WORK_DIR names another one.
-      serverEnv: { synapse: { SYNAPSE_ROOTS: "ignore" } },
-    },
-  },
   // Trae splits by root set (contract Target and Runtime Identity): the international IDE, the CN IDE
   // and Trae CLI 2.0. The international IDE and the CLI co-own the ~/.trae skill and agent roots.
   trae: {
@@ -880,6 +855,15 @@ export const retiredInstallTargets = {
       format: "mcpServers",
     }],
   },
+  openhands: {
+    label: "retired OpenHands cleanup",
+    installRoot: installRootHomeOnly,
+    cleanupAssetRoots: [sharedAgentSkillRoot, () => path.join(".openhands", "skills")],
+    cleanupConfigRoutes: [{
+      relativeOutput: () => path.join(".openhands", "mcp.json"),
+      format: "mcpServers",
+    }],
+  },
 };
 
 export const generatedOutputMinimums = new Map([
@@ -908,7 +892,6 @@ export const generatedOutputMinimums = new Map([
   ["copilot", 220],
   ["vscode", 210],
   ["opencode", 215],
-  ["openhands", 210],
   ["trae", 215],
   ["trae-cn", 225],
   ["trae-cli", 225],
@@ -1445,10 +1428,12 @@ export function outputRootFor(value, context) {
 // directories only beneath one of them (install.mjs removeEmptiedDirs).
 const ASSET_ROOT_FIELDS = ["skillOutputRoot", "externalSkillOutputRoot", "commandOutputRoot", "subagentOutputRoot"];
 export function targetAssetRoots(adapter, context) {
-  return ASSET_ROOT_FIELDS
-    .filter((field) => adapter[field] !== undefined)
-    .map((field) => outputRootFor(adapter[field], context))
-    .filter((value) => typeof value === "string" && value !== "");
+  return [
+    ...ASSET_ROOT_FIELDS
+      .filter((field) => adapter[field] !== undefined)
+      .map((field) => outputRootFor(adapter[field], context)),
+    ...(adapter.cleanupAssetRoots ?? []).map((entry) => outputRootFor(entry, context)),
+  ].filter((value) => typeof value === "string" && value !== "");
 }
 
 export function outputAppliesToScope(output, scope, sourceKindsConfig) {
@@ -1874,14 +1859,6 @@ export async function opencodeStaticOutputs(_commands, context) {
     label: "OpenCode global instructions",
     relativeOutput: opencodeInstructionPath(context),
     renderKind: null,
-  });
-}
-
-export async function openhandsStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "AGENTS.md - agent-surface OpenHands rules",
-    label: "OpenHands instructions",
-    relativeOutput: openhandsInstructionPath(context),
   });
 }
 
