@@ -1,17 +1,20 @@
 ---
 name: ops-doctor
 phase: observe
-description: "Diagnose agent-surface repository, registry, compiler, rules, and local host installation health without mutating state."
+description: "Diagnose agent-surface repository, registry, compiler, local host installation, and optional agent-facing context hygiene without mutating state unless asked."
 ---
 
 ## Objective
 
-Diagnose whether `agent-surface` is internally consistent and whether local generated surfaces match the current compiler model. Report drift honestly; never fix files, install surfaces, delete files, or prune branches unless separately asked. (Note §7 `npm test` and `build` write only to gitignored `dist/` and clean up temporary test worktrees.)
+Diagnose whether `agent-surface` is internally consistent and whether local generated surfaces match the current compiler model. With `Scope: context`, also audit unstructured agent-facing text (`AGENTS.md`, rules, skills, commands, docs) in `agent-surface` or another target repository to replace enforceable prose with code/lints/tests and validate kept text via blinded ablation. Report drift honestly; never fix files, install surfaces, delete files, or prune branches unless separately asked (note §7 `npm test` and `build` write only to gitignored `dist/` and clean up temporary test worktrees).
 
 ## Input
 
-- Scope (default `all`): `repo` (source, registry, compiler), `local` (installed user manifests/surfaces), or `all`.
-- Depth (default `standard`): `quick` (checks 1–4), `standard` (adds install dry-runs & local drift 5–6), `full` (adds §7 sequential `npm test` + `build` + `git diff --check` + `npm pack --dry-run`).
+- Scope (default `all`): `repo` (source, registry, compiler), `local` (installed user manifests/surfaces), `context` (agent-facing context hygiene audit on `Target`), or `all` (`repo` + `local`; `context` is opt-in so standard health checks stay fast).
+- Depth (default `standard`, for `repo`/`local`/`all`): `quick` (checks 1–4), `standard` (adds install dry-runs & local drift 5–6), `full` (adds §7 sequential `npm test` + `build` + `git diff --check` + `npm pack --dry-run`).
+- Context options (`Scope: context` only):
+  - `Target`: repository root to audit (default `.`).
+  - `Mode` (default `inspect`): `inspect` (inventory + classify only), `plan` (adds concrete mechanical replacement & blinded ablation design), or `apply` (only on explicit request: add lints/checks/tests first, delete dead prose, and gate remaining text removals on pre-registered ablation results).
 
 ## 1. Repository Baseline
 
@@ -74,12 +77,26 @@ git diff --check
 npm pack --dry-run --json
 ```
 
+## 8. Context Hygiene Audit (`context` scope only)
+
+Audit unstructured agent-facing text (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `rules/`, `skills/`, `commands/`, and architecture/spec markdown) on `Target`, aiming to prove what text earns its context window:
+
+1. **Inventory & Classify**: list every agent-facing file with byte size and approx tokens (`bytes / 4`), distinguishing always-on vs lazy-loaded vs user-invoked vs human-only docs. Classify every non-trivial claim/section into:
+   - `Restates code/types` — delete candidate (canonical truth lives in code, schemas, types, linters, or CLI help).
+   - `Mechanically enforceable` — convert into a linter, compiler check, JSON Schema, git hook, or automated test first, then delete the prose.
+   - `Irreducible judgment` — keep candidate only if concise, non-obvious, and uncheckable by tooling.
+2. **Enforce Before Pruning** (`plan` / `apply`): land executable checks (compiler invariants, CI lints, hooks, tests) BEFORE deleting enforceable prose; convert recurring failure modes into tests or lints rather than accumulating defensive prose. Do not mutate files in `inspect` or `plan`.
+3. **Blinded Ablation Gate** (`plan` / `apply` before retaining major text blocks or applying uncertain cuts):
+   - Pre-register 1+ representative real tasks with objective verifiers/rubric, isolated replicates (`>=3` recommended per arm), clean base revisions differing ONLY in the text under test, and a clear keep/prune rule BEFORE running.
+   - Audit transcripts to separate opened/read files from unused text sitting idle in startup context; grade outputs via automated verifiers or blinded diffs stripped of branch names, SHAs, and notes.
+   - Report the scorecard, never-opened files, where extra text helped or hurt, and prune whatever fails the pre-registered rule.
+
 ## Output
 
 ```text
 DOCTOR REPORT — agent-surface
 
-Scope: repo|local|all
+Scope: repo|local|context|all
 Depth: quick|standard|full
 
 [CHECK 1] Repository baseline
@@ -93,6 +110,7 @@ Depth: quick|standard|full
 [CHECK 5] Install dry-runs: passed|blocked|skipped
 [CHECK 6] Local distribution drift: <summary>
 [CHECK 7] Full verification: npm test=<status>, build all=<status>
+[CHECK 8] Context hygiene (context scope): files=N bytes=N (~tokens), restates=K, mechanical=M, judgment=J | ablation=<n/a|result>
 
 Summary: N errors, M warnings
 ```
