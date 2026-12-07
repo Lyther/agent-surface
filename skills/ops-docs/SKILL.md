@@ -48,4 +48,4 @@ Author and verify `<slug>.md` first as if the repo and chat history were unavail
 
 - **Repository Mode**: report changed/moved files, verified claims, link/command checks, and remaining gaps.
 - **Standalone Mode**: deliver the finished `.md`, `.html`, and `.pdf` artifacts at the requested or repo-local stem (e.g., `docs/deliverables/YYYY-MM-DD-<slug>.{md,html,pdf}`); never substitute an outline for deliverables.
-- Related: `ops-pentest-report` (security engagement reports), `ops-report` (internal repo health/status brief), `archify` (standalone diagrams & one-page explainers), `arch-roadmap` / `arch-contract` / `arch-diagram` / `boot-concept` (Grimoire architecture design), `/ops-clean` / `/ops-doctor`.
+- Related: `ops-pentest-report` (security engagement reports), `ops-report` (internal repo health/status brief), `archify` (standalone diagrams & one-page explainers), `arch-roadmap` / `arch-contract` / `arch-diagram` / `boot-concept` (Grimoire architecture design), `/ops-clean` / `/ops-prune`.

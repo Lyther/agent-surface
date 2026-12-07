@@ -61,4 +61,4 @@ Stop once the evidence answers the requested depth. `inspect` allows reads, `rg`
 ## 7 / 30 / 90 Day Plan · Discussion Questions · Evidence Gaps and Failed Probes · Skipped Evidence · Follow-up Commands
 ```
 
-Use specialist skills for deep dives (`arch-roadmap`, `qa-review`, `verify-performance`, `/ops-doctor`, `ops-docs`, `ops-deps`); a document meant to travel outside the repository goes to `ops-docs`, and an authorized security engagement report to `ops-pentest-report`.
+Use specialist skills for deep dives (`arch-roadmap`, `qa-review`, `verify-performance`, `/ops-prune`, `ops-docs`, `ops-deps`); a document meant to travel outside the repository goes to `ops-docs`, and an authorized security engagement report to `ops-pentest-report`.
