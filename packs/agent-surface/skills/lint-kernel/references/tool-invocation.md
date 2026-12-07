@@ -151,3 +151,10 @@ be reproducible, clone the archive repositories or use `lei q -f jsonl` rather t
 
 **b4** — `--offline-mode -n --no-stdin` compose into a deterministic harness. `prep --show-info
 <key>` is the structured interface. `send -o <dir>` writes `.eml` files without sending.
+
+**git format-patch / send-email threading** — `git send-email` adds threading headers by default
+and, without `--chain-reply-to`, makes every patch reply to the first mail, the cover letter; `b4`
+threads the same way. `git format-patch` writes such headers only with `--thread` or `format.thread`,
+and send-email leaves it to the user to ensure no `In-Reply-To:` already exists, so leave format-patch
+unthreaded for a send-email run. Never `--chain-reply-to` or `--thread=deep`, and never set
+`In-Reply-To:` to an earlier version's Message-ID.
