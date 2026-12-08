@@ -73,6 +73,9 @@ if (enabled) {
   const callTool = async (call, name, args) => {
     const result = await call("tools/call", { name, arguments: args });
     assert.ok(!result.isError, `${name} failed: ${JSON.stringify(result).slice(0, 400)}`);
+    if (result.structuredContent && typeof result.structuredContent === "object") {
+      return result.structuredContent;
+    }
     const text = (result.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("");
     // Some tools prefix their payload with a provenance line for the model's benefit, so parse from
     // the first structural character rather than assuming the whole body is JSON.
@@ -125,10 +128,10 @@ if (enabled) {
     const knownSkill = "hack-skills:symbolic-execution-tools";
     // The same technique, written up independently by two packs. Both must survive indexing:
     // collapsing them would silently drop one pack's procedure, and neither pack outranks the other.
-    const nearDuplicates = ["anthropic-cybersecurity-skills:performing-mobile-app-certificate-pinning-bypass", "hack-skills:mobile-ssl-pinning-bypass"];
+    const nearDuplicates = ["hack-skills:heap-exploitation", "rev-skills:re-exploit"];
     const retrieval = await useServer(servers.grimoire, async ({ call }) => ({
       known: await callTool(call, "grimoire_search", { query: "angr symbolic execution", k: 5 }),
-      duplicates: await callTool(call, "grimoire_search", { query: "certificate pinning bypass", k: 5 }),
+      duplicates: await callTool(call, "grimoire_search", { query: "heap exploitation glibc tcache", k: 5 }),
       // Search matches any query word, so a query about an uncovered topic still returns its
       // nearest lexical rows. What must stay true is that nothing is padded: when no word of
       // the query occurs in any indexed skill, the answer is empty. Both of these words do

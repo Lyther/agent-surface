@@ -16,10 +16,8 @@ test("servedPacksFromRegistry reads the real optional-services registry", () => 
   assert.equal(byId.get("agent-surface-specialists")?.required, true);
   assert.equal(byId.get("sanyuan-skills")?.skillsRel, "skills");
   assert.deepEqual(byId.get("sanyuan-skills")?.excludeSkills, ["code-review-expert"]);
-  assert.equal(byId.get("ctf-skills")?.skillsRel, ".");
   assert.deepEqual(byId.get("open-code-review")?.includeSkills, ["open-code-review-delegate"]);
   assert.equal(byId.get("codex-redteam-mode")?.skillsRel, "agents/skills");
-  assert.equal(byId.get("anthropic-cybersecurity-skills")?.skillsRel, "skills");
   assert.equal(byId.get("hack-skills")?.skillsRel, "skills");
   assert.equal(byId.get("hack-skills")?.required, true);
   assert.equal(byId.get("rev-skills")?.skillsRel, ".claude/skills");
@@ -67,7 +65,7 @@ test("indexerArgv fail-closes a required pack whose skills dir is absent", () =>
     writeFileSync(join(dir, "external", "rev-skills", ".claude", "skills", ".keep"), "");
     const packs = servedPacksFromRegistry(dir, registry);
     const result = indexerArgv(packs);
-    assert.ok(result.missingRequired.some((p) => p.serviceId === "anthropic-cybersecurity-skills"));
+    assert.ok(result.missingRequired.some((p) => p.serviceId === "hack-skills"));
     assert.deepEqual(result.args.slice(0, 2), ["--pack", `rev-skills:${join(dir, "external", "rev-skills")}`]);
     assert.ok(result.args.includes(".claude/skills"));
   } finally {

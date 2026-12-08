@@ -103,16 +103,14 @@ export const SEARCH_GET_HINT = "Call grimoire_get(id) to get full procedures.";
 
 const CODEX_INSTRUCTIONS_LINE1_MAX = 250;
 const FALLBACK_DOMAINS: readonly string[] = [
-  "security", "CTF", "architecture", "workflow roles", "migrations", "perf/fuzz", "release/CI", "frontend", "diagrams",
+  "security", "reverse engineering", "architecture", "workflow roles", "migrations", "perf/fuzz", "release/CI", "frontend",
 ];
 
 // External packs are listed ahead of first-party domains when building line 1 so single-pack
 // installations advertise their domain within Codex's 250-character summary cap.
 export const PACK_DOMAIN_LABELS: Record<string, readonly string[]> = {
-  "anthropic-cybersecurity-skills": ["security"],
   "hack-skills": ["security"],
   "codex-redteam-mode": ["security"],
-  "ctf-skills": ["CTF"],
   "rev-skills": ["reverse engineering"],
   "docker-skills": ["Docker"],
   "supabase-agent-skills": ["Postgres/Supabase"],
@@ -123,7 +121,6 @@ export const PACK_DOMAIN_LABELS: Record<string, readonly string[]> = {
   "impeccable": ["UI design"],
   "anthropics-skills": ["frontend/testing"],
   "diagram-design": ["diagrams"],
-  "tech-leads-club": ["engineering playbooks"],
   "open-code-review": ["code review"],
   "no-ai-slop": ["code hygiene"],
   "sanyuan-skills": ["web/writing"],

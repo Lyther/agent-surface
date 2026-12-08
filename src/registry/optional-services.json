@@ -225,44 +225,6 @@
         "Complements arch-diagram: the canonical skill owns architecture evidence and view selection; Archify renders validated interactive artifacts when selected."
       ]
     },
-    "ctf-skills": {
-      "status": "required",
-      "source_url": "https://github.com/ljagiello/ctf-skills",
-      "path": "external/ctf-skills",
-      "commit": "dc851bc2769c118bc3445fc002ea0c7bc002d3e7",
-      "kind": "source-pack",
-      "optional": false,
-      "index_root": ".",
-      "served_by": [
-        "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as ctf-skills:<name>."
-      ],
-      "notes": [
-        "Required CTF skill pack indexed from the repository root (ctf-* and solve-challenge) and served just-in-time by Grimoire."
-      ]
-    },
-    "anthropic-cybersecurity-skills": {
-      "status": "required",
-      "source_url": "https://github.com/mukul975/Anthropic-Cybersecurity-Skills",
-      "path": "external/anthropic-cybersecurity-skills",
-      "commit": "54a798831d2266a3ca61ce68a7acb80b81160d57",
-      "kind": "source-pack",
-      "optional": false,
-      "served_by": [
-        "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by the grimoire MCP (see the grimoire service); reachable via grimoire_search/grimoire_get, not mirrored into any target startup catalog."
-      ],
-      "notes": [
-        "Required cybersecurity source asset kept pinned and served just-in-time by grimoire.",
-        "The upstream tree is intentionally not emitted as Agent Skills because the catalog is too large for default runtime startup attention; grimoire indexes it for on-demand retrieval instead."
-      ]
-    },
     "rev-skills": {
       "status": "required",
       "source_url": "https://github.com/Lyther/rev-skills",
@@ -282,26 +244,6 @@
         "Required reverse-engineering source asset kept pinned and served just-in-time by grimoire.",
         "Upstream stores Agent Skills under .claude/skills (index_root); the 121-skill catalog is too large for default runtime startup attention.",
         "Use boundary is authorized security research only. Skill docs are CC BY 4.0; tooling is Apache-2.0."
-      ]
-    },
-    "tech-leads-club": {
-      "status": "optional",
-      "source_url": "https://github.com/tech-leads-club/agent-skills",
-      "path": "external/tech-leads-club",
-      "commit": "dfcc75e2e0da06c9696be0a515ebb143c78db598",
-      "kind": "source-pack",
-      "optional": true,
-      "index_root": "packages/skills-catalog/skills",
-      "served_by": [
-        "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by the grimoire MCP (see the grimoire service); reachable via grimoire_search/grimoire_get as tech-leads-club:<name>, not mirrored into any target startup catalog."
-      ],
-      "notes": [
-        "Optional tech-leadership skills catalog (architecture, cloud, design, decision-making, go-to-market, learning, monitoring) kept pinned and served just-in-time by grimoire.",
-        "Upstream nests skills under parenthesized category folders (packages/skills-catalog/skills/(architecture)/...); grimoire discovers them recursively and indexes 92 skills for on-demand retrieval."
       ]
     },
     "open-code-review": {

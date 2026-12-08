@@ -31,4 +31,4 @@ First-party MCP wiring (Synapse and Grimoire) is generated and safely merged int
 
 The current subagent batch emits `subagents/{explorer,researcher,reviewer,verifier,worker}.md` as Kilo `mode: subagent` markdown files. Runtime/model assignment is intentionally prompt-level or user-configured. `agent-surface` should not add provider-specific model keys to `kilo.jsonc` unless Kilo's current schema accepts them. For monitored workflow runs, prefer explicit launch prompts such as `kilo run --dir <repo> --model <provider/model> --agent code --format json` and instruct the Kilo worker to use Task-tool subagents only when the BOSS filescope marks the work as parallel-safe.
 
-`anthropic-cybersecurity-skills` is kept as a pinned source asset but is not emitted into Kilo skill roots by default. Future access should be explicit command/workflow conversion or a just-in-time MCP service.
+Grimoire `source-pack` entries (`served_by: ["grimoire"]`) are not emitted into Kilo skill roots by default and are served just-in-time over MCP instead.

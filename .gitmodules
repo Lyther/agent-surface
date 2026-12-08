@@ -1,12 +1,6 @@
 [submodule "external/sanyuan-skills"]
 	path = external/sanyuan-skills
 	url = https://github.com/sanyuan0704/sanyuan-skills.git
-[submodule "external/ctf-skills"]
-	path = external/ctf-skills
-	url = https://github.com/ljagiello/ctf-skills.git
-[submodule "external/anthropic-cybersecurity-skills"]
-	path = external/anthropic-cybersecurity-skills
-	url = https://github.com/mukul975/Anthropic-Cybersecurity-Skills.git
 [submodule "external/codex-redteam-mode"]
 	path = external/codex-redteam-mode
 	url = https://github.com/chAng-L19/codex-redteam-mode.git
@@ -19,9 +13,6 @@
 [submodule "external/archify"]
 	path = external/archify
 	url = https://github.com/tt-a1i/archify.git
-[submodule "external/tech-leads-club"]
-	path = external/tech-leads-club
-	url = https://github.com/tech-leads-club/agent-skills.git
 [submodule "external/open-code-review"]
 	path = external/open-code-review
 	url = https://github.com/alibaba/open-code-review.git

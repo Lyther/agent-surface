@@ -14,7 +14,7 @@ test("public contract version is pinned", () => {
 });
 
 test("id codec round-trips across packs and splits on the first colon", () => {
-  for (const [pack, name] of [["fixture", "detecting-cobalt-strike-beacons"], ["anthropic-cybersecurity-skills", "implementing-mfa-enforcement"]] as const) {
+  for (const [pack, name] of [["fixture", "detecting-cobalt-strike-beacons"], ["hack-skills", "api-auth-and-jwt-abuse"]] as const) {
     const id = extId(pack, name);
     assert.match(id, SKILL_ID_RE);
     assert.deepEqual(decId(id), { pack, name });

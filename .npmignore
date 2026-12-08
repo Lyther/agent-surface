@@ -22,9 +22,6 @@ skills/ops-server/
 # Candidate source repositories stay in Git; package only registered runtime/index inputs.
 external/**
 
-!external/anthropic-cybersecurity-skills/
-!external/anthropic-cybersecurity-skills/**
-
 !external/archify/
 !external/archify/LICENSE
 !external/archify/archify/
@@ -35,9 +32,6 @@ external/**
 !external/codex-redteam-mode/agents/
 !external/codex-redteam-mode/agents/skills/
 !external/codex-redteam-mode/agents/skills/**
-
-!external/ctf-skills/
-!external/ctf-skills/**
 
 !external/diagram-design/
 !external/diagram-design/LICENSE

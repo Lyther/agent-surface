@@ -21,7 +21,7 @@ Deep Agents Code target for `agent-surface`: the `dcode` binary from the PyPI pa
 
 Deep Agents Code subagent files support `name`, `description`, optional `model`, and a markdown system prompt, and no per-subagent tool settings, so every role runs with the tools it inherits.
 
-External skill packs render only when the optional-service entry declares `skill_roots`. `anthropic-cybersecurity-skills` is kept as a pinned source asset but is not emitted into Deep Agents Code skill roots by default.
+External skill packs render into Deep Agents Code skill roots only when the optional-service entry declares `skill_roots`; Grimoire `source-pack` entries (`served_by: ["grimoire"]`) stay deferred and are queried on demand via Grimoire instead.
 
 Available high-impact commands use explicit-invocation compatibility skills with `disable-model-invocation: true`; Deep Agents Code enforcement remains unproven.
 

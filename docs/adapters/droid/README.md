@@ -21,8 +21,7 @@ Each command carries its source description as frontmatter, which Droid shows in
 The Droid adapter wires selected optional upstream projects instead of leaving their submodules inert:
 
 - `synapse` and `grimoire` are rendered by default as the first-party local MCP servers.
-- External packs are copied into `.agents/skills/` by category: `archify` with `--category external`. Specialist first-party skills (`packs/agent-surface/skills/`) and larger external packs (`sanyuan-skills`, `diagram-design`, `no-ai-slop`, `open-code-review`, `tech-leads-club`, `ctf-skills`, `codex-redteam-mode`, `anthropic-cybersecurity-skills`, `rev-skills`, `hack-skills`) are served on demand via Grimoire (`grimoire`). The general sync copies no external skill packs.
-- `anthropic-cybersecurity-skills` is kept as a pinned source asset but is not emitted into Droid skill roots by default.
+- External packs are copied into `.agents/skills/` by category: `archify` with `--category external`. Specialist first-party skills (`packs/agent-surface/skills/`) and Grimoire-served external `source-pack` catalogs (`sanyuan-skills`, `diagram-design`, `no-ai-slop`, `open-code-review`, `supabase-agent-skills`, `vercel-agent-skills`, `impeccable`, `anthropics-skills`, `playwright-cli`, `getsentry-skills`, `cloudflare-skills`, `docker-skills`, `codex-redteam-mode`, `rev-skills`, `hack-skills`) are served on demand via Grimoire (`grimoire`) rather than emitted into Droid skill roots by default. The general sync copies no external skill packs.
 
 The adapter does not copy whole upstream repositories into Droid output. It copies native skill directories and the MCP registration needed for Droid to use them.
 
