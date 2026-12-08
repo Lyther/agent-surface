@@ -349,7 +349,7 @@ try {
   }
   const realEntries = await selectedMcpServiceEntries(true, { mode: "install", scope: "project", optionalServices: new Set(["openosint"]) });
   const realSatisfied = existsSync(realVenv)
-    && provisioningStatus(realEntries, { homedir: okHome, env: okEnv }).every((s) => s.prerequisites.every((p) => p.satisfied));
+    && provisioningStatus(realEntries, { homedir: okHome, env: okEnv }).every((s) => s.prerequisites.every((p) => p.optional || p.satisfied));
   if (!realSatisfied) {
     console.log("provision-install: openosint integration prerequisite unavailable — skipping the real-env wire assertion");
   } else {

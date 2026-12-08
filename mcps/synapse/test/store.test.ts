@@ -481,3 +481,39 @@ test("a v0.4 database opens with every memory and lock intact, and without its o
     } finally { check.close(); }
   } finally { if (old.isOpen) old.close(); cleanup(); }
 });
+
+test("F005: explicit project recall ignores caller SYNAPSE_NAMESPACE env override", () => {
+  const { store, dir, cleanup } = setup();
+  const projectA = join(dir, "project-a");
+  const projectB = join(dir, "project-b");
+  mkdirSync(projectA);
+  mkdirSync(projectB);
+  const prevNs = process.env["SYNAPSE_NAMESPACE"];
+  try {
+    const dbB = resolveProjectRef(projectB, dir);
+    store.remember({ projectDbPath: dbB, agentId: "b-agent", content: "project B isolated decision" });
+    process.env["SYNAPSE_NAMESPACE"] = "custom-caller-namespace-a";
+    const dbA = resolveProjectRef("ignored", dir);
+    store.remember({ projectDbPath: dbA, agentId: "a-agent", content: "project A caller record" });
+    const res = store.recall(recall(dbA, { project: projectB, query: "isolated decision", mode: "full" }));
+    assert.equal(res.results.length, 1, "cross-project recall finds project B's record even when SYNAPSE_NAMESPACE is set");
+    const rec = res.results[0] as FullMemory & { readOnly?: boolean };
+    assert.equal(rec.content, "project B isolated decision");
+    assert.equal(rec.readOnly, true);
+  } finally {
+    if (prevNs === undefined) delete process.env["SYNAPSE_NAMESPACE"];
+    else process.env["SYNAPSE_NAMESPACE"] = prevNs;
+    cleanup();
+  }
+});
+
+test("F016: lock list globFilter performs literal substring matching, not SQL LIKE wildcards", () => {
+  const { store, P, cleanup } = setup();
+  try {
+    for (const key of ["src/foo_bar.py", "src/foo/bar.py", "src/foo-bar.py", "src/fooXbar.py", "src/100%_done.txt"]) {
+      assert.equal(store.acquire({ projectDbPath: P, agentId: "a", glob: key, ttlMs: 60000 }).ok, true);
+    }
+    assert.deepEqual(store.listLocks({ projectDbPath: P, globFilter: "foo_bar" }).map((l) => l.glob), ["src/foo_bar.py"]);
+    assert.deepEqual(store.listLocks({ projectDbPath: P, globFilter: "%" }).map((l) => l.glob), ["src/100%_done.txt"]);
+  } finally { cleanup(); }
+});

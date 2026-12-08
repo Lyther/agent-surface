@@ -63,7 +63,7 @@ function seedOpenosintPrerequisites(home) {
 async function serviceIsProvisionable(id, homedir) {
   const entries = (await selectedMcpServiceEntries(true, { mode: "install", scope: "project", optionalServices: new Set([id]) })).filter(([entryId]) => entryId === id);
   const status = provisioningStatus(entries, { homedir });
-  const unmet = status.flatMap((service) => service.prerequisites.filter((prereq) => !prereq.satisfied).map((prereq) => prereq.id));
+  const unmet = status.flatMap((service) => service.prerequisites.filter((prereq) => !prereq.satisfied && !prereq.optional).map((prereq) => prereq.id));
   return { ok: unmet.length === 0, unmet };
 }
 

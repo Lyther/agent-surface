@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { hashKey, projectKey } from "../src/namespace.js";
+import { canonicalRoot, hashKey, projectKey } from "../src/namespace.js";
 import { startServer } from "../src/server.js";
 
 /*
@@ -91,7 +91,7 @@ test("P4.3: SYNAPSE_PROJECT override wins over roots and cwd", async () => {
   const dir = mkdtempSync(join(tmpdir(), "synapse-roots-ov-"));
   try {
     const override = "/tmp/explicit-override-project";
-    const expectedDb = join(dir, `${hashKey(projectKey(override))}.sqlite`);
+    const expectedDb = join(dir, `${hashKey(canonicalRoot(override))}.sqlite`);
     const { client: host, serverTransport, ready } = hostWithRoots([pathToFileURL("/tmp/roots-should-be-ignored").href]);
     const { close } = await startServer({ dbDir: dir, downstream: serverTransport, projectKeyValue: override });
     await ready;

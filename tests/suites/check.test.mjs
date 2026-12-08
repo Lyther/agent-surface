@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -85,7 +86,61 @@ assert.deepEqual(targetCapabilities.targets.vscode.surfaces.instructions.paths, 
 
 // Every case below rewrites a tracked registry file, so it runs in a disposable checkout: neither
 // the rewrite nor an interrupted run can reach the shared one.
-const sandbox = disposableCheckout();
+const sandbox = disposableCheckout({ linkSubmodules: true });
+
+// F001: Retired or Git-ignored skills and companions (even unreadable local overlays like
+// 000 files or local .vscode/ editor settings) must be filtered before opening/copying.
+{
+  const legacySkillDir = path.join(sandbox.root, "skills", "ops-server");
+  const legacySkillFile = path.join(legacySkillDir, "SKILL.md");
+  const legacyCompanion = path.join(legacySkillDir, "notes.md");
+  const devFixVscodeDir = path.join(sandbox.root, "skills", "dev-fix", ".vscode");
+  const devFixSettings = path.join(devFixVscodeDir, "settings.json");
+  const destDir = mkdtempSync(ownTmp("f001-ops-server-"));
+  const devDest = mkdtempSync(ownTmp("f001-dev-"));
+  mkdirSync(legacySkillDir, { recursive: true });
+  writeFileSync(legacySkillFile, "---\nname: ops-server\ndescription: \"Legacy private server skill.\"\n---\nSecret ops steps.\n");
+  writeFileSync(legacyCompanion, "Local notes\n");
+  mkdirSync(devFixVscodeDir, { recursive: true });
+  writeFileSync(devFixSettings, "{\"editor.tabSize\":3}\n");
+  try {
+    assert.equal(sandbox.run(["check"]).trim(), "check: ok");
+    const listed = JSON.parse(sandbox.run(["skills", "--json"]));
+    assert.equal(listed.skills.some((skill) => skill.name === "ops-server"), false, "gitignored skills/ops-server must not appear in skills --json");
+    assert.match(sandbox.run(["build", "--target", "codex"]), /^codex: \d+ outputs rendered/m);
+    assert.equal(existsSync(path.join(sandbox.root, "dist", "codex", ".agents", "skills", "ops-server", "SKILL.md")), false, "gitignored skills/ops-server must not leak into codex build");
+    assert.equal(existsSync(path.join(sandbox.root, "dist", "codex", ".agents", "skills", "dev-fix", ".vscode", "settings.json")), false, "gitignored companion .vscode/settings.json must not leak into codex build");
+    sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", destDir], { env: { ...process.env, HOME: destDir, USERPROFILE: destDir } });
+    assert.equal(existsSync(path.join(destDir, ".agents", "skills", "ops-server", "SKILL.md")), false, "gitignored skills/ops-server must not leak into codex install");
+    assert.equal(existsSync(path.join(destDir, ".agents", "skills", "dev-fix", ".vscode", "settings.json")), false, "gitignored companion .vscode/settings.json must not leak into codex install");
+
+    if (process.platform !== "win32") {
+      chmodSync(legacyCompanion, 0o000);
+      try {
+        const listedWithUnreadableCompanion = JSON.parse(sandbox.run(["skills", "--json"]));
+        assert.equal(listedWithUnreadableCompanion.skills.some((skill) => skill.name === "ops-server"), false);
+        sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", devDest], { env: { ...process.env, HOME: devDest, USERPROFILE: devDest } });
+      } finally {
+        chmodSync(legacyCompanion, 0o600);
+      }
+
+      chmodSync(legacySkillFile, 0o000);
+      try {
+        const listedWithUnreadableBody = JSON.parse(sandbox.run(["skills", "--json"]));
+        assert.equal(listedWithUnreadableBody.skills.some((skill) => skill.name === "ops-server"), false);
+        assert.equal(sandbox.run(["check"]).trim(), "check: ok");
+        sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", devDest], { env: { ...process.env, HOME: devDest, USERPROFILE: devDest } });
+      } finally {
+        chmodSync(legacySkillFile, 0o600);
+      }
+    }
+  } finally {
+    rmSync(legacySkillDir, { recursive: true, force: true });
+    rmSync(devFixVscodeDir, { recursive: true, force: true });
+    rmSync(destDir, { recursive: true, force: true });
+    rmSync(devDest, { recursive: true, force: true });
+  }
+}
 
 // renders validation: registry must not claim a surface token that no producer emits
 const targetsRegistryPath = path.join(sandbox.root, "src", "registry", "targets.json");

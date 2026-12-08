@@ -86,10 +86,17 @@ def arm_entry(p: Params, row: dict) -> dict:
     return p.arms.get(f"{row['host']}-{row['profile']}") or {}
 
 
+def is_cohort_row(row: dict, cohort: str) -> bool:
+    """True for rows belonging to `cohort`, excluding measurement-only probes (`--purpose`)."""
+    return row.get("prereg") == cohort and not row.get("purpose")
+
+
 def check_rows(rows: list[dict], p: Params) -> None:
     """Rows that ran carry the arm hash the freeze names, and the outcome rows say the asset is installed exactly in the arm that has it."""
     problems = []
     for row in rows:
+        if row.get("purpose"):
+            continue
         entry = arm_entry(p, row)
         if "arm_sha256" in row and row["arm_sha256"] != entry.get("arm_sha256"):
             problems.append(f"{row['host']}-{row['profile']}: arm_sha256 differs from the frozen one")
@@ -356,7 +363,7 @@ def misrouting_matrix(rows: list[dict], p: Params) -> list[dict]:
 
 
 def trigger_rows(rows: list[dict], p: Params, splits: tuple[str, ...]) -> dict[str, list[dict]]:
-    mine = [r for r in rows if r.get("prereg") == p.trigger["cohort"] and r.get("split") in splits]
+    mine = [r for r in rows if is_cohort_row(r, p.trigger["cohort"]) and r.get("split") in splits]
     return {host: [r for r in mine if r["host"] == host and target_ok(r, host, p)] for host in p.trigger["skills"]}
 
 
@@ -467,7 +474,7 @@ def outcome_host(host: str, rows: list[dict], p: Params) -> dict:
 
 
 def outcome_report(rows: list[dict], p: Params) -> dict:
-    mine = [r for r in rows if r.get("prereg") == p.outcome["cohort"]]
+    mine = [r for r in rows if is_cohort_row(r, p.outcome["cohort"])]
     return {host: outcome_host(host, [r for r in mine if r["host"] == host], p) for host in p.outcome["scenarios"]}
 
 
@@ -515,8 +522,8 @@ def sensitivity_filters(p: Params) -> dict:
 
 def sensitivity(rows: list[dict], p: Params) -> dict:
     """Labelled sensitivity tables; none replaces the primary. (iv) is the `stage1_only` interval of every primary comparison; (vi) is the per-host layout."""
-    trigger_all = [r for r in rows if r.get("prereg") == p.trigger["cohort"]]
-    outcome_all = [r for r in rows if r.get("prereg") == p.outcome["cohort"]]
+    trigger_all = [r for r in rows if is_cohort_row(r, p.trigger["cohort"])]
+    outcome_all = [r for r in rows if is_cohort_row(r, p.outcome["cohort"])]
     out = {}
     for name, keep in sensitivity_filters(p).items():
         out[name] = {"trigger": trigger_report(keep(trigger_all, False), p), "outcome": outcome_report(keep(outcome_all, True), p)}
@@ -531,8 +538,8 @@ def trigger_arm(p: Params):
 
 def analyse(rows: list[dict], p: Params) -> dict:
     check_rows(rows, p)
-    trigger = [r for r in rows if r.get("prereg") == p.trigger["cohort"]]
-    outcome = [r for r in rows if r.get("prereg") == p.outcome["cohort"]]
+    trigger = [r for r in rows if is_cohort_row(r, p.trigger["cohort"])]
+    outcome = [r for r in rows if is_cohort_row(r, p.outcome["cohort"])]
     return {
         "prereg": p.prereg, "queries_sha256": p.queries_sha256,
         "rows": {"trigger": len(trigger), "outcome": len(outcome), "other_cohorts_ignored": len(rows) - len(trigger) - len(outcome)},

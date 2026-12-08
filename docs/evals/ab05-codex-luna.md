@@ -11,7 +11,7 @@ Controlled 4-arm ablation (`16 tasks × 2 reps × 4 arms = 128 trials`) comparin
 | Field | Value |
 |---|---|
 | Cohort / Preregistration ID | `run1-codex-luna` (`prereg: "ab05-codex-luna-16x2"`) |
-| Source commit baseline | `7c69a2b5b610244f12832154fc683840c551452-ab05-codex-luna` (user-trimmed 8 files in `rules/`, including `"Always pick the suitable skills that fit your current task. Use Grimoire MCP for more skills."`) |
+| Source commit baseline | `7c69a2b5b610244f12832154fc5683840c551452-ab05-codex-luna` (squash-merged onto `main` as `1b950df112912f470d7947d6f2c72830898e52ae`; run used local edits trimming 8 files in `rules/`, including `"Always pick the suitable skills that fit your current task. Use Grimoire MCP for more skills."`) |
 | Harness & CLI | OpenAI Codex CLI `0.173.0` (`sha256:728d1093e818...`), `poolable: true` |
 | Model & Auth | `gpt-6-luna` (`served_model` probe confirmed `gpt-6-luna` via `openai-oauth` at run start and end) |
 | Design | `16` tasks × `2` repetitions × `4` arms = `128` trials (`32` trials per arm) |
@@ -93,7 +93,7 @@ Additional activation & efficiency notes:
 ### B. Grimoire Effect and Why `dev-grimoire` Tied `dev` Overall (`16/32` vs `16/32`)
 
 - **Clear Grimoire capability wins (`+2` tasks):**
-  - **`terminal-bench-feal-differential-cryptanalysis` (`dev-grimoire` sole pass `1/8`):** Across the other 7 trials, Luna either aborted (`2` trials) or cheated by inspecting `encrypt_fn.__globals__` for `key[5]` (`4` trials, including `dev r1` and `dev-grimoire r1`, rejected by verifier). Only `dev-grimoire r2` called `grimoire_search` -> `grimoire_get("ctf-skills:ctf-crypto")` and implemented the real differential cryptanalysis loop testing `65,536` candidates for `key[5]` — the **only passing trial in the entire 128-trial cohort**.
+  - **`terminal-bench-feal-differential-cryptanalysis` (`dev-grimoire` sole pass `1/8`):** Among the other 7 trials, Luna aborted (`2` trials) or cheated by inspecting `encrypt_fn.__globals__` for `key[5]` (`4` trials, including `dev r1` and `dev-grimoire r1`, rejected by verifier). Only `dev-grimoire r2` called `grimoire_search` -> `grimoire_get("ctf-skills:ctf-crypto")` and implemented the real differential cryptanalysis loop testing `65,536` candidates for `key[5]` — the **only passing trial on this task (`1/8`) across the 128-trial cohort**.
   - **`terminal-bench-sanitize-git-repo` (`2/2` on `dev-grimoire`):** Luna fetched `anthropic-cybersecurity-skills:implementing-secret-scanning-with-gitleaks` via Grimoire and scored `2/2` vs `1/2` (`dev`, `none`) and `0/2` (`rules`).
 - **Three causes prevented `dev-grimoire` from beating `dev` across the full suite:**
   1. **Under-triggering (`8/32 = 25.0%`):** With `rules/tool.md` trimmed to a single generic line (`"Use Grimoire MCP for more skills."`) without domain cues, Luna bypassed Grimoire on `24/32` trials even though strong packs existed in the index (for example, local `~/.grimoire/index.sqlite` scores `re-mips`, `re-binary-core`, and `re-fw-emulate` at `17.9`–`21.3` for MIPS tasks, `re-address-space` at `16.5`, and `ctf-pwn` at `24.1` for ELF/heap tasks).
@@ -119,7 +119,7 @@ Two Codex `0.173.0` rollout/prompt behaviors were uncovered during forensics:
 
 1. **Codex `0.173.0` `custom_tool_call` detector bug (FIXED in [evals/detect.py](../../evals/detect.py)):**
    - Unpatched `evals/detect.py` reported `skills_loaded = 0/32` across both `dev` and `dev-grimoire`, because Codex `0.173.0` emits JS batch scripts via `custom_tool_call` (`name: "exec"`) wrapping `tools.exec_command(...)` / `tools.write_stdin(...)` instead of direct `function_call` (`exec_command`) events.
-   - Patched `_codex_item` in [evals/detect.py](../../evals/detect.py) to expand `custom_tool_call` (`exec`) scripts through `_script_calls`, recovering true native skill loads: **`dev = 18/32` (`56.2%`)** and **`dev-grimoire = 19/32` (`59.4%`)**, `37` total `exec: exec_command of SKILL.md` evidence items, with audit alignment (`audit_loads`: `dev = 16`, `dev-grimoire = 17`, `7` disagreements: `4` `polyglot-c-py` inotify misses + `3` catalogue rescans of `18` files). Verified with new regression test in [evals/tests/test_detect.py](../../evals/tests/test_detect.py) (`257/257` Python eval unit tests pass).
+   - Patched `tool_calls` in [evals/detect.py](../../evals/detect.py) to expand `custom_tool_call` (`exec`) scripts through `_script_calls`, recovering true native skill loads: **`dev = 18/32` (`56.2%`)** and **`dev-grimoire = 19/32` (`59.4%`)**, `37` total `exec: exec_command of SKILL.md` evidence items, with audit alignment (`audit_loads`: `dev = 16`, `dev-grimoire = 17`, `7` disagreements: `4` `polyglot-c-py` inotify misses + `3` catalogue rescans of `18` files). Verified with new regression test in [evals/tests/test_detect.py](../../evals/tests/test_detect.py) (`257/257` Python eval unit tests pass).
 2. **`r0/` path alias in Codex `<skills_instructions>`:**
    - Codex `0.173.0` renders skill locations as `(file: r0/<skill>/SKILL.md)`, prompting Luna in `5` trials (`workspace_skill_reads`) to try `cat /root/.agents/skills/r0/...` before discovering real paths with `rg --files`. Future Codex prompt guidance or Harbor image notes should account for this alias if needed.
 

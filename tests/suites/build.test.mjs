@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
@@ -171,6 +172,21 @@ for (const target of [
     targetFiles.some((file) => file.includes(`${path.sep}archify${path.sep}assets${path.sep}template.html`)),
     true,
     `${target}: optional archify template missing`,
+  );
+  assert.equal(
+    targetFiles.some((file) => file.includes(`${path.sep}archify${path.sep}story${path.sep}brand.svg`)),
+    true,
+    `${target}: optional archify story brand SVG missing`,
+  );
+  assert.equal(
+    targetFiles.some((file) => file.includes(`${path.sep}archify${path.sep}modules${path.sep}code-analysis${path.sep}vendor${path.sep}deps.cjs`)),
+    true,
+    `${target}: optional archify code-analysis vendor deps.cjs missing`,
+  );
+  assert.equal(
+    targetFiles.some((file) => file.includes(`${path.sep}archify${path.sep}modules${path.sep}code-analysis${path.sep}vendor${path.sep}typescript.cjs`)),
+    true,
+    `${target}: optional archify code-analysis vendor typescript.cjs missing`,
   );
 }
 
@@ -459,6 +475,67 @@ if (process.platform !== "win32" && existsSync(externalScriptRoot)) {
   assert.ok(installedSkill, "the external skill installs under --dest");
   assert.equal(modeOf(installedSkill), 0o755, "an installed external companion stays executable");
   assert.equal(modeOf(path.join(path.dirname(path.dirname(installedSkill)), "SKILL.md")), 0o644, "an installed external document stays 0644");
+}
+
+// F013: An installed Archify skill must pass its own doctor check and attach a story end-to-end
+// without missing packaged assets such as story/brand.svg.
+if (existsSync(externalScriptRoot)) {
+  const workDir = ownTempRoot("archify-e2e")("run");
+  const instDir = path.join(workDir, "inst");
+  mkdirSync(workDir, { recursive: true });
+  try {
+    const res = status(["install", "--target", "codex", "--category", "external", "--no-mcps", "--dest", instDir]);
+    assert.equal(res.status, 0, `codex external install failed:\n${res.stdout}\n${res.stderr}`);
+    const archifyCli = path.join(instDir, ".agents", "skills", "archify", "bin", "archify.mjs");
+    execFileSync(process.execPath, [archifyCli, "doctor"], { cwd: workDir, encoding: "utf8" });
+
+    const nativeHtml = path.join(workDir, "native.html");
+    const briefJson = path.join(workDir, "brief.json");
+    const storyHtml = path.join(workDir, "story.html");
+    execFileSync(process.execPath, [
+      archifyCli,
+      "render",
+      "architecture",
+      path.join(externalScriptRoot, "examples", "checkout-ledger.architecture.json"),
+      nativeHtml,
+    ], { cwd: workDir, encoding: "utf8" });
+    execFileSync(process.execPath, [archifyCli, "story", "draft", nativeHtml, briefJson], { cwd: workDir, encoding: "utf8" });
+    const drafted = JSON.parse(readFileSync(briefJson, "utf8"));
+    drafted.title = "Checkout ledger flow";
+    drafted.intro = "Follow the checkout request through payment authorization and durable ledger commit.";
+    drafted.outro = "Each step keeps payment state and ledger entries consistent.";
+    drafted.scenes = (drafted.scenes || []).slice(0, 1).map((scene, si) => ({
+      ...scene,
+      title: scene.title || `Scene ${si + 1}`,
+      points: (scene.points || []).slice(0, 1).map((point, pi) => ({
+        ...point,
+        title: point.title || `Step ${pi + 1}`,
+        text: "Validate request state before appending to the ledger.",
+        caption: "Request state is validated.",
+      })),
+    }));
+    writeFileSync(briefJson, `${JSON.stringify(drafted, null, 2)}\n`);
+    const attached = JSON.parse(execFileSync(process.execPath, [archifyCli, "story", "attach", nativeHtml, briefJson, storyHtml, "--json"], {
+      cwd: workDir,
+      encoding: "utf8",
+    }));
+    assert.equal(attached.ok, true, "installed Archify story attach succeeds");
+    assert.ok(statSync(storyHtml).size > 100_000, "installed Archify story attach writes complete HTML");
+
+    // F020: Code Analysis prepare must also succeed directly from the installed Archify skill copy.
+    const sampleRepo = path.join(workDir, "sample-repo");
+    const analysisOut = path.join(workDir, "analysis-out");
+    mkdirSync(sampleRepo, { recursive: true });
+    writeFileSync(path.join(sampleRepo, "index.ts"), "export const square = (n: number) => n * n;\n");
+    writeFileSync(path.join(sampleRepo, "tsconfig.json"), '{"compilerOptions":{"strict":true},"include":["*.ts"]}\n');
+    execFileSync(process.execPath, [archifyCli, "code-analysis", "prepare", sampleRepo, "--out", analysisOut, "--language", "ts"], {
+      cwd: workDir,
+      encoding: "utf8",
+    });
+    assert.ok(statSync(path.join(analysisOut, "analysis", "repo.analysis.html")).size > 10_000, "installed Archify code-analysis prepare writes HTML report");
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
 }
 
 console.log("build: ok");

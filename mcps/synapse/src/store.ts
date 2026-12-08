@@ -341,7 +341,7 @@ export class Store implements IStore {
     const db = this.rwDb(q.projectDbPath);
     db.prepare("DELETE FROM locks WHERE expires_at <= ?").run(now);
     const rows = (q.globFilter
-      ? db.prepare("SELECT glob,agent_id,acquired_at,expires_at FROM locks WHERE glob LIKE ? ORDER BY glob").all(`%${q.globFilter}%`)
+      ? db.prepare("SELECT glob,agent_id,acquired_at,expires_at FROM locks WHERE instr(glob, ?) > 0 ORDER BY glob").all(q.globFilter)
       : db.prepare("SELECT glob,agent_id,acquired_at,expires_at FROM locks ORDER BY glob").all()) as unknown as LockRow[];
     return rows.map(rowToLock);
   }

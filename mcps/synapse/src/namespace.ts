@@ -53,5 +53,6 @@ export function resolveNamespaces(opts?: { namespace?: string; cwd?: string; dbD
 
 /** Resolve an explicit cross-project ref (a path) to its project DB file (read-only use). */
 export function resolveProjectRef(ref: string, dbDir?: string): string {
-  return join(dbDirOf(dbDir), `${hashKey(projectKey(ref))}.sqlite`);
+  const trimmed = ref.trim();
+  return join(dbDirOf(dbDir), `${hashKey(canonicalRoot(trimmed || ref))}.sqlite`);
 }

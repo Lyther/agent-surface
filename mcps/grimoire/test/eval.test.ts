@@ -178,14 +178,14 @@ test("hack-skills pack: direct retrieval and only expected skips", { skip: exist
   } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-// Held-out gate across every served pack. The 52 requests were written by a separate agent that
-// never saw the index, so their wording owes nothing to skill names; two independent raters graded
-// every pooled candidate (exact agreement 91.6%, useful-vs-not kappa 0.86) and the lower grade was
-// kept. "useful" holds the ids graded 1 (partial) or 2 (direct); a request with none is uncovered.
-// Measured with the shipped query: a useful skill in the top 5 for 40/42 covered requests and a
-// direct one for 30/33. The conjunctive query it replaced managed 11/42 and 10/33, returning
-// nothing at all for 29 covered requests. Tuning against this set ends its held-out status, so a
-// change that does should say so and freeze a fresh set.
+// Multi-pack retrieval regression gate (52 cases: 41 covered [37 direct, 4 partial], 11 uncovered)
+// over every served pack. Retains 28 cases from the original 2026-10-16 blind-graded 5-pack
+// held-out study (docs/contracts/grimoire-evaluation.md: two independent raters at 91.6% exact
+// agreement / kappa 0.86; 40/42 useful@5 and 30/33 direct@5 vs 11/42 and 10/33 for the conjunctive
+// baseline) and adds 24 manually authored pack-coverage cases following pack expansion and pruning
+// (`ctf-skills`, `anthropic-cybersecurity-skills`, `tech-leads-club`). Because 24/52 cases were
+// authored with knowledge of the expanded pack catalog, this fixture serves as a cross-pack
+// regression floor rather than a pure blind held-out set; freeze a fresh set for held-out claims.
 interface HeldOutCase { id: string; query: string; class: "direct" | "partial" | "uncovered"; useful: Record<string, number> }
 const USEFUL5_FLOOR = 0.85;
 const DIRECT5_FLOOR = 0.80;

@@ -1174,6 +1174,35 @@ if (process.platform !== "win32") {
   }
 }
 
+// F006: Deleting and restoring an executable helper inside an existing directory under strict
+// umasks (0177 / 0037) reconciles execute bits on first restore so the helper runs immediately and
+// the second identical install stays a zero-change no-op.
+if (process.platform !== "win32") {
+  for (const [mask, expectedMode] of [[0o177, 0o700], [0o037, 0o750]]) {
+    const dest = ownTmp(`umask-restore-${mask.toString(8)}`);
+    rmSync(dest, { recursive: true, force: true });
+    const args = ["install", "--target", "codex", "--category", "external", "--no-mcps", "--dest", dest];
+    const binary = path.join(dest, ".agents", "skills", "archify", "bin", "archify.mjs");
+    run(args);
+    rmSync(binary);
+    const previousUmask = process.umask(mask);
+    try {
+      const restored = run(args);
+      assert.match(restored, /^ {2}permission changes: 0$/m, `umask ${mask.toString(8)}: initial restore does not separately count permission changes`);
+      assert.equal(statSync(binary).mode & 0o777, expectedMode, `umask ${mask.toString(8)}: restored helper gets reconciled executable mode`);
+      const help = execFileSync(binary, ["--help"], { encoding: "utf8" });
+      assert.match(help, /archify/i, `umask ${mask.toString(8)}: restored helper executes immediately`);
+      const repeat = run(args);
+      assert.match(repeat, /^ {2}wrote: 0$/m);
+      assert.match(repeat, /^ {2}permission changes: 0$/m, `umask ${mask.toString(8)}: repeat install reports zero permission drift`);
+      assert.equal(statSync(binary).mode & 0o777, expectedMode);
+    } finally {
+      process.umask(previousUmask);
+      rmSync(dest, { recursive: true, force: true });
+    }
+  }
+}
+
 // The repeat preview must equal the apply. The first-party launchers here are env-shebang scripts, so
 // apply wires them through the env launcher; a preview planned without that wiring counted a config
 // merge that apply then discarded.
@@ -2486,6 +2515,27 @@ if (process.platform !== "win32") {
   } finally {
     rmSync(dest, { recursive: true, force: true });
   }
+
+  // F014: Synapse hook writes preserve stricter existing settings/hook permissions (e.g. 0600) across hosts.
+  for (const fx of [
+    { target: "claude-code", args: ["--scope", "user"], rel: path.join(".claude", "settings.json"), body: '{"attribution":{"commit":"","pr":""},"permissions":{"allow":["Read"]}}\n' },
+    { target: "codex", args: ["--scope", "user"], rel: path.join(".codex", "hooks.json"), body: "{}\n" },
+    { target: "droid", args: [], rel: path.join(".factory", "hooks.json"), body: "{}\n" },
+  ]) {
+    const dest = mkdtempSync(ownTmp(`hook-mode-${fx.target}-`));
+    try {
+      const file = path.join(dest, fx.rel);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, fx.body, { mode: 0o600 });
+      chmodSync(file, 0o600);
+      run(["install", "--target", fx.target, ...fx.args, "--dest", dest]);
+      assert.equal(statSync(file).mode & 0o777, 0o600, `${fx.target}: 0600 ${fx.rel} keeps its mode after Synapse hook write`);
+      assert.match(readFileSync(file, "utf8"), /synapse-hook/);
+      assert.deepEqual(readdirSync(path.dirname(file)).filter((name) => name.endsWith(".tmp")), [], `${fx.target}: no temporary file is left behind`);
+    } finally {
+      rmSync(dest, { recursive: true, force: true });
+    }
+  }
 }
 
 {
@@ -2831,6 +2881,62 @@ try {
     assert.match(result.stderr, /--no-mcps/, "the error names the switch");
     assert.match(result.stderr, new RegExp(selection.includes("mcps") ? "--category mcps" : "--service"), "the error names the conflicting option");
     assert.ok(!existsSync(path.join(noMcpsRoot, "conflict")), "a refused install writes nothing");
+  }
+
+  // F002: --no-mcps preserves owned MCP config bytes and ownership on retired-target cleanup routes
+  // and for historical/retired MCP server IDs on active routes.
+  {
+    const dest = path.join(noMcpsRoot, "retired-and-legacy");
+    mkdirSync(path.join(dest, ".openhands"), { recursive: true });
+    mkdirSync(path.join(dest, ".agent-surface"), { recursive: true });
+    const openhandsMcpPath = path.join(dest, ".openhands", "mcp.json");
+    const openhandsMcpRaw = `${JSON.stringify({
+      mcpServers: {
+        existing: { command: "keep" },
+        synapse: { command: "synapse-bridge" },
+        grimoire: { command: "grimoire-server" },
+        "legacy-mcp": { command: "legacy-bin" },
+      },
+    }, null, 2)}\n`;
+    writeFileSync(openhandsMcpPath, openhandsMcpRaw);
+    const openhandsManifest = {
+      target: "openhands",
+      scope: "user",
+      managed: [],
+      config_entries: [{ path: ".openhands/mcp.json", format: "mcpServers", ids: ["grimoire", "legacy-mcp", "synapse"] }],
+    };
+    writeFileSync(path.join(dest, ".agent-surface", "openhands-manifest.json"), `${JSON.stringify(openhandsManifest, null, 2)}\n`);
+
+    const claudeJsonPath = path.join(dest, ".claude.json");
+    const claudeJsonRaw = `${JSON.stringify({
+      mcpServers: {
+        existing: { command: "keep" },
+        synapse: { command: "synapse-bridge" },
+        "legacy-mcp": { command: "legacy-bin" },
+      },
+    }, null, 2)}\n`;
+    writeFileSync(claudeJsonPath, claudeJsonRaw);
+    writeFileSync(path.join(dest, ".agent-surface", "claude-code-manifest.json"), `${JSON.stringify({
+      target: "claude-code",
+      scope: "user",
+      managed: [],
+      config_entries: [{ path: ".claude.json", format: "mcpServers", ids: ["legacy-mcp", "synapse"] }],
+    }, null, 2)}\n`);
+
+    const home = emptyHome("retired-and-legacy");
+    const res = status(["install", "--target", "all", "--scope", "user", "--dest", dest, "--no-mcps"], { env: renderOnlyEnv(home) });
+    assert.equal(res.status, 0, `--no-mcps --target all exits 0\n${res.stdout}${res.stderr}`);
+    assert.deepEqual(readdirSync(home), [], "--no-mcps --target all leaves HOME empty");
+    assert.equal(readFileSync(openhandsMcpPath, "utf8"), openhandsMcpRaw, "retired OpenHands mcp.json survives --no-mcps");
+    const nextOpenhandsManifest = JSON.parse(readFileSync(path.join(dest, ".agent-surface", "openhands-manifest.json"), "utf8"));
+    assert.deepEqual(nextOpenhandsManifest.config_entries, openhandsManifest.config_entries, "retired OpenHands config_entries survive --no-mcps");
+    assert.equal(readFileSync(claudeJsonPath, "utf8"), claudeJsonRaw, "live route keeps both registered and legacy MCP entries under --no-mcps");
+    const nextClaudeManifest = JSON.parse(readFileSync(path.join(dest, ".agent-surface", "claude-code-manifest.json"), "utf8"));
+    assert.deepEqual(
+      nextClaudeManifest.config_entries.find((e) => e.path === ".claude.json")?.ids,
+      ["legacy-mcp", "synapse"],
+      "live route retains legacy MCP ownership under --no-mcps",
+    );
   }
 }
 

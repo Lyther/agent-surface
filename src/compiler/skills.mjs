@@ -4,23 +4,33 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { directDirectories, filesUnder } from "./fs-tree.mjs";
 import { parseSimpleFrontmatter } from "./commands.mjs";
+import { gitIgnoredPaths } from "./proc.mjs";
 import { relative, root } from "./registry.mjs";
 
 // A skill is a directory, so it may carry the material its SKILL.md references. Companion files are
 // admitted by the same extension allowlist the external packs use and read as UTF-8 text: what ships
 // is reviewable source, and binary assets are simply not carried rather than carried unverified. A bare
 // NOTICE is admitted because Apache-2.0 requires a redistribution to carry the work's NOTICE file.
-export const SKILL_RESOURCE_EXTENSIONS = [".md", ".mdx", ".json", ".yaml", ".yml", ".toml", ".txt", ".html", ".css", ".sh", ".py", ".js", ".mjs", ".ts", ".ps1", "LICENSE", "NOTICE"];
+export const SKILL_RESOURCE_EXTENSIONS = [".md", ".mdx", ".json", ".yaml", ".yml", ".toml", ".txt", ".html", ".css", ".svg", ".sh", ".py", ".js", ".cjs", ".mjs", ".ts", ".ps1", "LICENSE", "NOTICE"];
+
+function toRepoPosix(file) {
+  return path.relative(root, file).split(path.sep).join("/");
+}
+
+function insideRepo(dir) {
+  const rel = path.relative(root, dir);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
 
 export async function readSkills() {
-  return readSkillsUnder(path.join(root, "skills"));
+  return readSkillsUnder(path.join(root, "skills"), { filterIgnored: true });
 }
 
 export async function readPackSkills(packSkillRoot = path.join(root, "packs", "agent-surface", "skills")) {
-  return readSkillsUnder(packSkillRoot);
+  return readSkillsUnder(packSkillRoot, { filterIgnored: insideRepo(packSkillRoot) });
 }
 
-async function readSkillsUnder(skillRoot) {
+async function readSkillsUnder(skillRoot, { filterIgnored = false } = {}) {
   const skills = [];
 
   let directories;
@@ -31,8 +41,17 @@ async function readSkillsUnder(skillRoot) {
     throw error;
   }
 
+  let ignored = new Set();
+  if (filterIgnored && directories.length > 0) {
+    const probes = directories.flatMap((dir) => [`${toRepoPosix(dir)}/`, toRepoPosix(path.join(dir, "SKILL.md"))]);
+    ignored = gitIgnoredPaths(probes);
+  }
+
   for (const directory of directories) {
     const file = path.join(directory, "SKILL.md");
+    if (filterIgnored && (ignored.has(`${toRepoPosix(directory)}/`) || ignored.has(toRepoPosix(file)))) {
+      continue;
+    }
     let text;
     try {
       text = await readFile(file, "utf8");
@@ -40,16 +59,21 @@ async function readSkillsUnder(skillRoot) {
       if (error.code === "ENOENT") continue;
       throw error;
     }
-    skills.push({ ...parseSkill(file, text), resources: await readSkillResources(directory, file) });
+    skills.push({ ...parseSkill(file, text), resources: await readSkillResources(directory, file, { filterIgnored }) });
   }
 
   return skills.sort((left, right) => left.name.localeCompare(right.name));
 }
 
-async function readSkillResources(directory, skillFile) {
+async function readSkillResources(directory, skillFile, { filterIgnored = false } = {}) {
+  const candidates = await filesUnder(directory, SKILL_RESOURCE_EXTENSIONS, {
+    shouldSkipDir: filterIgnored ? (dir) => gitIgnoredPaths([`${toRepoPosix(dir)}/`]).size > 0 : undefined,
+  });
+  const ignored = filterIgnored ? gitIgnoredPaths(candidates.map(toRepoPosix)) : new Set();
   const resources = [];
-  for (const file of await filesUnder(directory, SKILL_RESOURCE_EXTENSIONS)) {
+  for (const file of candidates) {
     if (file === skillFile) continue;
+    if (filterIgnored && ignored.has(toRepoPosix(file))) continue;
     // POSIX separators: this is the path the skill body references and the suffix of the installed
     // output, so it must read the same way on every platform.
     const resourcePath = path.relative(directory, file).split(path.sep).join("/");

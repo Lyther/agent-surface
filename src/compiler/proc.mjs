@@ -1,6 +1,7 @@
 // Subprocess helpers: version probes + git queries. Thin wrappers over spawnSync so callers
 // don't repeat encoding/cwd/error handling.
 import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import { root } from "./registry.mjs";
 
@@ -45,7 +46,16 @@ export function gitIgnoredPaths(paths) {
     cwd: root,
     encoding: "utf8",
   });
-  if (topLevel.status !== 0 || path.resolve(topLevel.stdout.trim()) !== path.resolve(root)) {
+  if (topLevel.status !== 0) return new Set();
+  let topReal;
+  let rootReal;
+  try {
+    topReal = realpathSync(topLevel.stdout.trim());
+    rootReal = realpathSync(root);
+  } catch {
+    return new Set();
+  }
+  if (topReal !== rootReal) {
     return new Set();
   }
   const result = spawnSync("git", ["check-ignore", "--stdin", "-z"], {

@@ -1,6 +1,7 @@
 """Detector tests: fixtures are trimmed real control trajectories (SQ0.2) plus constructed workspace-read cases."""
 
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -315,6 +316,80 @@ class Constructed(unittest.TestCase):
             self.assertEqual(neg["audit_loads"], [])
             self.assertEqual(neg["disagreements"], [])
             self.assertIsNone(neg["first_load"])
+
+    def test_shell_non_read_mentions_do_not_count_as_loads_while_real_readers_do(self):
+        installed_path = f"/root/{SKILL_DIRS['codex']}/qa-review/SKILL.md"
+        for cmd in (
+            f"test -f {installed_path}",
+            f"[ -e {installed_path} ]",
+            f"ls -l {installed_path}",
+            f"stat {installed_path}",
+            f"echo {installed_path}",
+            f"realpath {installed_path}",
+            f"cd /root/{SKILL_DIRS['codex']}/qa-review && ls -l SKILL.md",
+            "ls -l /app/skills/dev-fix/SKILL.md",
+            f"python3 -c 'import sys; print(sys.argv[1])' {installed_path}",
+            f"python3 -c 'print(\"{installed_path}\")'",
+            f"find {installed_path} -type f",
+            f"git status {installed_path}",
+        ):
+            got = verdict(self.attempt("codex", [("exec_command", {"cmd": cmd, "workdir": "/app"})]), "codex")
+            self.assertEqual(got["loaded"], [], f"non-read command should not count as load: {cmd}")
+            self.assertEqual(got["workspace_skill_reads"], [], f"non-read command should not count as workspace read: {cmd}")
+
+        for cmd in (
+            f"cat {installed_path}",
+            f"sed -n '1,40p' {installed_path}",
+            f"head -5 {installed_path}",
+            f"tail -n 20 {installed_path}",
+            f"nl {installed_path}",
+            f"awk '1' {installed_path}",
+            f"rg '.' {installed_path}",
+            f"python3 -c \"print(open('{installed_path}').read())\"",
+            f"find {installed_path} -type f -exec cat '{{}}' +",
+            f"git diff --no-index /dev/null {installed_path}",
+            f"cat < {installed_path}",
+            f"bash -lc 'cat {installed_path}'",
+            f"test -f {installed_path} && cat {installed_path}",
+            f"cd /root/{SKILL_DIRS['codex']}/qa-review && cat SKILL.md",
+        ):
+            got = verdict(self.attempt("codex", [("exec_command", {"cmd": cmd, "workdir": "/app"})], opens=[(1002.0, "qa-review")]), "codex")
+            self.assertEqual(got["loaded"], ["qa-review"], f"real reader should count as load: {cmd}")
+
+        # Without inotify open, find -exec cat and git diff still recognize content reading; script print does not.
+        for cmd in (
+            f"find {installed_path} -type f -exec cat '{{}}' +",
+            f"git diff --no-index /dev/null {installed_path}",
+        ):
+            got = verdict(self.attempt("codex", [("exec_command", {"cmd": cmd, "workdir": "/app"})]), "codex")
+            self.assertEqual(got["loaded"], ["qa-review"], f"reader command without audit open should still count: {cmd}")
+        got_py_print = verdict(
+            self.attempt("codex", [("exec_command", {"cmd": f"python3 -c 'import sys; print(sys.argv[1])' {installed_path}", "workdir": "/app"})], opens=[(1002.0, "qa-review")]),
+            "codex",
+        )
+        # Unknown/ambiguous inline scripts only fall back to audit when opened; without open, rejected above.
+        self.assertEqual(got_py_print["loaded"], ["qa-review"])
+
+        unknown = f"myprobe {installed_path}"
+        self.assertEqual(verdict(self.attempt("codex", [("exec_command", {"cmd": unknown, "workdir": "/app"})]), "codex")["loaded"], [])
+        self.assertEqual(verdict(self.attempt("codex", [("exec_command", {"cmd": unknown, "workdir": "/app"})], opens=[(1002.0, "qa-review")]), "codex")["loaded"], ["qa-review"])
+
+    def test_positive_control_verifiers_match_current_dev_fix_body_only_heading(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        skill_text = (repo_root / "skills" / "dev-fix" / "SKILL.md").read_text()
+        assert skill_text.startswith("---\n")
+        _, frontmatter, body = skill_text.split("---\n", 2)
+        for control in ("use-by-name", "use-by-file"):
+            instruction = (repo_root / "evals" / "scenarios" / "controls" / control / "instruction.md").read_text()
+            test_sh = (repo_root / "evals" / "scenarios" / "controls" / control / "tests" / "test.sh").read_text()
+            match = re.search(r'grep -q "([^"]+)"', test_sh)
+            self.assertIsNotNone(match, f"{control}: missing grep -q pattern in test.sh")
+            marker = match.group(1)
+            self.assertIn(marker, body, f"{control}: verifier marker {marker!r} missing from dev-fix SKILL.md body")
+            self.assertNotIn(marker, frontmatter, f"{control}: verifier marker {marker!r} must stay absent from frontmatter")
+            self.assertIn("Phase 2", instruction)
+            self.assertIn("Phase 2: Lock Regression Test & Original Case", body)
+            self.assertRegex("Phase 2: Lock Regression Test & Original Case", re.escape(marker))
 
 
 if __name__ == "__main__":

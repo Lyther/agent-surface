@@ -10,7 +10,7 @@ mcps/*/dist/
 .DS_Store
 *.log
 
-# Private skill and retired command source; neither belongs in the package payload.
+# Private command and retired skill source; neither belongs in the package payload.
 commands/ops-server.md
 skills/ops-server/
 

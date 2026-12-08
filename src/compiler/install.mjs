@@ -137,7 +137,7 @@ export async function install(args) {
   if (requestedMcps.length > 0) fail(`--no-mcps conflicts with --service ${requestedMcps.join(",")}: those are MCP servers, which --no-mcps excludes`);
   const excludeServices = noMcps ? new Set(mcpServiceIds) : undefined;
 
-  const planContext = { selectedTargets, allTargetsSelected, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices };
+  const planContext = { selectedTargets, allTargetsSelected, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, noMcps };
   let plans = await buildInstallPlans(planContext);
 
   // One credential plan drives interactive and headless installs. Reads existing values
@@ -290,7 +290,8 @@ async function buildInstallPlans(context) {
   const { selectedTargets, allTargetsSelected, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath } = context;
   const excludeServices = context.excludeServices ?? null;
   const launchWiring = context.launchWiring ?? null;
-  const options = { agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, launchWiring };
+  const noMcps = context.noMcps === true;
+  const options = { agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, launchWiring, noMcps };
   const selection = [];
   if (allTargetsSelected && scope === "user" && categoryFilter === null && optionalServices === null) {
     for (const [target, adapter] of Object.entries(retiredInstallTargets)) {
@@ -833,6 +834,11 @@ async function replaceLauncherFile(target, content, mode) {
   await replaceFile(target, content, mode);
 }
 
+async function replaceFilePreservingMode(target, content) {
+  const existing = await lstatIfExists(target);
+  await replaceFile(target, content, existing ? existing.mode & 0o777 : undefined);
+}
+
 // Replaced whole through a temporary file beside it, so a crash or a full disk leaves the previous or
 // the new content, never a torn file. Without a `mode` the new file gets the default one.
 async function replaceFile(target, content, mode) {
@@ -876,6 +882,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const optionalServices = options.optionalServices ?? null;
   const excludeServices = options.excludeServices ?? null;
   const launchWiring = options.launchWiring ?? null;
+  const noMcps = options.noMcps === true;
   const catalog = await exportableCatalog();
   const sourceKindsConfig = await readSourceKinds();
   const version = await packageVersion();
@@ -905,6 +912,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     optionalServices,
     excludeServices,
     launchWiring,
+    noMcps,
     envFilePath: options.envFilePath ?? null,
     documentsDir,
   };
@@ -1059,6 +1067,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     optionalServices,
     excludeServices,
     launchWiring,
+    noMcps,
     envFilePath: options.envFilePath ?? null,
   };
   // Only exact adapter-declared paths and formats authorize config cleanup.
@@ -1116,7 +1125,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     item.target,
   ])));
   const keptConfigRoutes = new Set([...liveConfigRoutes, ...handedRoutes.keys()]);
-  const pruneObsoleteConfigRoutes = !partialInstall;
+  const pruneObsoleteConfigRoutes = !partialInstall && !noMcps;
   if (pruneObsoleteConfigRoutes) {
     await addObsoleteConfigRouteMerges(
       configMerges,
@@ -1972,6 +1981,12 @@ async function applyInstallPlan(plan) {
     if (item.toMode !== undefined) {
       await chmod(item.output, item.toMode);
       permissionChanges += 1;
+    } else if (item.fromMode === undefined && item.mode !== undefined && (item.mode & 0o111) !== 0 && process.platform !== "win32") {
+      // Under umasks that leave read bits but strip execute bits (e.g. 0177 or 0037), apply the same
+      // effective execute-bit rule on creation/restoration so Run 1 and Run 2 agree without extra drift.
+      const created = (await lstat(item.output)).mode & 0o777;
+      const reconciled = reconcileExecuteBits(created, item.mode);
+      if (reconciled !== created) await chmod(item.output, reconciled);
     }
     written += 1;
   }
@@ -1994,7 +2009,7 @@ async function applyInstallPlan(plan) {
     await assertInstallPath(plan.installRoot, item.output, `hook config ${item.relativeOutput}`);
     await mkdir(path.dirname(item.output), { recursive: true });
     await assertInstallPath(plan.installRoot, item.output, `hook config ${item.relativeOutput}`);
-    await replaceFile(item.output, item.content);
+    await replaceFilePreservingMode(item.output, item.content);
     configMerges += 1;
   }
 
@@ -2023,7 +2038,7 @@ async function writeManifestFile(plan, manifest) {
   await assertInstallPath(plan.installRoot, plan.manifestPath, "manifest path");
   await mkdir(path.dirname(plan.manifestPath), { recursive: true });
   await assertInstallPath(plan.installRoot, plan.manifestPath, "manifest path");
-  await replaceFile(plan.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  await replaceFilePreservingMode(plan.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 // A pruned file can leave directories empty. Only directories beneath the deepest asset root that holds
@@ -2073,6 +2088,7 @@ async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
     replaceRootProperties: mcpConfig.replaceRootProperties ?? [],
     allowAbsoluteOutput: mcpConfig.allowAbsoluteOutput === true,
     excludeServices: context.excludeServices ?? null,
+    noMcps: Boolean(context.noMcps),
     safetyRoot,
   };
 }
@@ -2086,9 +2102,9 @@ async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategori
 
   const currentIds = merge.entries.map(([id]) => id).sort();
   const previousIds = previousConfigIds(previousConfigEntries, merge.relativeOutput, merge.format, pruneCategories, categories);
-  // A service excluded because its prerequisites failed this run is a pure no-op: not added (it is
-  // already absent from currentIds) and never pruned, so its existing config survives untouched.
-  const removeIds = previousIds.filter((id) => !currentIds.includes(id) && !merge.excludeServices?.has(id));
+  // A service excluded because its prerequisites failed this run, or any server under --no-mcps,
+  // is a pure no-op: not added and never pruned, so existing config survives untouched.
+  const removeIds = merge.noMcps ? [] : previousIds.filter((id) => !currentIds.includes(id) && !merge.excludeServices?.has(id));
   const { deleteIds, kept: keptMcpServers } = splitHeldConfigIds(heldConfigIds, merge.relativeOutput, merge.format, removeIds);
   const read = await readDestination(merge.output, `MCP config ${merge.relativeOutput}`);
   if (read.error) return { ...merge, action: "blocked", error: read.error };
@@ -2279,6 +2295,7 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
       : {},
     mcpEntries,
     excludeServices: options.excludeServices ?? null,
+    noMcps: Boolean(options.noMcps),
     assetCategories: mcpEntryAssetCategories(mcpEntries, await readAssetCategories()),
     safetyRoot: installRoot,
   };
@@ -2292,8 +2309,7 @@ async function applyConfigMerge(merge) {
   await assertInstallPath(merge.safetyRoot, merge.output, `config ${merge.relativeOutput}`);
   // A torn host config would block the rerun that finishes the install, so it is replaced whole, and
   // it keeps its mode: a private ~/.claude.json stays private.
-  const existing = await lstatIfExists(merge.output);
-  await replaceFile(merge.output, merge.content, existing ? existing.mode & 0o777 : undefined);
+  await replaceFilePreservingMode(merge.output, merge.content);
   return { changed: true };
 }
 
@@ -2306,8 +2322,8 @@ async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategor
 
   const currentMcpIds = merge.mcpEntries.map(([id]) => id).sort();
   const previousMcpIds = previousConfigIds(previousConfigEntries, merge.relativeOutput, merge.format, pruneCategories, categories);
-  // Never prune a service excluded for failed provisioning — leave its existing entry untouched.
-  const removeMcpIds = previousMcpIds.filter((id) => !currentMcpIds.includes(id) && !merge.excludeServices?.has(id));
+  // Never prune a service excluded for failed provisioning or under --no-mcps.
+  const removeMcpIds = merge.noMcps ? [] : previousMcpIds.filter((id) => !currentMcpIds.includes(id) && !merge.excludeServices?.has(id));
   const { deleteIds, kept: keptMcpServers } = splitHeldConfigIds(heldConfigIds, merge.relativeOutput, merge.format, removeMcpIds);
   const read = await readDestination(merge.output, `Kilo config ${merge.relativeOutput}`);
   if (read.error) return { ...merge, action: "blocked", error: read.error };

@@ -12,14 +12,15 @@ export async function files(dir, extensions) {
   return filesUnder(base, extensions);
 }
 
-export async function filesUnder(base, extensions) {
+export async function filesUnder(base, extensions, options = {}) {
   const out = [];
   const entries = await readdir(base, { withFileTypes: true });
   for (const entry of entries) {
     if (entry.name === ".git" || entry.name === "dist" || entry.name === "node_modules" || entry.name === ".agent-surface") continue;
     const full = path.join(base, entry.name);
     if (entry.isDirectory()) {
-      out.push(...(await filesUnder(full, extensions)));
+      if (await options.shouldSkipDir?.(full)) continue;
+      out.push(...(await filesUnder(full, extensions, options)));
       continue;
     }
     if (entry.isFile() && (extensions.includes(path.extname(full)) || extensions.includes(path.basename(full)))) {

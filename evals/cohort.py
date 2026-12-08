@@ -287,6 +287,9 @@ async def run_with_retries(run_once, first: int, halted=lambda: False) -> tuple[
         number += 1
 
 
+QUARANTINE_IDENTITY_KEYS = ("prereg", "purpose", "query_id", "query_class", "target_skill", "split")
+
+
 def finish_attempt(cell: tuple, image: dict, arm: dict, started: str, exit_code: int, out: Path, secrets: list[Secret], ledger: Path, seconds: float | None = None,
                    extra: dict | None = None, attempt_no: int = 1, known: frozenset[tuple[str, str]] = frozenset()) -> bool:
     """Scan the attempt's receipts, append its ledger row, and return True when the cohort must stop.
@@ -302,8 +305,9 @@ def finish_attempt(cell: tuple, image: dict, arm: dict, started: str, exit_code:
     hits = [hit for found, _ in scans for hit in found]
     echoes = [hit for _, found in scans for hit in found]
     if hits:
+        identity = {k: v for k, v in (extra or {}).items() if k in QUARANTINE_IDENTITY_KEYS and v is not None}
         row = {"scenario": scenario, "profile": profile, "host": host, "rep": rep, "status": "quarantined", "attempt_no": attempt_no,
-               "hits": len(hits), "hit_names": sorted({hit.name for hit in hits}), "ended": now()}
+               "hits": len(hits), "hit_names": sorted({hit.name for hit in hits}), "ended": now(), **identity}
     else:
         row = ledger_row(scenario, host, profile, rep, image, arm, started, exit_code, out / "jobs" / name, (extra or {}).get("target_skill"))
         row["attempt_no"] = attempt_no
@@ -392,6 +396,16 @@ def write_cohort(args, metadata: dict) -> None:
     (args.out / COHORT_FILE).write_text(json.dumps(metadata, indent=1) + "\n")
 
 
+def row_identity(args) -> dict:
+    """Preregistration cohort and probe labels carried onto every attempt, quarantine, and skip row."""
+    identity = {}
+    if args.purpose:
+        identity["purpose"] = args.purpose
+    if args.prereg:
+        identity["prereg"] = args.prereg
+    return identity
+
+
 def row_extra(args) -> dict:
     """Run-level ledger fields: the parallelism, and a purpose label (`timing-probe` rows stay out of outcome analysis)."""
     extra = {"concurrency": args.concurrency}
@@ -399,11 +413,7 @@ def row_extra(args) -> dict:
         extra["arms_together"] = True
     if args.timeouts_are_outcomes:
         extra["timeouts_are_outcomes"] = True
-    if args.purpose:
-        extra["purpose"] = args.purpose
-    if args.prereg:
-        extra["prereg"] = args.prereg
-    return extra
+    return {**extra, **row_identity(args)}
 
 
 def spend_reading(host: str, row: dict) -> int | None:
@@ -492,12 +502,23 @@ class SpendGate:
 
     def charge(self, reading: int | None) -> None:
         """Spend of an attempt that is retried: it holds no slot of its own, but its tokens are spent."""
-        self.spent += int(reading or self.reserve)
+        self.spent += int(reading if reading is not None else self.reserve)
 
     def settle(self, reading: int | None, ran: bool = True) -> None:
         """One admitted attempt is over. `ran` is False when it failed before the model did anything: it spent nothing."""
         self.pending -= 1
-        self.spent += int(reading or (self.reserve if ran else 0))
+        self.spent += int(reading if reading is not None else (self.reserve if ran else 0))
+
+
+def seed_spend(gate: SpendGate, host: str, rows: list[dict]) -> None:
+    """Restore spend already recorded in `ledger.jsonl` for `host` before resuming admission."""
+    for row in rows:
+        if row.get("host") != host or "skipped" in row or is_launch_failure(row):
+            continue
+        if row.get("status") == "quarantined":
+            gate.charge(None)
+        elif is_capacity_end(row) or row.get("seconds_agent") is not None:
+            gate.charge(spend_reading(host, row))
 
 
 # Basis (preregistration section 8, rules 3 and 4): two setup failures with one exception on a host separated a deterministic arm-extraction fault
@@ -610,20 +631,23 @@ async def main(args) -> None:
         sys.exit("; ".join(f"served-model probe of {h} named no model: {args.served_start[h].get('reason')}" for h in unnamed))
     write_cohort(args, cohort_metadata(prior, args.prereg, hosts, args.served_start, None))
     known = load_known(args.input_fingerprints) if args.input_fingerprints else frozenset()
+    prior_rows = list(map(json.loads, ledger.read_text().splitlines() if ledger.exists() else []))
     history: dict[tuple, list[dict]] = {}
-    for row in map(json.loads, ledger.read_text().splitlines() if ledger.exists() else []):
+    for row in prior_rows:
         history.setdefault((row["scenario"], row["host"], row["profile"], row["rep"]), []).append(row)
     everything = plan(sorted(args.units), args.hosts.split(","), args.profiles.split(","), args.seed, args.reps)
     (args.out / "order.json").write_text(json.dumps(everything) + "\n")
     first_attempt = {tuple(c): next_attempt(history.get(tuple(c), [])) for group in everything for c in group}
     order = [left for left in ([c for c in group if first_attempt[tuple(c)]] for group in everything) if left]
     gates = {host: SpendGate(*spend) for host, spend in args.spend.items() if spend}
+    for host, gate in gates.items():
+        seed_spend(gate, host, prior_rows)
     stops = HostStops(timeouts_stop=not args.timeouts_are_outcomes)
 
     def skip(cell, why: str, **more) -> None:
         scenario, host, profile, rep = cell
         with ledger.open("a") as f:
-            f.write(json.dumps({"scenario": scenario, "profile": profile, "host": host, "rep": rep, "skipped": why, **args.units[scenario].fields, **more}) + "\n")
+            f.write(json.dumps({"scenario": scenario, "profile": profile, "host": host, "rep": rep, "skipped": why, **row_identity(args), **args.units[scenario].fields, **more}) + "\n")
 
     def admit(group) -> bool:
         if stops.stopped(group[0][1]):

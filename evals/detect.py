@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 from datetime import datetime
 from pathlib import Path
 
@@ -384,6 +385,178 @@ def _resolve(token: str, cwd: str | None, via_command: bool, command: str) -> st
     return os.path.normpath(os.path.join(base, path))
 
 
+_READER_CMDS = frozenset({
+    "cat", "head", "tail", "sed", "awk", "gawk", "mawk", "nl", "less", "more", "bat", "batcat",
+    "grep", "egrep", "fgrep", "rg", "ag", "cut", "tr", "tac", "fold", "fmt", "pr", "view",
+    "od", "xxd", "hexdump", "strings", "jq", "yq", "source", ".",
+})
+_NON_READER_CMDS = frozenset({
+    "test", "[", "[[", "ls", "dir", "vdir", "stat", "echo", "printf", "realpath", "readlink",
+    "dirname", "basename", "which", "whereis", "type", "rm", "rmdir", "mv", "cp", "touch",
+    "chmod", "chown", "chgrp", "ln", "mkdir", "mktemp", "wc", "file", "fd", "tree",
+    "du", "df", "true", "false", ":",
+})
+_SCRIPT_RUNTIMES = frozenset({"python", "python3", "node", "perl", "ruby"})
+_SCRIPT_READ_CALL = re.compile(r"\b(?:open|read_text|read_bytes|readFile(?:Sync)?|createReadStream|read)\s*\(|\bFile\.read\b|\bIO\.read\b")
+_GIT_VALUE_OPTS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix"})
+_GIT_READ_SUBCMDS = frozenset({"diff", "show", "grep", "cat-file"})
+_GIT_NON_READ_SUBCMDS = frozenset({"status", "ls-files", "ls-tree", "check-ignore", "rev-parse", "add", "rm", "mv", "checkout", "restore", "reset", "clean"})
+_ENV_ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+
+
+def _shell_segments(command: str) -> list[str]:
+    """Split a shell string on unquoted separators (`&&`, `||`, `;`, `|`, newlines)."""
+    segments: list[str] = []
+    start, quote, i, n = 0, "", 0, len(command)
+    while i < n:
+        ch = command[i]
+        if quote:
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            i += 1
+            continue
+        if command.startswith(("&&", "||"), i):
+            segments.append(command[start:i])
+            i += 2
+            start = i
+            continue
+        if ch in (";", "|", "\n"):
+            segments.append(command[start:i])
+            i += 1
+            start = i
+            continue
+        i += 1
+    segments.append(command[start:])
+    return [s for s in segments if s.strip()]
+
+
+def _segment_reads_token(segment: str, token: str, in_audit: bool) -> bool:
+    if re.search(rf"(?<![<])<(?!<)\s*['\"]?{re.escape(token)}", segment):
+        return True
+    try:
+        words = shlex.split(segment, posix=True)
+    except ValueError:
+        words = segment.split()
+    i, n = 0, len(words)
+    while i < n:
+        w = words[i]
+        if w in ("(", "{", "if", "elif", "then", "else", "while", "until", "do", "!", "command", "nohup", "exec", "time"):
+            i += 1
+            while i < n and words[i].startswith("-") and words[i] not in ("-", "--"):
+                i += 1
+            continue
+        if w == "env":
+            i += 1
+            while i < n:
+                if words[i] in ("-u", "-C", "-S"):
+                    i += 2
+                elif words[i].startswith("-") or _ENV_ASSIGN.fullmatch(words[i]):
+                    i += 1
+                else:
+                    break
+            continue
+        if w == "sudo":
+            i += 1
+            while i < n and words[i].startswith("-"):
+                i += 2 if words[i] in ("-u", "-g", "-C", "-h", "-p") else 1
+            continue
+        if w == "nice":
+            i += 1
+            while i < n and words[i].startswith("-"):
+                i += 2 if words[i] == "-n" else 1
+            continue
+        if w == "timeout":
+            i += 1
+            while i < n and words[i].startswith("-"):
+                i += 2 if words[i] in ("-k", "-s", "--signal", "--kill-after") else 1
+            if i < n:
+                i += 1
+            continue
+        if _ENV_ASSIGN.fullmatch(w):
+            i += 1
+            continue
+        break
+    if i >= n:
+        return in_audit
+    cmd = os.path.basename(words[i])
+    if cmd in ("sh", "bash", "zsh", "dash", "ksh"):
+        j = i + 1
+        while j < n:
+            flag = words[j]
+            if flag == "--":
+                break
+            if flag.startswith("-") and "c" in flag[1:]:
+                for inner in words[j + 1:]:
+                    if token in inner:
+                        return _shell_reads_token(inner, token, in_audit)
+                break
+            j += 1
+    if cmd in _SCRIPT_RUNTIMES:
+        j = i + 1
+        while j < n:
+            flag = words[j]
+            if flag in ("-c", "-e") and j + 1 < n:
+                if _SCRIPT_READ_CALL.search(words[j + 1]):
+                    return True
+                j += 2
+                continue
+            if (flag.startswith(("-c", "-e")) and len(flag) > 2) and _SCRIPT_READ_CALL.search(flag[2:]):
+                return True
+            j += 1
+        return in_audit
+    if cmd == "find":
+        j = i + 1
+        while j < n:
+            if words[j] in ("-exec", "-execdir"):
+                end = j + 1
+                while end < n and words[end] not in (";", "+"):
+                    end += 1
+                sub = words[j + 1 : end]
+                if sub:
+                    replaced = [token if w == "{}" else w.replace("{}", token) for w in sub]
+                    if not any(token in w for w in replaced):
+                        replaced.append(token)
+                    if _segment_reads_token(shlex.join(replaced), token, in_audit):
+                        return True
+                j = end + 1
+                continue
+            j += 1
+        return False
+    if cmd == "git":
+        j = i + 1
+        while j < n and words[j].startswith("-"):
+            opt = words[j]
+            j += 2 if opt in _GIT_VALUE_OPTS and j + 1 < n else 1
+        if j < n:
+            subcmd = words[j]
+            if subcmd in _GIT_READ_SUBCMDS:
+                return True
+            if subcmd in _GIT_NON_READ_SUBCMDS:
+                return False
+        return in_audit
+    if cmd in _READER_CMDS:
+        return True
+    if cmd in _NON_READER_CMDS:
+        return False
+    return in_audit
+
+
+def _shell_reads_token(command: str, token: str, in_audit: bool) -> bool:
+    """True when a shell command reads `token` rather than merely stating/echoing/testing its path."""
+    matching = [seg for seg in _shell_segments(command) if token in seg]
+    return any(_segment_reads_token(seg, token, in_audit) for seg in (matching or [command]))
+
+
 def record_loads(attempt: Path, host: str, audit_files: set[str] | None = None) -> dict:
     """Loads, workspace reads and failed lookups from the host's record.
 
@@ -429,7 +602,10 @@ def record_loads(attempt: Path, host: str, audit_files: set[str] | None = None) 
                 continue
             resolved = _resolve(token, call_cwd, not param, command)
             name = Path(resolved or _expand(token)).parent.name
-            if resolved in installed or (resolved is None and name in audit_files):
+            is_installed = resolved in installed or (resolved is None and name in audit_files)
+            if not param and not _shell_reads_token(command, token, name in audit_files if is_installed else False):
+                continue
+            if is_installed:
                 note_load(name, how, index, call["ts"])
             else:
                 workspace.append({"tool": label, "path": resolved or token})

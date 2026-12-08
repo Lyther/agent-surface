@@ -5,6 +5,7 @@ Harbor is not run. The only fake is the credential, an obviously invalid value w
 
 import asyncio
 import hashlib
+import io
 import json
 import os
 import tempfile
@@ -14,8 +15,12 @@ from unittest import mock
 from pathlib import Path
 
 from evals.agents import HOST_TIMEOUT_MARGIN_SEC, host_timeout
-from evals.cohort import AGENT_ENDS_TO_STOP, RETRIES, SETUP_FAILURES_TO_STOP, HostStops, SpendGate, Unit, attempt_name, is_capacity_end, is_launch_failure, limits, next_attempt, run_with_retries, finish_attempt, first_load_fields, first_target_load_seconds, calls_before_first_target_load, injected_secrets, parse_models, parse_spend, plan, row_extra, run_order, spend_reading, validate_task_images
+import evals.cohort as cohort_mod
+from evals.analyze import analyse, load_params
+from evals.cohort import AGENT_ENDS_TO_STOP, RETRIES, SETUP_FAILURES_TO_STOP, HostStops, SpendGate, Unit, attempt_name, is_capacity_end, is_launch_failure, limits, next_attempt, run_with_retries, finish_attempt, first_load_fields, first_target_load_seconds, calls_before_first_target_load, injected_secrets, parse_models, parse_spend, plan, row_extra, run_order, seed_spend, spend_reading, validate_task_images
 from evals.images import HOST_BASE
+
+PARAMS_FILE = Path(__file__).parent / "fixtures" / "analysis-params-example.json"
 
 FAKE_KEY = "fk-" + "FAKE-not-a-real-factory-key-0123456789"  # built at run time so a secret scanner does not flag the source
 IMAGE = {"image_id": "sha256:feed"}
@@ -570,6 +575,110 @@ class AdmissionTest(unittest.TestCase):
         self.assertFalse(asyncio.run(run_order(self.groups(), run_cell, 1, admit=lambda g: g[0][3] != 2)))
         self.assertEqual(sorted(set(ran)), [1, 3, 4])
         self.assertEqual(len(ran), 9)
+
+
+class ResumeAndDenominatorIntegrityTest(unittest.TestCase):
+    def test_zero_spend_reading_does_not_fall_back_to_reserve(self):
+        gate = SpendGate(cap=100, reserve=50)
+        gate.admit(1)
+        gate.charge(0)
+        gate.settle(0, ran=True)
+        self.assertEqual(gate.spent, 0)
+
+    def test_seed_spend_restores_all_prior_row_classes_accurately(self):
+        gate = SpendGate(cap=1000, reserve=50)
+        rows = [
+            {"host": "codex", "seconds_agent": 10.0, "tokens_in": 9999, "tokens_out": 1},  # another host
+            {"host": "droid", "skipped": "spend stop", "seconds_agent": 10.0, "factory_credits": 999},  # skipped: 0
+            {"host": "droid", "harbor": None, "cli_version": None},  # launch failure: 0
+            {"host": "droid", "harbor": "arm-droid", "cli_version": "1", "seconds_agent": None},  # setup failure: 0
+            {"host": "droid", "harbor": "arm-droid", "cli_version": "1", "seconds_agent": 0.5, "factory_credits": 0},  # zero spend: 0
+            {"host": "droid", "harbor": "arm-droid", "cli_version": "1", "seconds_agent": 10.0, "factory_credits": 120},  # completed: +120
+            {"host": "droid", "harbor": "arm-droid", "cli_version": "1", "seconds_agent": 10.0, "factory_credits": None},  # missing reading: +50
+            {"host": "droid", "harbor": "arm-droid", "cli_version": "1", "end_reason": "capacity", "factory_credits": 30},  # capacity end: +30
+            {"host": "droid", "status": "quarantined", "hits": 1},  # quarantined: +50 (fail closed)
+        ]
+        seed_spend(gate, "droid", rows)
+        self.assertEqual((gate.spent, gate.pending), (250, 0))
+
+    def test_resume_restores_spent_budget_before_admitting_and_keeps_prereg_on_skips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "out"
+            out.mkdir()
+            images = root / "images.json"
+            images.write_text(json.dumps({"droid": {"image_id": "sha256:feed"}}))
+            (out / "arm.tgz").write_bytes(b"")
+            arms = root / "arms.json"
+            arms.write_text(json.dumps({"droid-full": {"tarball": "../out/arm.tgz"}}))
+            (out / "cohort.json").write_text(json.dumps({"served_model": {"droid": {"start": {"model": "claude-sonnet-5"}, "end": None}}}))
+            # Prior attempt already spent 100/100 credits on cell (controls-no-skill, droid, full, rep 1).
+            (out / "ledger.jsonl").write_text(json.dumps({
+                "scenario": "controls-no-skill", "host": "droid", "profile": "full", "rep": 1,
+                "harbor": "arm-droid", "cli_version": "0.244.0", "seconds_agent": 10.0,
+                "factory_credits": 100, "prereg": "f015-prereg",
+            }) + "\n")
+
+            args = types.SimpleNamespace(
+                host_images=images, arms=arms,
+                scenario=[SCENARIOS / "controls" / "no-skill", SCENARIOS / "controls" / "use-by-name"],
+                queries=None, prereg="f015-prereg", out=out, hosts="droid", profiles="full",
+                reps=1, seed=1, concurrency=1, arms_together=False, timeouts_are_outcomes=False,
+                model_items=[], spend_items=["droid=100:50"], cpus=None, memory_mb=None,
+                agent_timeout_sec=None, input_fingerprints=None, purpose=None,
+            )
+
+            async def fail_attempt(*_a, **_kw):
+                raise AssertionError("resumed cohort admitted attempt past exhausted cap")
+
+            with mock.patch("sys.stdin", io.StringIO(f"FACTORY_API_KEY={FAKE_KEY}\n")), \
+                 mock.patch.object(cohort_mod, "probe_droid", return_value={"model": "claude-sonnet-5"}), \
+                 mock.patch.object(cohort_mod, "attempt", side_effect=fail_attempt):
+                asyncio.run(cohort_mod.main(args))
+
+            rows = [json.loads(line) for line in (out / "ledger.jsonl").read_text().splitlines()]
+            skipped_rows = [r for r in rows if "skipped" in r]
+            self.assertEqual(len(skipped_rows), 1)
+            self.assertIn("spend stop", skipped_rows[0]["skipped"])
+            self.assertEqual(skipped_rows[0].get("prereg"), "f015-prereg")
+
+    def test_quarantined_and_skipped_trigger_rows_survive_into_analyze_denominators(self):
+        params = load_params(PARAMS_FILE)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            ledger = out / "ledger.jsonl"
+            job_agent = out / "jobs" / "trigger-q2-codex-full-1" / "trial" / "agent"
+            job_agent.mkdir(parents=True)
+            (job_agent / "codex.jsonl").write_text(json.dumps({"leak": FAKE_KEY}) + "\n")
+            (out / "logs").mkdir(exist_ok=True)
+            (out / "logs" / "trigger-q2-codex-full-1.log").write_text("harbor\n")
+            extra = {
+                "concurrency": 1, "prereg": "sq1-t1",
+                "query_id": "q2", "query_class": "should-trigger", "target_skill": "dev-fix", "split": "held-out",
+            }
+            stopped = finish_attempt(
+                ("trigger-q2", "codex", "full", 1), IMAGE, {**ARM, "desc_arm": "A"},
+                "t0", 0, out, injected_secrets({"FACTORY_API_KEY": FAKE_KEY}), ledger, 5.0, extra=extra,
+            )
+            self.assertTrue(stopped)
+            qrow = json.loads(ledger.read_text().splitlines()[-1])
+            self.assertEqual((qrow.get("prereg"), qrow.get("query_id"), qrow.get("split")), ("sq1-t1", "q2", "held-out"))
+            self.assertNotIn("verifier_reward", qrow)
+            self.assertNotIn("factory_credits", qrow)
+
+            completed = {
+                "scenario": "trigger-q1", "profile": "full", "desc_arm": "A", "host": "codex", "rep": 1,
+                "harbor": "arm-codex", "cli_version": "1", "arm_sha256": params.arms["codex-full"]["arm_sha256"],
+                "prereg": "sq1-t1", "query_id": "q1", "query_class": "should-trigger", "target_skill": "dev-fix",
+                "split": "held-out", "skills_loaded": ["dev-fix"], "exception": None, "seconds_agent": 10.0,
+                "verifier_reward": None, "audit_disagreements": [],
+            }
+            analysed = analyse([completed, qrow], params)
+            self.assertEqual(analysed["rows"]["trigger"], 2)
+            self.assertEqual(analysed["denominators"]["trigger"][0]["denominator"], 2)
+            self.assertEqual(analysed["denominators"]["trigger"][0]["quarantined"], 1)
+            table_iii = analysed["sensitivity"]["tables"]["iii_without_groups_touched_by_skipped_or_quarantined_rows"]["trigger"]["codex"]["cells"]
+            self.assertEqual(next(c for c in table_iii if (c["skill"], c["arm"], c["metric"]) == ("dev-fix", "A", "recall"))["attempts"], 1)
 
 
 if __name__ == "__main__":

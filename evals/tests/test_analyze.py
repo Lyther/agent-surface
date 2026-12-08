@@ -392,6 +392,23 @@ class CommandTest(unittest.TestCase):
         _, result = self.run_main(rows)
         self.assertEqual(result["rows"]["other_cohorts_ignored"], 2)
 
+    def test_timing_and_capacity_probe_rows_stay_out_of_cohort_scores(self):
+        rows = (
+            trigger_cell("A", {"q1": YES}, "should-trigger")
+            + outcome_cell("full", "dev-fix-s1", [1] * 5)
+            + [
+                trigger_row("A", "q1", "should-trigger", 1, [], purpose="timing-probe", arm_sha256="probe-other-sha"),
+                outcome_row("full", "dev-fix-s1", 1, 0, [], purpose="capacity-ramp", factory_credits=9999),
+            ]
+        )
+        _, result = self.run_main(rows)
+        self.assertEqual(result["rows"], {"trigger": 2, "outcome": 5, "other_cohorts_ignored": 2})
+        self.assertEqual(cell(result, "codex", "dev-fix", "A", "recall")["successes"], 2)
+        self.assertEqual(cell(result, "codex", "dev-fix", "A", "recall")["attempts"], 2)
+        self.assertEqual(result["denominators"]["outcome"][0]["denominator"], 5)
+        full_cost = next(c for c in result["cost"]["outcome"] if c["arm"] == "full")
+        self.assertEqual(full_cost["factory_credits"], {"attempts_reporting": 0, "mean": None})
+
     def test_a_row_with_another_arm_hash_stops_the_analysis(self):
         code, result = self.run_main([trigger_row("A", "q1", "should-trigger", 1, [], arm_sha256="0" * 64)])
         self.assertEqual((code, result), (2, None))
