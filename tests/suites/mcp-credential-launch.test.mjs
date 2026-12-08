@@ -11,13 +11,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { provisioningStatus } from "../../scripts/agent-surface/provision.mjs";
-import { mcpLaunchScriptCopy } from "../../scripts/agent-surface/merge.mjs";
-import { pinnedNodePath } from "../../scripts/agent-surface/mcp-shims.mjs";
-import { selectedMcpServiceEntries } from "../../scripts/agent-surface/targets.mjs";
+import { provisioningStatus } from "../../src/compiler/provision.mjs";
+import { mcpLaunchScriptCopy } from "../../src/compiler/merge.mjs";
+import { pinnedNodePath } from "../../src/compiler/mcp-shims.mjs";
+import { selectedMcpServiceEntries } from "../../src/compiler/targets.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const cli = path.join(root, "scripts", "agent-surface.mjs");
+const cli = path.join(root, "src", "cli.mjs");
 const dir = mkdtempSync(path.join(os.tmpdir(), "as-cred-launch-"));
 
 // Install into a disposable HOME so the config's "~" and the wrapper both resolve to the same place.
@@ -97,7 +97,7 @@ try {
     const launcherCopy = path.join(home, ".local", "share", "agent-surface", "mcp-env-launch.mjs");
     assert.ok(wrapperText.includes(`exec "$node_bin" '${launcherCopy}' "$@"`), "the wrapper execs the per-user launcher copy");
     assert.ok(!wrapperText.includes(root), "the wrapper names nothing inside the installing checkout");
-    assert.equal(readFileSync(launcherCopy, "utf8"), readFileSync(path.join(root, "scripts", "agent-surface", "mcp-env-launch.mjs"), "utf8"), "the copy is the shipped launcher");
+    assert.equal(readFileSync(launcherCopy, "utf8"), readFileSync(path.join(root, "src", "compiler", "mcp-env-launch.mjs"), "utf8"), "the copy is the shipped launcher");
     // An uninstall or a version manager can still remove the pinned executable.
     // The wrapper then falls back to PATH's node, as the first-party shims do, instead of failing.
     const staleWrapper = path.join(dir, "stale-node-wrapper");

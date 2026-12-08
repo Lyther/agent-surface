@@ -35,7 +35,7 @@ function disposableCheckout() {
 const checkout = disposableCheckout();
 const dest = path.join(checkout, "installed");
 try {
-  const cli = path.join(checkout, "scripts", "agent-surface.mjs");
+  const cli = path.join(checkout, "src", "cli.mjs");
   assert.ok(existsSync(cli), "the disposable checkout carries the installer it will run");
   const sourceSkill = path.join(checkout, "skills", "ops-swarm");
   const companion = path.join(sourceSkill, "references", "report-template.md");

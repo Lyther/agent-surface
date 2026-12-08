@@ -29,8 +29,8 @@ Keep host registration with agent-surface: do not also run `rea setup`, which ma
 From the agent-surface checkout, choose the host you use (Codex is the example):
 
 ```sh
-node scripts/agent-surface.mjs install --target codex --scope user --category mcps --service rea --dry-run
-node scripts/agent-surface.mjs install --target codex --scope user --category mcps --service rea --allow-scope-root
+node src/cli.mjs install --target codex --scope user --category mcps --service rea --dry-run
+node src/cli.mjs install --target codex --scope user --category mcps --service rea --allow-scope-root
 ```
 
 The installer checks `~/.local/bin/rea`, `~/.local/bin/rea.cmd` and `PATH`, then writes the resolved launch path through its existing runtime launcher where necessary. A missing executable reports an unmet prerequisite and leaves REA unwired. This service needs no model credential for static analysis, and the generated command receives no credential file. A later general full sync removes managed optional entries, and `--category everything` does not wire REA either; reselect REA after either sync if wanted.

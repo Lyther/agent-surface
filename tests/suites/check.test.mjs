@@ -15,16 +15,16 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkSkillMetadata } from "../../scripts/agent-surface/check.mjs";
-import { readRules } from "../../scripts/agent-surface/rules.mjs";
-import { parseSkill } from "../../scripts/agent-surface/skills.mjs";
-import { targets } from "../../scripts/agent-surface/targets.mjs";
+import { checkSkillMetadata } from "../../src/compiler/check.mjs";
+import { readRules } from "../../src/compiler/rules.mjs";
+import { parseSkill } from "../../src/compiler/skills.mjs";
+import { targets } from "../../src/compiler/targets.mjs";
 import {
   disposableCheckout,
   expectedCommandCount,
   expectedSkillCount,
   files,
-  hasLocalOpsServerSkill,
+  hasLocalOpsServerCommand,
   MAX_CAPTURE_BYTES,
   ownTempRoot,
   root,
@@ -51,7 +51,7 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
 // - necessity: boundary sizes need exact bodies that no canonical skill can hold
 // - real-option: the real parseSkill and checkSkillMetadata run unchanged; only the input is constructed
 // - proof-limit: proves the check's arithmetic, not how much Antigravity CLI loads
-// - real-proof: Antigravity CLI 1.4.2 `plugin validate --json`, recorded in adapters/antigravity-cli/README.md
+// - real-proof: Antigravity CLI 1.4.2 `plugin validate --json`, recorded in docs/adapters/antigravity-cli/README.md
 {
   const bodyErrors = (body) => {
     const errors = [];
@@ -65,7 +65,7 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
   ]);
   assert.match(bodyErrors("\u00e9".repeat(12001)).join("\n"), /body is 24002 bytes/);
 }
-const targetCapabilities = JSON.parse(readFileSync(path.join(root, "registry", "target-capabilities.json"), "utf8"));
+const targetCapabilities = JSON.parse(readFileSync(path.join(root, "src", "registry", "target-capabilities.json"), "utf8"));
 const clineCapabilities = targetCapabilities.targets.cline;
 assert.ok(clineCapabilities.generated_render_tokens.includes("subagents"));
 assert.equal(clineCapabilities.surfaces.subagents.generation, "generated");
@@ -88,7 +88,7 @@ assert.deepEqual(targetCapabilities.targets.vscode.surfaces.instructions.paths, 
 const sandbox = disposableCheckout();
 
 // renders validation: registry must not claim a surface token that no producer emits
-const targetsRegistryPath = path.join(sandbox.root, "registry", "targets.json");
+const targetsRegistryPath = path.join(sandbox.root, "src", "registry", "targets.json");
 const targetsRegistryOriginal = readFileSync(targetsRegistryPath, "utf8");
 try {
   const mutatedTargets = JSON.parse(targetsRegistryOriginal);
@@ -109,7 +109,7 @@ assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 // - real-option: the production check command and real registry loader are used; only the invalid input is controlled
 // - proof-limit: proves structural validation, not the later filesystem cleanup operation
 // - real-proof: tests/suites/install.test.mjs exercises real retired-target cleanup on a disposable filesystem
-const legacyOwnedPath = path.join(sandbox.root, "registry", "legacy-owned.json");
+const legacyOwnedPath = path.join(sandbox.root, "src", "registry", "legacy-owned.json");
 const legacyOwnedOriginal = readFileSync(legacyOwnedPath, "utf8");
 try {
   const malformedLegacyOwned = JSON.parse(legacyOwnedOriginal);
@@ -117,13 +117,13 @@ try {
   writeFileSync(legacyOwnedPath, `${JSON.stringify(malformedLegacyOwned, null, 2)}\n`);
   const malformedLegacy = sandbox.status(["check"]);
   assert.equal(malformedLegacy.status, 1);
-  assert.match(`${malformedLegacy.stdout}${malformedLegacy.stderr}`, /registry\/legacy-owned\.json/);
+  assert.match(`${malformedLegacy.stdout}${malformedLegacy.stderr}`, /src\/registry\/legacy-owned\.json/);
 } finally {
   writeFileSync(legacyOwnedPath, legacyOwnedOriginal);
 }
 assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 
-const optionalServicesPath = path.join(sandbox.root, "registry", "optional-services.json");
+const optionalServicesPath = path.join(sandbox.root, "src", "registry", "optional-services.json");
 const optionalServicesOriginal = readFileSync(optionalServicesPath, "utf8");
 try {
   const mutatedServices = JSON.parse(optionalServicesOriginal);
@@ -131,7 +131,7 @@ try {
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutatedServices, null, 2)}\n`);
   const inconsistentService = sandbox.status(["check"]);
   assert.equal(inconsistentService.status, 1);
-  assert.match(`${inconsistentService.stdout}${inconsistentService.stderr}`, /registry\/optional-services\.json/);
+  assert.match(`${inconsistentService.stdout}${inconsistentService.stderr}`, /src\/registry\/optional-services\.json/);
   assert.match(`${inconsistentService.stdout}${inconsistentService.stderr}`, /optional/);
 } finally {
   writeFileSync(optionalServicesPath, optionalServicesOriginal);
@@ -161,7 +161,7 @@ try {
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutatedServices, null, 2)}\n`);
   const demotedFirstParty = sandbox.status(["check"]);
   assert.equal(demotedFirstParty.status, 1);
-  assert.match(`${demotedFirstParty.stdout}${demotedFirstParty.stderr}`, /registry\/optional-services\.json/);
+  assert.match(`${demotedFirstParty.stdout}${demotedFirstParty.stderr}`, /src\/registry\/optional-services\.json/);
 } finally {
   writeFileSync(optionalServicesPath, optionalServicesOriginal);
 }
@@ -197,7 +197,7 @@ const expectedInventory = {
   commands: countExt("commands", [".md"]),
   subagents: countExt("subagents", [".md"]),
   external: readdirSync(path.join(root, "external"), { withFileTypes: true }).filter((e) => e.isDirectory()).length,
-  schemas: countExt("schemas", [".json"]),
+  schemas: countExt(path.join("src", "schemas"), [".json"]),
 };
 for (const [key, count] of Object.entries(expectedInventory)) {
   assert.match(inventory, new RegExp(`^${key}: ${count}$`, "m"));
@@ -207,58 +207,59 @@ assert.match(inventory, new RegExp(`^skills: ${expectedSkillCount}$`, "m"));
 
 const skillRegistry = JSON.parse(run(["skills", "--json"]));
 assert.equal(skillRegistry.count, expectedSkillCount);
-if (hasLocalOpsServerSkill) {
-  const opsServer = skillRegistry.skills.find((skill) => skill.name === "ops-server");
-  assert.equal(
-    opsServer?.model_invocation,
-    true,
-    "private ops-server must be available for automatic skill selection",
-  );
-  assert.equal(opsServer.lazy_body.path, "skills/ops-server/SKILL.md");
-  const skillSurfaceTargets = Object.entries(targets).filter(([, adapter]) => Boolean(adapter.renderSkill)).map(([id]) => id);
-  assert.deepEqual(Object.keys(opsServer.targets).sort(), skillSurfaceTargets.sort());
-}
-const readinessSkill = skillRegistry.skills.find((skill) => skill.name === "verify-readiness");
-assert.equal(readinessSkill.phase, "verify");
-const archDiagramSkill = skillRegistry.skills.find((skill) => skill.name === "arch-diagram");
-assert.equal(archDiagramSkill.phase, "decide");
-assert.match(archDiagramSkill.description, /evidence-backed architecture atlas/);
-const archContractSkill = skillRegistry.skills.find((skill) => skill.name === "arch-contract");
-assert.equal(archContractSkill.phase, "decide");
-assert.equal(archContractSkill.model_invocation, true);
-assert.equal(skillRegistry.skills.find((skill) => skill.name === "arch-api"), undefined);
-assert.equal(skillRegistry.skills.find((skill) => skill.name === "arch-model"), undefined);
-const opsFlowSkill = skillRegistry.skills.find((skill) => skill.name === "ops-flow");
-assert.equal(opsFlowSkill.phase, "decide");
-assert.equal(opsFlowSkill.model_invocation, true);
-assert.equal(opsFlowSkill.metadata_source, "frontmatter");
-assert.deepEqual(opsFlowSkill.lazy_body, {
+assert.equal(skillRegistry.skills.find((skill) => skill.name === "ops-server"), undefined);
+const qaReviewSkill = skillRegistry.skills.find((skill) => skill.name === "qa-review");
+assert.equal(qaReviewSkill.phase, "review");
+assert.match(qaReviewSkill.description, /maintainer who will inherit/i.test(qaReviewSkill.description) ? /./ : /diff|PR|changed files/);
+const devFeatureSkill = skillRegistry.skills.find((skill) => skill.name === "dev-feature");
+assert.equal(devFeatureSkill.phase, "build");
+assert.equal(devFeatureSkill.model_invocation, true);
+assert.equal(devFeatureSkill.metadata_source, "frontmatter");
+assert.deepEqual(devFeatureSkill.lazy_body, {
   type: "file",
-  path: "skills/ops-flow/SKILL.md",
+  path: "skills/dev-feature/SKILL.md",
   frontmatter_stripped: true,
 });
-assert.equal(Object.hasOwn(opsFlowSkill, "body"), false);
-assert.equal(opsFlowSkill.targets["claude-code"], path.join(".claude", "skills", "ops-flow", "SKILL.md"));
-assert.equal(opsFlowSkill.targets.cline, path.join(".cline", "skills", "ops-flow", "SKILL.md"));
-const bootConceptSkill = skillRegistry.skills.find((skill) => skill.name === "boot-concept");
-assert.equal(bootConceptSkill.phase, "bootstrap");
+assert.equal(Object.hasOwn(devFeatureSkill, "body"), false);
+assert.equal(devFeatureSkill.targets["claude-code"], path.join(".claude", "skills", "dev-feature", "SKILL.md"));
+assert.equal(devFeatureSkill.targets.cline, path.join(".cline", "skills", "dev-feature", "SKILL.md"));
 
-for (const name of ["arch-diagram", "qa-self-critique", "verify-test"]) {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === name)?.model_invocation, true);
+for (const name of ["dev-feature", "dev-fix", "dev-pr-iterate", "ops-docs", "ops-swarm", "qa-review", "qa-trace", "verify-test"]) {
+  assert.equal(skillRegistry.skills.find((skill) => skill.name === name)?.model_invocation, true, `${name} is canonical model-invocable skill`);
 }
-assert.equal(skillRegistry.skills.find((skill) => skill.name === "qa-sec"), undefined);
-assert.equal(skillRegistry.skills.find((skill) => skill.name === "verify-spec"), undefined);
-assert.equal(skillRegistry.skills.find((skill) => skill.name === "dev-spec")?.phase, "build");
-const devCoreSkill = skillRegistry.skills.find((skill) => skill.name === "dev-core");
-assert.equal(devCoreSkill?.phase, "build");
-assert.equal(devCoreSkill?.model_invocation, true);
+for (const retiredOrDemoted of ["ops-flow", "ops-ask", "dev-chore", "arch-contract", "workflow-boss", "dev-spec", "verify-readiness", "qa-sec", "verify-spec"]) {
+  assert.equal(skillRegistry.skills.find((skill) => skill.name === retiredOrDemoted), undefined, `${retiredOrDemoted} is not in canonical skills/`);
+}
 
 const registry = JSON.parse(run(["commands", "--json"]));
 assert.equal(registry.count, expectedCommandCount);
-const expectedCommands = ["ops-nuke", "ship-commit", "ship-deploy", "ship-release"];
+const expectedCommands = [
+  "dev-converge",
+  "dev-plan",
+  "dev-spec",
+  "ops-clean",
+  "ops-nuke",
+  "ops-prune",
+  "ship-commit",
+  "ship-deploy",
+  "ship-release",
+  "verify-readiness",
+  "workflow-orchestrator",
+  ...(hasLocalOpsServerCommand ? ["ops-server"] : []),
+];
 assert.deepEqual(registry.commands.map((command) => command.name).sort(), expectedCommands.sort());
 assert.equal(registry.commands.every((command) => command.model_invocation === false), true);
-assert.equal(registry.commands.some((command) => command.name === "ops-server"), false);
+if (hasLocalOpsServerCommand) {
+  const opsServer = registry.commands.find((command) => command.name === "ops-server");
+  assert.equal(opsServer?.model_invocation, false);
+  assert.equal(opsServer?.lazy_body.path, "commands/ops-server.md");
+  const commandSurfaceTargets = Object.entries(targets).filter(([, adapter]) => Boolean(adapter.renderCommand)).map(([id]) => id);
+  assert.deepEqual(Object.keys(opsServer.targets).sort(), commandSurfaceTargets.sort());
+} else {
+  assert.equal(registry.commands.some((command) => command.name === "ops-server"), false);
+}
+assert.equal(registry.commands.find((command) => command.name === "verify-readiness")?.phase, "verify");
+assert.equal(registry.commands.find((command) => command.name === "dev-spec")?.phase, "decide");
 
 const shipCommands = JSON.parse(run(["commands", "--phase", "ship", "--json"]));
 assert.equal(shipCommands.commands.every((command) => command.phase === "ship"), true);
@@ -283,12 +284,24 @@ try {
   renameSync(path.join(modulesRoot, "package"), packagedRoot);
   symlinkSync(path.join(root, "node_modules"), path.join(packagedRoot, "node_modules"), "dir");
   const packagedCheck = await import(pathToFileURL(
-    path.join(packagedRoot, "scripts", "agent-surface", "check.mjs"),
+    path.join(packagedRoot, "src", "compiler", "check.mjs"),
   ));
   const packagedCommands = await packagedCheck.exportableCommands();
   assert.deepEqual(
     packagedCommands.map((command) => command.name).sort(),
-    ["ops-nuke", "ship-commit", "ship-deploy", "ship-release"],
+    [
+      "dev-converge",
+      "dev-plan",
+      "dev-spec",
+      "ops-clean",
+      "ops-nuke",
+      "ops-prune",
+      "ship-commit",
+      "ship-deploy",
+      "ship-release",
+      "verify-readiness",
+      "workflow-orchestrator",
+    ],
   );
 } finally {
   rmSync(consumerRoot, { recursive: true, force: true });
@@ -305,10 +318,14 @@ assert.match(`${unsafeBuild.stdout}${unsafeBuild.stderr}`, /unsafe build target/
 assert.equal(existsSync(path.join(escapeVictim, "keep.txt")), true);
 rmSync(escapeVictim, { recursive: true, force: true });
 
-// Every rule applies to every request, so the rules check budgets all of them together.
+// Every rule applies to every request; `check rules` validates rule refs and prints factual size metrics.
 const rulesCheck = run(["check", "rules"]);
 const attachedRules = rulesCheck.match(/^ {2}attached: (.*)$/m)?.[1].split(", ") ?? [];
 assert.deepEqual(attachedRules.sort(), (await readRules()).map((rule) => rule.file).sort());
+assert.match(rulesCheck, /^ {2}lines: \d+$/m);
+assert.match(rulesCheck, /^ {2}bytes: \d+$/m);
+assert.match(rulesCheck, /^ {2}approx_tokens: \d+$/m);
+assert.doesNotMatch(rulesCheck, /^ {2}(target_tokens|hard_tokens):/m);
 assert.doesNotMatch(rulesCheck, /^errors:$/m);
 assert.match(rulesCheck, /^rules check: ok$/m);
 

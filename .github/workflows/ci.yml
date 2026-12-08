@@ -25,7 +25,7 @@ jobs:
       - run: npm run install:mcps
       # Provision openosint MCP prerequisites via agent-surface
       - name: establish external MCP prerequisites
-        run: node scripts/agent-surface.mjs install --target droid --dest "$RUNNER_TEMP/prep" --category mcps --service openosint -y
+        run: node src/cli.mjs install --target droid --dest "$RUNNER_TEMP/prep" --category mcps --service openosint -y
       # Validate full install/startup/lifecycle for first-party MCPs
       - name: first-party MCP acceptance
         env:

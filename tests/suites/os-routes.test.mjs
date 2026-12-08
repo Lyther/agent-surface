@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineVsCodeExtensionMcpPath, gooseMcpPath, traeMcpPath, zedInstructionPath, zedMcpPath } from "../../scripts/agent-surface/roots.mjs";
+import { clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineVsCodeExtensionMcpPath, gooseMcpPath, traeMcpPath, zedInstructionPath, zedMcpPath } from "../../src/compiler/roots.mjs";
 import { status, writeFirstPartyLaunchers } from "../lib/helpers.mjs";
 
 const scratch = mkdtempSync(path.join(os.tmpdir(), "agent-surface-os-routes-"));

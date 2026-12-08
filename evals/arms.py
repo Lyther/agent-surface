@@ -119,7 +119,7 @@ def set_description(skill_file: Path, text: str) -> None:
 def strip_registry(src: Path, drop: set[str]) -> dict[str, bytes]:
     """Registry files with the dropped skills removed from every skill list."""
     out: dict[str, bytes] = {}
-    for path in sorted((src / "registry").glob("*.json")):
+    for path in sorted((src / "src" / "registry").glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         changed = False
 
@@ -139,7 +139,7 @@ def strip_registry(src: Path, drop: set[str]) -> dict[str, bytes]:
 
         walk(data)
         if changed:
-            out[f"registry/{path.name}"] = (json.dumps(data, indent=2) + "\n").encode()
+            out[f"src/registry/{path.name}"] = (json.dumps(data, indent=2) + "\n").encode()
     return out
 
 
@@ -180,7 +180,7 @@ def render(src: Path, host: str, profile: Profile, home: Path, node: str = "node
     node = subprocess.run([node, "-p", "process.execPath"], capture_output=True, text=True, check=True).stdout.strip()
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(home), "LANG": "C.UTF-8"}
     for category in (None, *profile.installs):
-        cmd = [node, "scripts/agent-surface.mjs", "install", "--target", host, "--scope", "user", "--dest", str(home), "--no-mcps", "-y"]
+        cmd = [node, "src/cli.mjs", "install", "--target", host, "--scope", "user", "--dest", str(home), "--no-mcps", "-y"]
         if category:
             cmd += ["--category", category]
         done = subprocess.run(cmd, cwd=src, env=env, capture_output=True, text=True)
@@ -209,7 +209,7 @@ def keep_rules_document(home: Path, host: str) -> None:
 
 
 # Operator steps the installer documents but never does. Claude Code loads the rules document through an import
-# in ~/.claude/CLAUDE.md, which stays the operator's file (adapters/claude-code/README.md); the operator's real
+# in ~/.claude/CLAUDE.md, which stays the operator's file (docs/adapters/claude-code/README.md); the operator's real
 # profile has the line, so every Claude Code arm gets exactly it. The other hosts write their own instruction files.
 OPERATOR_FILES = {"claude-code": (".claude/CLAUDE.md", "@agent-surface/rules.md\n")}
 

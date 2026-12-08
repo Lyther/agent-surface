@@ -440,27 +440,23 @@
    "anthropic-cybersecurity-skills:implementing-devsecops-security-scanning": 1,
    "anthropic-cybersecurity-skills:implementing-secret-scanning-with-gitleaks": 1,
    "anthropic-cybersecurity-skills:implementing-semgrep-for-custom-sast-rules": 2,
-   "anthropic-cybersecurity-skills:integrating-sast-into-github-actions-pipeline": 1,
-   "trailofbits-static-analysis:semgrep": 1
+   "anthropic-cybersecurity-skills:integrating-sast-into-github-actions-pipeline": 1
   }
  },
  {
   "id": "sast-02",
   "query": "Can you help me write a CodeQL query that flags unsanitized input reaching a SQL sink?",
-  "class": "direct",
+  "class": "partial",
   "useful": {
    "anthropic-cybersecurity-skills:implementing-semgrep-for-custom-sast-rules": 1,
-   "anthropic-cybersecurity-skills:integrating-sast-into-github-actions-pipeline": 1,
-   "trailofbits-static-analysis:codeql": 2
+   "anthropic-cybersecurity-skills:integrating-sast-into-github-actions-pipeline": 1
   }
  },
  {
   "id": "sast-03",
   "query": "I need help triaging a SARIF file with a few hundred findings down to the ones worth fixing first.",
-  "class": "direct",
-  "useful": {
-   "trailofbits-static-analysis:sarif-parsing": 2
-  }
+  "class": "uncovered",
+  "useful": {}
  },
  {
   "id": "sast-04",
@@ -468,9 +464,7 @@
   "class": "direct",
   "useful": {
    "anthropic-cybersecurity-skills:implementing-github-advanced-security-for-code-scanning": 1,
-   "anthropic-cybersecurity-skills:integrating-sast-into-github-actions-pipeline": 2,
-   "trailofbits-static-analysis:codeql": 1,
-   "trailofbits-static-analysis:sarif-parsing": 2
+   "anthropic-cybersecurity-skills:integrating-sast-into-github-actions-pipeline": 2
   }
  },
  {

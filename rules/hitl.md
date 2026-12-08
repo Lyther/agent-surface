@@ -1,6 +1,6 @@
 # Human In The Loop
 
-Clarify genuinely ambiguous requirements before building. Diagnose and fix in-scope errors yourself rather than stopping at the first failure; pause only if fixing it requires changing user-owned scope or guessing at unclear intent.
+Clarify genuinely ambiguous requirements before building. Three failures on same fixes or loops, pause and ask.
 
 ## Working Together
 
@@ -12,6 +12,7 @@ Clarify genuinely ambiguous requirements before building. Diagnose and fix in-sc
 
 - Ask before building, while the answer can still change what you build.
 - Ask one focused question, with the options, their trade-offs, and your recommendation.
+- Pause only the affected mutation; continue independent read-only investigation.
 - Show instead of describe: a prototype, a sample output, or a diff gets a better answer than prose.
 
 ## Not HITL Cases
@@ -27,5 +28,3 @@ Unless the user explicitly asked for it:
 
 - Decisions the user is accountable for.
 - Irreversible or outward-facing actions.
-
-Never expose secrets, tokens, keys, or credentials in code, commits, logs, PRs, memories, or external outputs.

@@ -197,7 +197,7 @@ test("held-out eval: useful skills reach the top 5 across all served packs", { s
   const dir = mkdtempSync(join(tmpdir(), "grimoire-heldout-"));
   const store = new Store({ dir });
   try {
-    const built = buildIndex({ packs: servedPacks.map((p) => ({ serviceId: p.serviceId, path: p.absPath, skillsRel: p.skillsRel })), outDir: dir });
+    const built = buildIndex({ packs: servedPacks.map((p) => ({ serviceId: p.serviceId, path: p.absPath, skillsRel: p.skillsRel, ...(p.includeSkills ? { includeSkills: p.includeSkills } : {}), ...(p.excludeSkills ? { excludeSkills: p.excludeSkills } : {}) })), outDir: dir });
     assertOnlyExpectedSkips(built.skipped);
     let covered = 0, useful5 = 0, direct = 0, direct5 = 0;
     for (const c of cases) {

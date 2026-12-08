@@ -24,8 +24,8 @@ def make_source(root: Path) -> Path:
     (root / "skills" / "dev-fix" / "SKILL.md").write_text("---\nname: dev-fix\ndescription: \"Committed.\"\n---\nbody\n")
     (root / "skills" / "qa-review").mkdir()
     (root / "skills" / "qa-review" / "SKILL.md").write_text("---\nname: qa-review\n---\nbody\n")
-    (root / "registry").mkdir()
-    (root / "registry" / "development-assets.json").write_text(json.dumps({"category": "development", "skills": ["dev-fix", "qa-review"]}))
+    (root / "src" / "registry").mkdir(parents=True)
+    (root / "src" / "registry" / "development-assets.json").write_text(json.dumps({"category": "development", "skills": ["dev-fix", "qa-review"]}))
     return root
 
 
@@ -35,9 +35,9 @@ class PrepareSourceTest(unittest.TestCase):
             src = make_source(Path(tmp) / "src")
             out = prepare_source(src, ("dev-fix",), Path(tmp) / "work")
             self.assertFalse((out / "skills" / "dev-fix").exists())
-            self.assertEqual(json.loads((out / "registry" / "development-assets.json").read_text())["skills"], ["qa-review"])
+            self.assertEqual(json.loads((out / "src" / "registry" / "development-assets.json").read_text())["skills"], ["qa-review"])
             self.assertTrue((src / "skills" / "dev-fix" / "SKILL.md").exists())
-            self.assertEqual(json.loads((src / "registry" / "development-assets.json").read_text())["skills"], ["dev-fix", "qa-review"])
+            self.assertEqual(json.loads((src / "src" / "registry" / "development-assets.json").read_text())["skills"], ["dev-fix", "qa-review"])
 
     def test_dropped_rule_is_removed_without_touching_the_source_and_a_missing_one_raises(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -53,7 +53,7 @@ class PrepareSourceTest(unittest.TestCase):
 
 
 # SUBSTITUTE_JUSTIFICATION
-# - replaces: scripts/agent-surface.mjs (the installer), for the codex host only
+# - replaces: src/cli.mjs (the installer), for the codex host only
 # - necessity: the installer's `--no-mcps` mode is not on this branch's tree, so a real render cannot run here
 # - real-proof: BLOCKED: needs the branch that adds `install --no-mcps`; a render on a lab host with relative paths covers it
 # It resolves --dest against its working directory, as the real installer does; everything else here is the real arm-building path.
@@ -69,8 +69,8 @@ class RelativePathsTest(unittest.TestCase):
         make_source(tmp / "lab" / "src")
         (tmp / "lab" / "src" / "skills" / "other").mkdir()
         (tmp / "lab" / "src" / "skills" / "other" / "SKILL.md").write_text("---\nname: other\n---\nbody\n")
-        (tmp / "lab" / "src" / "scripts").mkdir()
-        (tmp / "lab" / "src" / "scripts" / "agent-surface.mjs").write_text(FAKE_INSTALLER)
+        (tmp / "lab" / "src" / "src").mkdir(exist_ok=True)
+        (tmp / "lab" / "src" / "src" / "cli.mjs").write_text(FAKE_INSTALLER)
         cwd = os.getcwd()
         os.chdir(tmp / "lab")
         try:

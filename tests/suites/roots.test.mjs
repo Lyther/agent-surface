@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import path from "node:path";
-import { gooseMcpPath, ideUserDataRoot, traeMcpPath, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath } from "../../scripts/agent-surface/roots.mjs";
-import { targets } from "../../scripts/agent-surface/targets.mjs";
+import { gooseMcpPath, ideUserDataRoot, traeMcpPath, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath } from "../../src/compiler/roots.mjs";
+import { targets } from "../../src/compiler/targets.mjs";
 
 assert.equal(
   ideUserDataRoot("Code", { platform: "win32", appData: "D:\\Profiles\\agent\\AppData\\Roaming" }),

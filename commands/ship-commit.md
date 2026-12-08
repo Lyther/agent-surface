@@ -23,7 +23,7 @@ Pick one mode, state it in one line, and ask when signals conflict.
 
 ## 2. Pre-Flight
 
-1. Format and lint with the repo's own config and matching `lint-*` skill (`rules/code.md`, `rules/git.md`); in kernel mode skip blanket reformatters and use the `lint-kernel` skill (checkpatch, `make C=2 W=1`, smatch, coccicheck, kernel-doc). Re-stage formatter changes; never mix formatter churn into a feature commit.
+1. Format and lint with the repo's own config and language standards (`rules/code.md`, `rules/git.md`, or `lint-*` in Grimoire `agent-surface-specialists`); in kernel mode skip blanket reformatters and fetch `lint-kernel` from Grimoire (`grimoire_get` / `grimoire_search`, pack `agent-surface-specialists`) for checkpatch, `make C=2 W=1`, smatch, coccicheck, kernel-doc. Re-stage formatter changes; never mix formatter churn into a feature commit.
 2. Check the staged snapshot, not only the working tree: after staging, run `pre-commit run`, or the repo's format/lint checks on the staged files, because format-on-save can re-touch files after your last check. Re-stage until clean. Never `--no-verify`.
 3. Run `git status`; add or remove each untracked file deliberately.
 4. Run focused tests for touched areas. In kernel mode build the affected subsystem and fix new warnings.
@@ -49,7 +49,7 @@ Pick one mode, state it in one line, and ask when signals conflict.
 
 2. Stage each bucket by path or hunk (`git add <files>` or `git add -p`); never `git add .`, `-A`, or `commit -a`.
 3. Write an imperative subject aiming for ~50 characters (hard cap 72) that stands alone; for a complex change add a body, wrapped at 72 columns, that explains why. Conventional form: `type(scope): subject` with optional `Fixes #123`. Kernel form: `subsystem: subject`, body with the failure mode, then trailers.
-4. Kernel trailers: `Fixes: <12-hex> ("subject")` only with a known SHA; `Cc: stable@vger.kernel.org # 6.1.x` only when a backport is intended; `Reviewed-by`/`Tested-by` only when a human gave them; no `Assisted-by:`, and disclose tool help with the body line `lint-kernel` names. Report trailer problems instead of rewriting existing commits (`lint-kernel` → `references/submission-policy.md`).
+4. Kernel trailers: `Fixes: <12-hex> ("subject")` only with a known SHA; a bare `Cc: stable@vger.kernel.org` only when a backport is intended and `lint-kernel`'s stable rules allow it; `Reviewed-by`/`Tested-by` only when a human gave them; no `Assisted-by:`, and disclose tool help where `lint-kernel` says. Report trailer problems instead of rewriting existing commits (`lint-kernel`, "Commit Message").
 5. Commit: `git commit -m "type(scope): subject"`, adding `-S` when a signing key is configured. Kernel mode is preparation only: `Signed-off-by:` is the human author's DCO, so print the exact `git commit -s -m …` for the author instead of running it.
 6. Read back the committed message (`git log -1 --format=%B`). Remove AI attribution or vendor advertising (`Made-with:`, `Co-Authored-By:` an AI, `Generated with …`, a `Signed-off-by:` naming an AI or `noreply@anthropic.com`, `AI-Generated:`) before any push or handoff; the kernel disclosure line and the human DCO stay.
 7. If a hook fails, fix only mechanical blockers, re-stage, and make a new commit (never `--amend` after an aborted hook). If the hook blocks on a product defect, report it and stop.
@@ -59,7 +59,7 @@ Pick one mode, state it in one line, and ask when signals conflict.
 - Branch: never commit feature work onto `main`, `master`, `trunk`, or `release/*`; create a feature branch unless the repo works direct-to-trunk. Rebase only your feature branch onto the verified upstream base.
 - Push: verify the remote URL, branch, base, and commit set, then `git push -u origin <branch>`. A rewritten feature branch needs `--force-with-lease` against the proven remote tip, never bare `--force`. Push tags only in a release workflow.
 - Kernel: `git format-patch -M --cover-letter -o outgoing/ <base>..`, then `scripts/get_maintainer.pl outgoing/*.patch`. Never send: print the `git send-email --to=… --cc=…` command for the author, and use `--subject-prefix="PATCH v2"` with a cover-letter changelog for revisions without overwriting an earlier `outgoing/`.
-- PR/MR: one coherent concern, linked to its issue or spec. Claim stable, production-ready, release-ready, or E2E-passed only with a scoped `verify-readiness` PASS or equivalent real-run evidence; otherwise state the narrower check that passed. Read back the published title and body and remove inserted attribution.
+- PR/MR: one coherent concern, linked to its issue or spec. Claim stable, production-ready, release-ready, or E2E-passed only with a scoped `/verify-readiness` PASS or equivalent real-run evidence; otherwise state the narrower check that passed. Read back the published title and body and remove inserted attribution.
 
 ## Output
 

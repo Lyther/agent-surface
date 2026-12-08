@@ -3,8 +3,8 @@
 // blocks the plan.
 import assert from "node:assert/strict";
 
-import { outputLimitError } from "../../scripts/agent-surface/install.mjs";
-import { codexStaticOutputs } from "../../scripts/agent-surface/targets.mjs";
+import { outputLimitError } from "../../src/compiler/install.mjs";
+import { codexStaticOutputs } from "../../src/compiler/targets.mjs";
 
 assert.equal(outputLimitError({ relativeOutput: "rules.md", content: "a".repeat(99) }), null, "an output without a limit never blocks");
 

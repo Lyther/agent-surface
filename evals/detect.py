@@ -282,8 +282,8 @@ def _script_calls(script) -> list[dict]:
 def tool_calls(attempt: Path, host: str) -> list[dict]:
     """Normalised tool calls from the host's record: {ts (epoch seconds), tool, params}.
 
-    A Droid Script call is replaced by the calls its script makes, each marked `via: "Script"`; a script that calls
-    no tool stays one Script call.
+    A Droid `Script` or Codex 0.173+ `exec` custom tool call is replaced by the `tools.<Name>(...)` calls its
+    script makes, each marked `via: "Script"` / `via: "exec"`; a script with no parsed tool calls stays one call.
     """
     calls = []
     if host == "opencode":
@@ -310,8 +310,16 @@ def tool_calls(attempt: Path, host: str) -> list[dict]:
         for log in attempt.rglob("rollout-*.jsonl"):
             for event in _json_lines(log):
                 payload = event.get("payload") or {}
-                if event.get("type") == "response_item" and payload.get("type") == "function_call":
+                ptype = payload.get("type")
+                if event.get("type") == "response_item" and ptype == "function_call":
                     calls.append({"ts": _epoch(event["timestamp"]), "tool": payload.get("name"), "params": _codex_params(payload.get("arguments"))})
+                elif event.get("type") == "response_item" and ptype == "custom_tool_call":
+                    ts, tool, raw_input = _epoch(event["timestamp"]), payload.get("name"), payload.get("input")
+                    nested = _script_calls(raw_input) if tool == "exec" else []
+                    calls += (
+                        [{"ts": ts, "tool": call["tool"], "params": _codex_params(call["params"]), "via": "exec"} for call in nested]
+                        or [{"ts": ts, "tool": tool, "params": _codex_params(raw_input)}]
+                    )
     return sorted(calls, key=lambda c: c["ts"])
 
 

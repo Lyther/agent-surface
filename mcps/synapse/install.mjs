@@ -9,8 +9,8 @@ import { readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertNodeFloor, binEntries, installAndBuild } from "../../scripts/agent-surface/mcp-build.mjs";
-import { pinnedNodePath, writeShims } from "../../scripts/agent-surface/mcp-shims.mjs";
+import { assertNodeFloor, binEntries, installAndBuild } from "../../src/compiler/mcp-build.mjs";
+import { pinnedNodePath, writeShims } from "../../src/compiler/mcp-shims.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8"));

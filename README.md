@@ -2,9 +2,9 @@
 
 Write your coding-agent setup **once**, render it into **every** agent host.
 
-Reusable workflows, rules, subagents, external skill packs, ignore files, and first-party MCP services live once in this repo's source tree. `agent-surface` compiles them into native formats for 27 registry targets (26 implemented, including the `codex-plugin` export, plus the deprecated `openhands`) - Claude Code, Codex, Cursor, Droid, Kilo, Kimi Code, Qoder, Qwen Code, Kiro, DSH, Zed, OpenCode, OpenHands, and more - so you maintain one source instead of editing each host's config by hand.
+Reusable rules, workflows, skills, subagents, external skill packs, ignore files, and first-party MCP services live once in this repo's source tree. `agent-surface` compiles them into native formats for 26 registry targets (25 implemented hosts plus the `codex-plugin` export) - Claude Code, Codex, Cursor, Droid, Kilo, Kimi Code, Qoder, Qwen Code, Kiro, DSH, Zed, OpenCode, and more - so you maintain one source instead of editing each host's config by hand.
 
-It is a **source compiler**, not an app: there is no `src/`. Typed source primitives in → host-native surfaces out, validated by `check` and tracked by per-target manifests.
+The compiler, registries, schemas, and git hooks live under [`src/`](src/) (`src/cli.mjs` + `src/compiler/`), structured around four prompt/retrieval layers: always-on `rules/`, model-invocable core `skills/`, explicit-only `commands/`, and on-demand specialist `packs/` indexed by Grimoire.
 
 ## Quick start
 
@@ -12,11 +12,10 @@ It is a **source compiler**, not an app: there is no `src/`. Typed source primit
 git submodule update --init --recursive # external skill packs; check and tests read them
 npm ci
 npm run check                           # validate source, registry, generated output
-npm run install:mcps                    # installs, builds and links the Synapse/Grimoire servers the tests need
-# one-time prerequisite for npm test: installs OpenOSINT (and uv, if absent) so the Qwen MCP case finds them
-node scripts/agent-surface.mjs install --target droid --dest "$(mktemp -d)" --category mcps --service openosint -y
+npm run install:mcps                    # build and link Synapse + Grimoire (and build Grimoire's SQLite index)
+node src/cli.mjs install --target droid --dest "$(mktemp -d)" --category mcps --service openosint -y # optional prerequisite for the OpenOSINT Qwen MCP test
 npm test                                # integration tests
-npm run build -- --target all           # render every non-deprecated target into dist/
+npm run build -- --target all           # render every target into dist/
 ```
 
 `npm test` also needs `python3` >= 3.11 on PATH: the generated Codex TOML is checked against Python's `tomllib`, an oracle independent of the generator, and macOS's `/usr/bin/python3` is 3.9. The check also tries `python3.13`, `python3.12` and `python3.11`, and otherwise fails naming this requirement.
@@ -26,8 +25,8 @@ npm run build -- --target all           # render every non-deprecated target int
 Preview an install before touching disk, then apply it:
 
 ```bash
-node scripts/agent-surface.mjs install --target claude-code --scope user --dry-run
-node scripts/agent-surface.mjs install --target claude-code --scope user --allow-scope-root
+node src/cli.mjs install --target claude-code --scope user --dry-run
+node src/cli.mjs install --target claude-code --scope user --allow-scope-root
 npm run install:mcps    # build + link the Synapse/Grimoire binaries the wired MCP configs point at
 ```
 
@@ -39,35 +38,48 @@ The `install` step wires each host's MCP *config* to point at `~/.local/bin/syna
 
 - **Compiles source primitives** — `skills/`, manual-only `commands/`, `rules/`, `subagents/`, external packs, and `ignores/` become per-target outputs via explicit producers.
 - **Speaks each host natively** — each target gets the surfaces it understands: commands, workflows, skills, instructions, plugins, rules, subagents, MCP config, or ignore files.
-- **Wires first-party MCP** - Synapse (shared memory) and Grimoire (just-in-time skill retrieval) auto-merge, secretlessly and non-destructively, into all 24 MCP-capable hosts (JSON, TOML, and YAML config families).
+- **Wires first-party MCP** - Synapse (shared memory) and Grimoire (just-in-time skill retrieval) auto-merge, secretlessly and non-destructively, into all 23 MCP-capable hosts (JSON, TOML, and YAML config families).
 - **Installs deterministically** — dry-run previews, project-scope gating, manifest tracking, generated-file strict-sync, and non-destructive config merges that preserve unknown sibling entries.
 
 ## Supported targets
 
-Twenty-five implemented host targets and the deprecated `openhands`, ranked 1–5 by how much of the source model maps to native surfaces. The general sync delivers the six general-purpose skills and the first-party MCP wiring; with `--category development` (see [Install behavior](#install-behavior)) full adapters receive the canonical skill catalog, configured external skill packs, and every high-impact manual command; the intentionally limited DSH adapter receives skills only. Commands use a native explicit surface where one exists and an explicit-invocation compatibility skill otherwise.
+Twenty-five implemented host targets, ranked 1–5 by how much of the source model maps to native surfaces. The general sync delivers the two general-purpose skills (`ops-docs`, `ops-swarm`) and the first-party MCP wiring; `--category external` adds the native `archify` renderer pack; with `--category development` (see [Install behavior](#install-behavior)) full adapters receive the core engineering skills, every explicit manual workflow command, and the subagents; the intentionally limited DSH adapter receives skills only. Specialist skills (`packs/agent-surface/skills/`) and larger external packs are served on demand via Grimoire instead of crowding startup catalogs. Commands use a native explicit surface where one exists and an explicit-invocation compatibility skill otherwise.
 
 **Full matrix - per-target surfaces and MCP wiring: [docs/reference/targets.md](docs/reference/targets.md).**
 
-One additional target, `codex-plugin`, is an export format rather than a host: `build` renders a portable plugin package and the local marketplace manifest a host's own plugin manager consumes, and `install` refuses it. See [adapters/codex-plugin/README.md](adapters/codex-plugin/README.md).
+One additional target, `codex-plugin`, is an export format rather than a host: `build` renders a portable plugin package and the local marketplace manifest a host's own plugin manager consumes, and `install` refuses it. See [docs/adapters/codex-plugin/README.md](docs/adapters/codex-plugin/README.md).
 
 Planned and out-of-scope hosts are listed at the end of [docs/reference/targets.md](docs/reference/targets.md).
+
+## Four-layer model & `ab05` milestone
+
+- **Layer 1 (`rules/`)**: 8 concise always-on rules (`2,771` approximate tokens per `check:rules`) synced to every host that accepts rules.
+- **Layer 2 (`skills/`)**: 8 core model-invocable Agent Skills for high-frequency coding, debugging, review, and coordination workflows.
+- **Layer 3 (`commands/`)**: 11 committed explicit-only manual workflows (`disable-model-invocation` / explicit `$name` or `/name`), plus optional private command overlays.
+- **Layer 4 (`packs/` + `external/` via Grimoire)**: 30 first-party specialist skills (`packs/agent-surface/skills/`) and 18 indexed external packs served just-in-time over MCP instead of crowding startup catalogs.
+
+In a controlled 128-trial evaluation on OpenAI Codex `0.173.0` + `gpt-6-luna` (`16` tasks × `2` reps × `4` arms), the `dev` and `dev-grimoire` arms doubled task pass rate over baseline (**25.0% `8/32` (`none`) -> 34.4% `11/32` (`rules`) -> 50.0% `16/32` (`dev`, `p = 0.0215`) and `50.0%` `16/32` (`dev-grimoire`, `p = 0.0078`, 0 regressions)**). Full writeup: [docs/evals/ab05-codex-luna.md](docs/evals/ab05-codex-luna.md).
 
 ## Project layout
 
 ```text
-skills/      - Vanilla Agent Skills, model-invocable by default; a skill is a directory and may carry the reference material its SKILL.md points at
-commands/    - High-impact workflows that require explicit user invocation
-rules/       - Always-on behavior policy
+rules/       - Always-on behavior policy (8 plain-Markdown files)
+skills/      - Core model-invocable Agent Skills; a skill is a directory and may carry reference material
+commands/    - Manual workflows that require explicit user invocation
+packs/       - First-party specialist skills (30) indexed on demand via Grimoire
 subagents/   - Normalized subagent definitions
-mcps/        - First-party MCP services (synapse, grimoire)
 ignores/     - Project ignore templates
-registry/    - Target, capability, asset-category, optional-service, and source-kind policy
-schemas/     - JSON schemas for registry and workflow artifacts
-scripts/     - CLI compiler and helpers
-adapters/    - Per-target install docs (one README each)
-hooks/       - Commit-message hook that strips AI attribution (install: CONTRIBUTING.md)
-tests/       - Suites behind `npm test`: build, check, install matrix, MCP wiring
-external/    - Reviewed git-submodule sources; registries decide what is distributed or indexed
+mcps/        - First-party MCP services (synapse, grimoire)
+src/
+  cli.mjs    - CLI entrypoint (`agent-surface`)
+  compiler/  - Source readers, target adapters, renderers, installer, merge, checks, doctor
+  registry/  - Target, capability, asset-category, optional-service, legacy-owned, and source-kind policy
+  schemas/   - JSON schemas for registries, targets, and workflow artifacts
+  hooks/     - Commit-message hook that strips AI attribution (install: CONTRIBUTING.md)
+docs/        - Documentation index (`docs/README.md`), architecture, roadmap, evals, references, runbooks, and `docs/adapters/`
+evals/       - Behavioral evaluation lab (Harbor scenarios, skill-load detector, cohort runner)
+tests/       - Suites behind `npm test`: build, check, install matrix, ownership, MCP wiring
+external/    - Reviewed git-submodule sources (20 submodules); registries decide what is distributed or indexed
 ```
 
 The development profile includes six subagent roles:
@@ -86,13 +98,13 @@ These are choices for delegation, not a required sequence. The parent handles pl
 ## Commands
 
 ```bash
-node scripts/agent-surface.mjs inventory        # source counts
-node scripts/agent-surface.mjs check            # full validation (skills, manual commands, rules, generated, registry)
-node scripts/agent-surface.mjs doctor           # repo health summary
-node scripts/agent-surface.mjs skills --json    # auto-invocable skill catalog (add --phase <phase> to filter)
-node scripts/agent-surface.mjs commands --json  # explicit-only command catalog
-node scripts/agent-surface.mjs build --target <t> --dry-run
-node scripts/agent-surface.mjs install --target <t> --scope user --dry-run
+node src/cli.mjs inventory        # source counts
+node src/cli.mjs check            # full validation (skills, manual commands, rules, generated, registry)
+node src/cli.mjs doctor           # repo health summary
+node src/cli.mjs skills --json    # auto-invocable skill catalog (add --phase <phase> to filter)
+node src/cli.mjs commands --json  # explicit-only command catalog
+node src/cli.mjs build --target <t> --dry-run
+node src/cli.mjs install --target <t> --scope user --dry-run
 ```
 
 `install` accepts repeated/comma-separated `--target` (or `--runtime`) IDs and `--category` selectors. Output selectors are `commands`, `rules`, `subagents`, `skills`, `recipes`, `mcps`, `external`, `instructions`, `prompts`, `plugins`, `ignores`, and `commands-as-workflows`. Asset selectors are `development`, `cybersecurity`, `private`; run asset and output selectors as separate installs. Omitting `--category` performs the general full sync; opt-in asset categories remain explicit. `--category everything` performs one full sync whose result is the general baseline plus `external` and every asset category, with the first-party MCPs, the categorized MCPs (Chrome DevTools, FenJing, OpenOSINT), and no optional service. `everything` and `--target all` must each be supplied alone, so `--category everything,development` and `--target all,codex` are rejected, and `--service` cannot accompany `everything`. `--category all` is retired and fails, because it was the general sync under a name that read like the full profile. `--service <id>` narrows the MCP services in an MCP or asset-category install without filtering its other assets.
@@ -101,12 +113,12 @@ node scripts/agent-surface.mjs install --target <t> --scope user --dry-run
 
 - Sync-oriented: existing managed files are overwritten; manifests let stale outputs be pruned on the next install.
 - Ownership comes from every manifest in the install root. An existing file that no manifest claims blocks the install (`UNOWNED_DESTINATION`) instead of being overwritten; move or remove it and rerun. A file several targets own stays until the last owner releases it, and an interrupted install can be rerun to finish.
-- `--target all` at project scope (the default) leaves out the hosts that only install into the home directory (codex, vscode, cursor, antigravity, antigravity-cli, trae, trae-cn, trae-cli) and prints one line for each; name one explicitly, or pass `--dest`, to plan it. `--target all` also leaves out deprecated targets (`openhands`) at every scope and prints one line for each; naming one still plans or builds it.
+- `--target all` at project scope (the default) leaves out the hosts that only install into the home directory (codex, vscode, cursor, antigravity, antigravity-cli, trae, trae-cn, trae-cli) and prints one line for each; name one explicitly, or pass `--dest`, to plan it. At user scope, `--target all` (omitting `--category` or using `--category everything`) also cleans up retired targets (`gemini-cli`, `vscodium`, `windsurf`, `openhands`).
 - A plan prints `counts:` per target and a `plan total:` over several; it lists only the files it would write or whose permissions it would change (execute bits only, from the file's own mode) and counts the unchanged ones and the stale paths already gone (`already gone`, apart from `remove`), so a re-run on an installed root is short.
 - Project-only artifacts (`ignores/`) are skipped on user-scope installs — pass `--dest <project>` to write them.
 - A live write to the real scope root needs `--allow-scope-root` (or an explicit `--dest`) after a dry-run.
 - First-party secretless MCPs (Synapse, Grimoire) are generated by default for MCP-capable targets and **merged** into existing host config. Categorized MCPs require their asset category; other external/secret-bearing MCPs require `--category mcps --service <id>`.
-- A full install establishes the general baseline. `--category everything` is the full profile in one command; omitting `--category` is still the general reset. From a clean profile it matches the three steps below. On an existing profile it is a single pass with no intermediate removal: each host keeps the fields its merge does not render (Codex keeps compatible operator fields such as `enabled = false` and `startup_timeout_sec` on a managed entry, which the sequence loses; transport keys such as `url` and `http_headers` are cleared when the entry returns to stdio), resets the fields its renderer writes (Kilo and OpenCode `enabled`; Goose `enabled` and `timeout`), and keeps unmanaged sibling entries. Otherwise `--category external` adds optional general skill packs; `--category development` adds coding workflows, subagents, and tools; `--category cybersecurity` adds the declared CTF/red-team packs and cybersecurity MCPs; `--category private` remains explicit. To build the profile in steps, run the general install first and then each desired category. A later general install intentionally removes previously managed opt-in files and config entries so the sequence defines the final profile. Large `source-pack` catalogs (`anthropic-cybersecurity-skills`, `rev-skills`, `hack-skills`) are not emitted into startup skill roots and are served just-in-time by Grimoire instead. Grimoire stays one on-demand index over every registered source pack; categories control native files and MCP selection, not row-level visibility inside that index.
+- A full install establishes the general baseline. `--category everything` is the full profile in one command; omitting `--category` is still the general reset. From a clean profile it matches the three steps below. On an existing profile it is a single pass with no intermediate removal: each host keeps the fields its merge does not render (Codex keeps compatible operator fields such as `enabled = false` and `startup_timeout_sec` on a managed entry, which the sequence loses; transport keys such as `url` and `http_headers` are cleared when the entry returns to stdio), resets the fields its renderer writes (Kilo and OpenCode `enabled`; Goose `enabled` and `timeout`), and keeps unmanaged sibling entries. Otherwise `--category external` adds the native `archify` skill pack; `--category development` adds coding workflows, subagents, and tools; `--category cybersecurity` adds cybersecurity MCPs (`fenjing`, `openosint`); `--category private` remains explicit. To build the profile in steps, run the general install first and then each desired category. A later general install intentionally removes previously managed opt-in files and config entries so the sequence defines the final profile. Large and specialist `source-pack` catalogs (`agent-surface-specialists`, `sanyuan-skills`, `diagram-design`, `no-ai-slop`, `open-code-review`, `tech-leads-club`, `supabase-agent-skills`, `vercel-agent-skills`, `impeccable`, `anthropics-skills`, `playwright-cli`, `getsentry-skills`, `cloudflare-skills`, `docker-skills`, `ctf-skills`, `codex-redteam-mode`, `anthropic-cybersecurity-skills`, `rev-skills`, `hack-skills`) are not emitted into startup skill roots and are served just-in-time by Grimoire instead. Grimoire stays one on-demand index over every registered source pack; categories control native files and MCP selection, not row-level visibility inside that index.
 - Install manifests in `.agent-surface/<target>-manifest.json` track generated files and owned MCP config entries. Full installs overwrite current generated assets, remove previously owned stale assets, and preserve unknown sibling config entries. Merged host policy fields are persistent operator settings, not reverse-restored lifecycle state.
 
 For all assets with only the two primary MCPs, run the three steps instead of `everything`: the general full sync, then `--category external`, then `--category development,cybersecurity,private --service synapse,grimoire`. The initial full sync removes previously managed optional MCP entries; a service-filtered install by itself is additive and does not uninstall unselected services.
@@ -115,25 +127,27 @@ For all assets with only the two primary MCPs, run the three steps instead of `e
 
 ## First-party MCP services
 
-Built from `mcps/`, installed once, then auto-wired (non-destructive merge) into all 24 MCP-capable hosts across JSON/TOML/YAML config families - see [docs/reference/targets.md](docs/reference/targets.md):
+Built from `mcps/`, installed once, then auto-wired (non-destructive merge) into all 23 MCP-capable hosts across JSON/TOML/YAML config families - see [docs/reference/targets.md](docs/reference/targets.md):
 
 - **Synapse** — shared multi-agent memory + file-lock coordination.
-- **Grimoire** — read-only, just-in-time retrieval over large Agent-Skill packs (`anthropic-cybersecurity-skills`, `rev-skills`, and `hack-skills`) so the model searches instead of loading those catalogs at startup.
+- **Grimoire** — read-only, just-in-time retrieval over first-party `agent-surface-specialists` (`packs/agent-surface/skills/`) and registered external Skill packs so the model searches instead of loading large catalogs at startup.
 
 `install` provisions both before it wires anything: a missing binary is built and linked into `~/.local/bin` by the same run that merges each server into every host's MCP config, so one command is enough. (Synapse needs no service: its bridge autostarts the shared sidecar on first use.) `npm run install:mcps` still builds them directly, and `npm run install:synapse` / `install:grimoire` build just one. Details: [mcps/synapse/README.md](mcps/synapse/README.md), [mcps/grimoire/README.md](mcps/grimoire/README.md).
 
 ## Workflow kernel (optional)
 
-`ops-flow` chooses the lightest safe profile: direct, standard single-owner development, writer-plus-reviewer, formal orchestration, or release proof. Only orchestrated/release profiles use the durable ledger under `.agent-surface/workflows/<run_id>/`; `workflow-runtime` qualifies external/native runtimes, `workflow-doctor` rejects schema, task-state, and liveness drift, and `verify-readiness` gates production-ready claims on real evidence.
+`/workflow-orchestrator` chooses the lightest safe profile: direct, standard single-owner development, writer-plus-reviewer, formal orchestration, or release proof. Only orchestrated/release profiles use the durable ledger under `.agent-surface/workflows/<run_id>/`; `workflow-runtime` (in Grimoire) qualifies external/native runtimes, `workflow-doctor` (in Grimoire) rejects schema, task-state, and liveness drift, and `/verify-readiness` gates production-ready claims on real evidence.
 
-Architecture-heavy work can stage model independence without the formal ledger: `arch-roadmap` (family A) -> `dev-spec` (fresh family B) -> `dev-core` (family A at xhigh/max) -> pause -> `dev-feature` (family A at lower effort or family C). `dev-core` proves one runnable architectural spine and stops before feature breadth.
+Architecture-heavy work can stage model independence without the formal ledger: `arch-roadmap` (family A) -> `/dev-spec` (fresh family B) -> `dev-core` (family A at xhigh/max) -> pause -> `dev-feature` (family A at lower effort or family C). `dev-core` proves one runnable architectural spine and stops before feature breadth.
 
-`workflow-runtime` treats generated artifacts, skill discovery, provider authentication, permission mode, tool execution, world-state materialization, output shape, and MCP calls as separate gates. Generated subagents take the session's tools and permission mode on every host. Kilo and OpenCode config explicitly disables automatic session sharing. Kimi Code uses terminal Auto mode and the extension's highest persistent mode, YOLO. Codex receives canonical and manual workflows through its standard `.agents/skills` root: canonical skills, including the private `ops-server` skill when installed, allow implicit invocation, while the four committed high-impact workflows set `allow_implicit_invocation: false` and remain available through explicit `$<name>` invocation.
+`workflow-runtime` treats generated artifacts, skill discovery, provider authentication, permission mode, tool execution, world-state materialization, output shape, and MCP calls as separate gates. Generated subagents take the session's tools and permission mode on every host. Kilo and OpenCode config explicitly disables automatic session sharing. Kimi Code uses terminal Auto mode and the extension's highest persistent mode, YOLO. Codex receives canonical and manual workflows through its standard `.agents/skills` root: all 8 core canonical skills allow implicit invocation, while the 11 committed manual workflows (plus the private `ops-server` command when installed) set `allow_implicit_invocation: false` and remain available through explicit `$<name>` invocation.
 
 ## More
 
-- Per-target install detail: `adapters/<target>/README.md`.
-- Source-kind and capability policy: `registry/source-kinds.json`, `registry/target-capabilities.json`.
+- Documentation index: [docs/README.md](docs/README.md)
+- `ab05` Codex + `gpt-6-luna` evaluation report: [docs/evals/ab05-codex-luna.md](docs/evals/ab05-codex-luna.md)
+- Per-target install detail: `docs/adapters/<target>/README.md`
+- Source-kind and capability policy: `src/registry/source-kinds.json`, `src/registry/target-capabilities.json`
 
 ## License
 

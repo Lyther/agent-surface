@@ -1,0 +1,47 @@
+{
+  "category": "development",
+  "skills": [
+    "dev-feature",
+    "dev-fix",
+    "dev-pr-iterate",
+    "qa-review",
+    "qa-trace",
+    "verify-test"
+  ],
+  "commands": [
+    "dev-converge",
+    "dev-plan",
+    "dev-spec",
+    "ops-clean",
+    "ops-nuke",
+    "ops-prune",
+    "ship-commit",
+    "ship-deploy",
+    "ship-release",
+    "verify-readiness",
+    "workflow-orchestrator"
+  ],
+  "subagents": [
+    "explorer",
+    "researcher",
+    "reviewer",
+    "specifier",
+    "verifier",
+    "worker"
+  ],
+  "services": [
+    "anthropics-skills",
+    "chrome-devtools",
+    "cloudflare-skills",
+    "diagram-design",
+    "docker-skills",
+    "getsentry-skills",
+    "impeccable",
+    "no-ai-slop",
+    "open-code-review",
+    "playwright-cli",
+    "supabase-agent-skills",
+    "tech-leads-club",
+    "vercel-agent-skills"
+  ]
+}

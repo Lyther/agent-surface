@@ -33,7 +33,6 @@ for (const target of [
   "deepagents",
   "goose",
   "grok-build",
-  "openhands",
   "pi",
   "pool",
   "zed",
@@ -95,9 +94,10 @@ for (const target of [
       const primaryMcpConfig = TOML.parse(readFileSync(path.join(targetDest, ".codex", "config.toml"), "utf8"));
       assert.deepEqual(Object.keys(primaryMcpConfig.mcp_servers).sort(), ["grimoire", "synapse"]);
       assert.equal(readFileSync(instructionPath, "utf8"), instructions);
-      for (const skill of ["dev-feature", "solve-challenge"]) {
+      for (const skill of ["dev-feature", "verify-readiness"]) {
         assert.ok(existsSync(path.join(targetDest, ".agents", "skills", skill, "SKILL.md")), skill);
       }
+      assert.equal(existsSync(path.join(targetDest, ".agents", "skills", "solve-challenge", "SKILL.md")), false);
     }
     if (target === "cursor") {
       const ruleDir = path.join(targetDest, ".cursor", "rules");

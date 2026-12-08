@@ -7,8 +7,8 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { launchSpec } from "../../scripts/agent-surface/mcp-env-launch.mjs";
-import { pinnedNodePath, shimContent, shimFileName, writeShims } from "../../scripts/agent-surface/mcp-shims.mjs";
+import { launchSpec } from "../../src/compiler/mcp-env-launch.mjs";
+import { pinnedNodePath, shimContent, shimFileName, writeShims } from "../../src/compiler/mcp-shims.mjs";
 
 const spec = { name: "synapse-bridge", nodeBin: "/opt/node/bin/node", entry: "/repo/mcps/synapse/dist/src/server.js", override: "SYNAPSE_NODE" };
 const windowsSpec = { ...spec, nodeBin: "C:\\Program Files\\nodejs\\node.exe", entry: "C:\\repo\\mcps\\synapse\\dist\\src\\server.js" };

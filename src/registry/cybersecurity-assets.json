@@ -1,0 +1,15 @@
+{
+  "category": "cybersecurity",
+  "skills": [],
+  "commands": [],
+  "subagents": [],
+  "services": [
+    "anthropic-cybersecurity-skills",
+    "codex-redteam-mode",
+    "ctf-skills",
+    "fenjing",
+    "hack-skills",
+    "openosint",
+    "rev-skills"
+  ]
+}
