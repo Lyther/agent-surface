@@ -5,7 +5,7 @@ description: "Use when writing, linting, or reviewing Linux kernel C patches or 
 
 ## Objective
 
-Lint and prepare Linux kernel C patches, in-tree or out-of-tree modules, to the standard of `Documentation/process/`. This skill is the lint gate; hand the commit and distribution steps to `ship-commit`. If a constraint below cannot be met, stop and name the blocker.
+Lint and prepare Linux kernel C patches, in-tree or out-of-tree modules, to the standard of `Documentation/process/`. This skill is the lint gate; hand the commit and distribution steps to `ship-commit`. Record any unmet constraint or missing optional analyzer explicitly as `MISS`/`not available` without blocking unrelated checks.
 
 ## Scope
 
@@ -60,7 +60,7 @@ Read the reference a step names before acting on it. The target tree's own docum
 
    Never run `git send-email` or pipe recipients into it: print the plan and stop; SMTP needs explicit user authorization, and the user runs the send. A root `.get_maintainer.conf` is prepended to the arguments; read it before trusting output. Splice notes below `---` into the exported files; never hand-build a mail. Apply `references/lkml-lessons.md` ("Recipients and CI") before proposing recipients.
 5. When the fix may reach stable, answer the six questions in `references/backport-review.md` separately: affected range, target branches, prerequisites, application, build, behavioral evidence. History searches (`git log -S`/`-G`, `git describe --contains`) give leads, not verdicts. An affected branch that needs an adapted patch or a prerequisite is not an excluded branch. Review every Option 3 mail against its upstream message.
-6. Before `git format-patch` for a public list:
+6. Before `git format-patch` for a non-trivial logic, lifecycle, or concurrency patch to a public list:
    - Use the `qa-trace` skill again with the error path, not the happy path, as the entry point.
    - Have a fresh agent or reviewer review the patch without the earlier context; if the design survives only with the backstory, it is not ready.
    - For each `(input × concurrent-op)` quadrant no test reaches, state in your report why and how you verified it by inspection.

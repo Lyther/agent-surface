@@ -54,8 +54,8 @@ Both stretch modes raise ambition without relaxing safety: behavior preservation
 - **`aggressive` (Deletion Challenge)**: invert the burden of proof for every abstraction, wrapper, layer, adapter, and config axis in scope. Measure whether whole layers can be collapsed or removed cleanly without losing required behavior (`verify-edge` / `qa-trace` handle formal invariant proofs and past-bug property tests separately).
 - **`perf` (10x–100x Stretch Optimization)**:
   1. **Lock correctness & benchmark baseline first**: capture an isolated, repeatable runtime baseline (variance noted) and run the covering correctness tests before editing. Never special-case or hardcode benchmark inputs or weaken edge/accuracy invariants.
-  2. **Profile before editing**: identify where `>=80%` of execution time is actually spent (`cProfile`, `py-spy`, `perf`, line/allocation profiling); never optimize blind.
-  3. **Challenge structural bottlenecks first**: reject tiny cosmetic tweaks (`<1.2x` tinkering) until you have challenged asymptotic complexity, inner-loop interpreter overhead (vectorization, batching, C/Cython/compiled kernels), unnecessary copies/allocations/conversions, repeated parsing/hashing/dispatch, lock/I/O serialization, and redundant recomputation.
+  2. **Profile before editing**: identify the dominant execution hotspots via profiling (`cProfile`, `py-spy`, `perf`, line/allocation profiling); never optimize blind.
+  3. **Challenge structural bottlenecks first**: reject minor micro-tweaks until you have challenged asymptotic complexity, inner-loop interpreter overhead (vectorization, batching, C/Cython/compiled kernels), unnecessary copies/allocations/conversions, repeated parsing/hashing/dispatch, lock/I/O serialization, and redundant recomputation.
   4. **Verify every batch**: rebuild extensions if applicable, re-benchmark under identical conditions, and run the full covering correctness suite after each step (`verify-performance` in Grimoire for deep profiling harnesses).
 
 ## Output

@@ -19,7 +19,7 @@ Helpers; their output is evidence for `context_capsule`, AC, risk notes, and ver
 
 ## Batch Shape
 
-- A round is a bounded batch: normally 1–3 tasks, never more than 5. A single-task run uses the same v3 ledger shape. The worker burns the queue in dependency order until a blocker, context pressure, or an empty queue; the reviewer returns per-task verdicts plus an aggregate.
+- Size a batch by coherence, isolation, and reviewability rather than fixed numeric caps. A single-task run uses the same v3 ledger shape. The worker burns the queue in dependency order until a blocker or an empty queue; the reviewer returns per-task verdicts plus an aggregate.
 - Prefer one owner for sequential or overlapping work; split tasks only when the dependency graph, filescope isolation, or release evidence benefits from distinct ownership. Cross-file or high-risk work normally needs one owner plus review; this path is for genuine parallel width, long-running dependency state, or formal release proof.
 - Group tasks that share FILESCOPE, contract, or test surface; keep unrelated chores and mixed-risk work out of one BOSS.
 - Mark independent tasks as parallel and name their isolation; never leave fan-out for downstream agents to infer.
@@ -64,9 +64,8 @@ Extract requirements from exact user quotes and invent none. Requirements and ta
 - Topologically sort `tasks` by `depends_on: [task_id, …]`; the worker iterates in array order, so mis-ordering creates artificial blockers.
 - Put as much independent work as possible into the first round when filescope, test surface, or worktree isolates it, so parallel workers or a worker lead's subagents need not re-read the repo per task.
 - Split the run instead of batching when tasks need different worker routes, unrelated filescopes, incompatible risk levels, different irreversible targets, or separate human-only actions.
-- Give each task its own `plan` (3–8 steps), `ac`, and `verify`. Pin the contract, not the implementation.
+- Give each task its own concise `plan` (sized to the task), `ac`, and `verify`. Pin the contract, not the implementation.
 - Give a task `separate_worktree` isolation when it must be acceptable on its own: tasks sharing a worktree leave one combined diff, so `MERGE_PARTIAL` cannot split them.
-- `max_tasks_per_round` defaults to 3. Five is the hard maximum, only for explicitly low/medium-risk coherent queues with cheap verification and no conflicting security, data, dependency, or target surface.
 - Route deterministically by `workflow.next_skill` plus the task queue, not free-form agent debate.
 
 ### Phase 4: Acceptance Criteria
@@ -80,7 +79,7 @@ Extract requirements from exact user quotes and invent none. Requirements and ta
 
 - Give each task a minimal ordered list of deterministic commands, scoped tests first and broader gates after; a task without a `verify` array is invalid.
 - Classify each command as `read_only`, `build_test`, `network`, `filesystem_destructive`, `deployment`, or `database_mutation`, and keep the class in evidence so destructive, deployment, and mutation effects stay auditable.
-- Give every command a timeout budget; a command without timeout/resource expectations is invalid.
+- Add `timeout_ms` only when a command has a genuine timeout requirement.
 
 ### Phase 6: Risk and Sandbox
 
@@ -90,11 +89,7 @@ Extract requirements from exact user quotes and invent none. Requirements and ta
 
 ### Phase 7: Batch Policy
 
-- `stop_on`: subset of `blocker`, `context_pressure`, `queue_empty`, `max_tasks_cap`, `drift_check` (default all five).
-- `context_pressure_threshold_pct`: default 70, backed by counters: files opened, total bytes read, commands run, verify cycles, log bytes, failed attempts, elapsed time, and model-reported context usage when available.
-- `max_tasks_per_round`: default 3, hard maximum 5; put remaining work in a later round after the current batch is reviewed.
-- `drift_check_every`: re-read the BOSS spec after this many completed tasks (default 5).
-- `timeout_budget_ms`: maximum elapsed time for a round before handoff.
+- `stop_on`: subset of `blocker`, `queue_empty`, `context_pressure`, `drift_check` (default `["blocker", "queue_empty"]`; add `timeout_budget_ms` only when an explicit round deadline is requested). Re-read `boss.json` if completed work alters shared contracts or invalidates a remaining task.
 
 ### Phase 7a: Runtime and Parallelism Hints
 
@@ -165,17 +160,13 @@ Write the full BOSS JSON (v3) to `.agent-surface/workflows/<run_id>/boss.json`:
         { "id": "AC1", "type": "functional|failure_path|security|performance|accessibility|compatibility|documentation|observability|data_safety", "text": "verifiable statement", "verify": "how to verify" }
       ],
       "verify": [
-        { "cmd": "ordered verify command for this task", "class": "read_only|build_test|network|filesystem_destructive|deployment|database_mutation", "timeout_ms": 120000 }
+        { "cmd": "ordered verify command for this task", "class": "read_only|build_test|network|filesystem_destructive|deployment|database_mutation" }
       ],
       "risk_notes": []
     }
   ],
   "batch_policy": {
-    "stop_on": ["blocker", "context_pressure", "queue_empty", "max_tasks_cap", "drift_check"],
-    "context_pressure_threshold_pct": 70,
-    "max_tasks_per_round": 3,
-    "drift_check_every": 5,
-    "timeout_budget_ms": 1800000
+    "stop_on": ["blocker", "queue_empty"]
   },
   "run_state": { "active_task_ids": ["T1"], "accepted_task_ids": [], "rework_task_ids": [], "deferred_task_ids": [], "closed_task_ids": [] },
   "risk": { "level": "low|medium|high", "sandbox_required": false, "notes": [] },

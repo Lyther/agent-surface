@@ -87,15 +87,15 @@ Aggregate:
 
 Escalation, tracked per `task_id`, not per run:
 
-- For each REJECT task, increment `consecutive_rejections` when the prior `reviewer.json` of the same `run_id` also rejected it; otherwise start at 1. Reset to 0 on PASS; under a PARTIAL batch, do not reset tasks that remain unresolved.
-- Once any task reaches `consecutive_rejections >= 2`, set `escalation.recommend = "JUDGER"`, list the task in `escalation.escalated_task_ids`, and set `workflow.next_skill = "workflow-judger"`; never route back to a worker in that run.
+- Track `consecutive_rejections` across prior `reviewer.json` snapshots of the same `run_id` (reset to 0 on PASS).
+- When a task fails to converge or repeats the same unresolved root cause across review passes, set `escalation.recommend = "JUDGER"`, list the task in `escalation.escalated_task_ids`, and set `workflow.next_skill = "workflow-judger"`.
 
 Next skill:
 
 - PASS → `workflow-boss` (next batch or close the run).
 - PARTIAL without escalation → the route-specific worker, which keeps the `run_id` and re-attempts only the rejected/deferred task IDs.
-- First-time REJECT (no counter ≥ 2) → the route-specific worker.
-- Any counter ≥ 2 → `workflow-judger`, with the escalated task IDs.
+- Converging REJECT → the route-specific worker.
+- Escalated to JUDGER → `workflow-judger`, with the escalated task IDs.
 - Stale or invalid handoff → `workflow-boss` to respec.
 
 A `workflow-doctor` or artifact-schema mismatch is a tooling/process blocker, not a per-task code REJECT. When valid worker output fails doctor only because the artifact schema and the installed skill's artifact contract disagree, do not down-score the code: record a process blocker, report the schema/doctor drift (route to `workflow-judger`, whose RESCUE verdict reaches `workflow-rescue`), and re-run the gate. Reserve code REJECT for real AC, scope, security, or evidence failures.

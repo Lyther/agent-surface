@@ -4,6 +4,7 @@
     "dev-feature",
     "dev-fix",
     "dev-pr-iterate",
+    "lint-kernel",
     "qa-review",
     "qa-trace",
     "verify-test"

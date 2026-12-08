@@ -224,7 +224,7 @@ assert.equal(Object.hasOwn(devFeatureSkill, "body"), false);
 assert.equal(devFeatureSkill.targets["claude-code"], path.join(".claude", "skills", "dev-feature", "SKILL.md"));
 assert.equal(devFeatureSkill.targets.cline, path.join(".cline", "skills", "dev-feature", "SKILL.md"));
 
-for (const name of ["dev-feature", "dev-fix", "dev-pr-iterate", "ops-docs", "ops-swarm", "qa-review", "qa-trace", "verify-test"]) {
+for (const name of ["dev-feature", "dev-fix", "dev-pr-iterate", "lint-kernel", "ops-docs", "ops-swarm", "qa-review", "qa-trace", "verify-test"]) {
   assert.equal(skillRegistry.skills.find((skill) => skill.name === name)?.model_invocation, true, `${name} is canonical model-invocable skill`);
 }
 for (const retiredOrDemoted of ["ops-flow", "ops-ask", "dev-chore", "arch-contract", "workflow-boss", "dev-spec", "verify-readiness", "qa-sec", "verify-spec"]) {

@@ -7,7 +7,7 @@ description: "Use in formal workflows after repeated rework failures to arbitrat
 
 Prevent bad merges after repeated failures, at task granularity: accept the passing tasks and escalate the stubborn ones. You may approve a full merge or an isolated partial merge, force rework or re-spec, or route to rescue.
 
-Invoke when any task in the run reaches `consecutive_rejections >= 2` (mandatory after two consecutive reviewer rejections of the same task in the same run); the reviewer hands off `aggregate_status=REJECT` with `escalation.recommend=JUDGER`; the domain is high-risk (auth, crypto, money, data deletion, cross-boundary APIs, kernel concurrency); a task touches FILESCOPE boundaries or balloons in size; or the worker's evidence contradicts the claims for a reviewed task.
+Invoke when rework stops converging or keeps repeating rejections for the same task; the reviewer hands off `aggregate_status=REJECT` with `escalation.recommend=JUDGER`; the domain is high-risk (auth, crypto, money, data deletion, cross-boundary APIs, kernel concurrency); a task touches FILESCOPE boundaries or balloons in size; or the worker's evidence contradicts the claims for a reviewed task.
 
 ## Input
 
@@ -26,7 +26,7 @@ Helpers sharpen arbitration when evidence is thin or risk is high; summarize the
 |---|---|---|
 | MERGE | Every task in the batch is PASS; ship the entire run. | `workflow-boss` (close the run or queue the next batch) |
 | MERGE_PARTIAL | Accept only PASS tasks whose changes are isolated (their own worktree or commits), dependency-complete, and apply cleanly without rejected hunks; they are accepted in `run_state_update`. Stuck or REJECT tasks go back through the route-specific worker or RESPEC. | route-specific worker for the `rework_task_ids` |
-| REWORK | Another implementation pass on the listed task IDs only; you may prune the queue (drop a task) or rescope a task (narrow its AC). A task that returns to the judger after a REWORK goes to RESCUE for a human decision, never a second REWORK. | route-specific worker |
+| REWORK | Another implementation pass on the listed task IDs only; you may prune the queue (drop a task) or rescope a task (narrow its AC). Route a task that still fails to converge after bounded rework to RESPEC or RESCUE instead of looping indefinitely. | route-specific worker |
 | RESPEC | The BOSS spec itself is wrong for one or more tasks. | `workflow-boss`, with diagnosis |
 | RESCUE | A process/tooling blocker that no role can resolve from the spec alone. | `workflow-rescue` |
 

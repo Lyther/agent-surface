@@ -76,6 +76,14 @@ export class Store {
 
   close(): void { this._db?.close(); this._db = null; this._dbIdentity = null; }
 
+  /** Distinct pack ids currently present in index.sqlite, or [] when missing/stale. */
+  indexedPacks(): string[] {
+    const db = this.readyDb();
+    if ("status" in db) return [];
+    const rows = db.prepare("SELECT DISTINCT pack FROM skills ORDER BY pack").all() as unknown as { pack: string }[];
+    return rows.map((r) => r.pack);
+  }
+
   private metaGet(db: DatabaseSync, key: string): string | undefined {
     const row = db.prepare("SELECT value FROM index_meta WHERE key=?").get(key) as { value: string } | undefined;
     return row?.value;

@@ -7,7 +7,7 @@ description: "Use at greenfield project kickoff to research constraints and writ
 
 Create or update `docs/context/concept-zero.md`, the canonical concept-level HLD for a new or existing project. It answers: what problem is solved, for whom, what success and unacceptable failure look like, what the system must and must not do, which existing products, OSS projects, standards, papers, protocols, managed services, and reference implementations already cover the problem, which concept is selected and why, what remains uncertain before detailed architecture, and what credible path leads to real production use.
 
-Capture the concept, the evidence, and the decision. Write no source code, detailed schemas, endpoint-level APIs, migrations, UI mockups, or task-level plans, and present screenshots, snippets, scaffolds, or API schemas as concept work only when they are existing evidence. Never create `docs/architecture.md` or `docs/roadmap.md`; `arch-roadmap` derives them from this document.
+Capture the concept, the evidence, and the decision cleanly. Keep `concept-zero.md` focused on the problem, evidence, and high-level direction; defer source code, detailed schemas, endpoint APIs, `docs/architecture.md`, and `docs/roadmap.md` to `arch-roadmap` unless the user asked to produce them in the same pass.
 
 ## Modes
 
@@ -87,7 +87,7 @@ For current tools and services, verify the latest relevant release, maintenance 
    | ... | OSS / standard / service / paper | ... | ... | ... |
 
    Default to adopting maintained OSS, standards, protocols, managed services, and reference implementations. Build custom only when the capability is the product differentiator; available routes are incompatible, abandoned, unsafe, legally unusable, or more complex than implementing it; the project needs a narrow wrapper rather than a general platform; or a spike shows custom work is cheaper and less risky.
-6. Generate two or three materially different concepts, including the simplest credible one, unless only one credible path exists. For each: user-facing experience and main workflow; system boundary and external dependencies; major subsystems and data flow at HLD level; adopted OSS, services, and standards; what is intentionally not built; production path and operating model; the strongest risk and how to falsify it.
+6. Compare materially different concepts (including the simplest credible one) when genuine product or architectural trade-offs exist; do not invent extra options for symmetry. For each: user-facing experience and main workflow; system boundary and external dependencies; major subsystems and data flow at HLD level; adopted OSS, services, and standards; what is intentionally not built; production path and operating model; the strongest risk and how to falsify it.
 7. Challenge the candidates, then revise them, dropping weak concepts kept for symmetry:
    - What makes this concept fail in its first real deployment?
    - Which component is overkill for the first release?

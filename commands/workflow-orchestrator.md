@@ -16,7 +16,7 @@ Pick the lightest profile justified by the task and repository evidence:
 |---|---|---|
 | `direct` | tiny, obvious, reversible edit with an obvious check | inspect -> edit -> focused check -> report |
 | `standard` (default) | ordinary bounded implementation | one owner runs the direct loop (`rules/core.md`); no BOSS, ledger, or external reviewer |
-| `reviewed` | security-sensitive changes, public/shared contracts, or high regression cost | one writer -> local verification -> one independent read-only `qa-review` (max 2 rework cycles) |
+| `reviewed` | security-sensitive changes, public/shared contracts, or high regression cost | one writer -> local verification -> one independent read-only `qa-review` (escalate if rework stops converging) |
 | `orchestrated` | >=2 independent writable workstreams or a multi-round dependency graph needing durable state | `workflow-boss` -> isolated worker sessions -> integration -> `workflow-reviewer` (`workflow.v3`) |
 | `release` | readiness, deployment, artifact, or formal acceptance claims | freeze candidate -> `ship-artifact` -> `verify-prove` -> `/verify-readiness` |
 | `audit` | read-only QA or analysis (`qa-review`, `qa-audit`, `qa-trace`, `ops-report`) | findings & evidence only; no implementation without a new task decision |
@@ -52,7 +52,7 @@ agent-surface workflow doctor --run <run_id>
 
 If neither `agent-surface` on `PATH` nor `src/cli.mjs` is available, do not start a formal run and never hand-edit `run.json`, `events.ndjson`, or `current.json` (fall back to `reviewed`).
 
-For `orchestrated` / `release` runs, spawn `workflow-boss` (<=5 tasks per batch, normally <=3) only when >=2 writable tasks are genuinely independent/isolated or durable long-running/release state is required; otherwise downgrade to `reviewed`. Pair routed workers (`dev-feature`, `dev-fix`, or `workflow-worker`) with `workflow-worker` (Grimoire) so `worker.json` and evidence refs advance cleanly.
+For `orchestrated` / `release` runs, spawn `workflow-boss` (sizing batches by coherence, isolation, and reviewability) only when >=2 writable tasks are genuinely independent/isolated or durable long-running/release state is required; otherwise downgrade to `reviewed`. Pair routed workers (`dev-feature`, `dev-fix`, or `workflow-worker`) with `workflow-worker` (Grimoire) so `worker.json` and evidence refs advance cleanly.
 
 ## 3. Minimum Worker Contract
 
@@ -71,18 +71,15 @@ Acceptance checks:
 
 - Use the current runtime's native subagent or agent-manager tools first when they can select the required model, isolate the task, and materialize artifacts.
 - Use an external headless runtime when native delegation lacks a required model or when provider-family diversity materially improves independent high-risk review (`ops-swarm/references/runtime-catalog.md`).
-- Before assigning any external/headless runtime, qualify it with `workflow-runtime` (Grimoire): real repo read, symbol lookup, harmless command, scratch write (for writers), artifact materialization, and model/identity verification.
+- Qualify newly configured, unverified, or recently failing external runtimes with `workflow-runtime` (Grimoire); reuse existing qualification evidence for known-working runtimes.
 - Inject only the credential the selected provider needs; never print secrets or unrelated repo content.
 
 ## 5. Liveness, Recovery & Termination
 
-- Track per-run monitor budgets in `.agent-surface/workflows/<run_id>/agents.json` (`workflow.monitor.v2`; scale timeouts to real build/test durations):
-  - Plan/BOSS & Judger/Rescue: ~2 min first output, ~3 min no-progress, ~10 min role timeout.
-  - Worker: ~3 min first output, ~5 min no-progress, ~40 min role timeout.
-  - Reviewer/QA: ~3 min first output, ~5 min no-progress, ~15 min role timeout.
-- Real progress means an inspected file, materialized diff/artifact, or check result — never "still working". On timeout: poll once, interrupt if stalled, retry once or switch to a probed runtime, then downgrade or escalate to the user after a second stall. Mark late superseded outputs `stale`.
+- Track per-run monitor budgets in `.agent-surface/workflows/<run_id>/agents.json` (`workflow.monitor.v2`), sizing `time_to_first_output_ms`, `no_progress_timeout_ms`, and `role_timeout_ms` to actual model latency and build/test duration rather than fixed short defaults.
+- Real progress includes active tool/process execution as well as inspected files, materialized diffs/artifacts, or check results. On timeout: poll, interrupt if stalled, retry or switch to another healthy runtime on transient stalls, and escalate when stalls repeat for the same cause. Mark late superseded outputs `stale`.
 - Parallel writers need separate worktrees and disjoint files, generated outputs, lockfiles, migrations, ports, databases, and fixtures. Reconcile worker outputs via one integration owner (`/dev-converge` when comparing competing patches).
-- Run `workflow doctor` before each formal transition. Use `workflow-judger` only after repeated substantive rejection (2 review rejections); use `workflow-rescue` only for concrete spec/context/runtime breakdowns; close runs cleanly with `workflow-close`.
+- Run `workflow doctor` before each formal transition. Use `workflow-judger` when rework fails to converge or hits a disputed/high-risk impasse; use `workflow-rescue` only for concrete spec/context/runtime breakdowns; close runs cleanly with `workflow-close`.
 - Stop only when the selected lightweight profile passed checks/review, `workflow-close` closed/aborted the formal run, a role set `requires_human: true`, an external prerequisite blocked acceptance, or quarantine triggered.
 
 ## Output

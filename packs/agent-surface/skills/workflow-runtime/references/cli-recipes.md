@@ -50,7 +50,7 @@ grok --cwd "$repo" \
   --permission-mode bypassPermissions \
   -p "$prompt" -m "$model" \
   --reasoning-effort "$effort" \
-  --output-format json --max-turns "$max_turns"
+  --output-format json
 ```
 
 Confirm entitlement and the resolved model. Remove thought-like fields before retaining output.

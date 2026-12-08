@@ -18,7 +18,7 @@ Every remaining section applies only to `discovery`, `materialization`, `mcp`, o
 
 ## Objective
 
-Qualify a complete coding runtime for one bounded workflow role, not a model name or a successful chat response. Never assign a runtime without a task-shaped materialization probe. A runtime is the resolved binary, provider, model, command or skill loader, tool protocol, working-directory behavior, filesystem reach, permission mode, output format, and authentication state; every layer must be reachable through the exact invocation orchestration will use.
+Qualify a complete coding runtime when assigning a newly configured, unverified, or recently failing runtime/provider to a workflow role (reuse recent qualification evidence for known-working runtimes). A runtime is the resolved binary, provider, model, command or skill loader, tool protocol, working-directory behavior, filesystem reach, permission mode, output format, and authentication state; every layer must be reachable through the exact invocation orchestration will use.
 
 ## Input
 
@@ -33,7 +33,7 @@ workflow-runtime
 ```
 
 - `inspect` is the phase gate's no-execution mode: use it to inspect, explain, or prove this skill loaded without running a runtime probe. An explicit `inspect`, `reference-only`, `do not execute`, or `do not call tools` request always wins over the full-probe objective.
-- Every other phase requires `--role`, an exact `--runtime`, and `--time-budget`; `materialization` and `full` also require `--filescope` and `--artifact`. Reject missing inputs instead of guessing `auto`, selecting the current host, or broadening the phase.
+- Every other phase requires `--role` and `--runtime`; use explicit flags when provided, or infer unambiguous defaults (`--filescope`, `--artifact`, `--time-budget`) from the workspace rather than rejecting omitted optional flags. Ask only when a choice cannot be inferred safely.
 - This is an auto-invocable Agent Skill on native skill hosts. Command-only hosts receive only the small manual-command set, so qualification must prove the skill carrier the selected host actually discovers. Use explicit invocation only when the probe tests invocation syntax.
 
 ## Execution Posture
@@ -79,7 +79,7 @@ Generated files alone do not prove discovery. If a runtime can use the raw promp
 
 In a fresh scratch directory, require the runtime to (1) read one exact input file, (2) create one exact output file through its real tool path, (3) preserve the specified bytes, including the trailing newline, (4) read the output back, (5) run one harmless command that reports real state, (6) return an exact final token, and (7) exit cleanly.
 
-Check the file independently with byte count and hex output; trust inspected world state over final narration. A tool transcript, `exit 0`, or `PROBE_OK` is insufficient when the file is missing, written in another working directory, or contains different bytes. Extra final prose is an output-contract failure even when world state is correct. A `Reply OK only` exchange grades nothing.
+Check the file independently with byte count and hex output; trust inspected world state over final narration. A tool transcript, `exit 0`, or `PROBE_OK` is insufficient when the file is missing, written in another working directory, or contains different bytes. Keep exact-token checks separate from world-state correctness unless downstream automation parses the token strictly. A `Reply OK only` exchange grades nothing.
 
 For MCP qualification, require `tools/list` plus one harmless real tool call through the runtime; a config file, generated schema, connected badge, or direct server test alone does not prove host reachability.
 

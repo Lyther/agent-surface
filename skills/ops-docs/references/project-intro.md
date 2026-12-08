@@ -6,11 +6,11 @@ Companion guide for `ops-docs` Standalone Mode (Scenario 1). Built around BLUF (
 
 1. **Identity & 30-Second Value (BLUF)**:
    - Compact header metadata: title, version/commit + date/cutoff, target users/audience, maturity/status (`prototype`, `MVP`, `core`, `usable`, `production`).
-   - Answer in 3 sentences: **What is it?** **What problem does it solve?** **Why choose it over status quo?**
+   - Answer concisely: **What is it?** **What problem does it solve?** **Why choose it over status quo?**
 2. **System Context & Mental Model (C4 Level 1–2)**:
    - Who calls it, what external systems/dependencies it touches, and its primary deployable/runtime blocks (Mermaid or SVG diagram + 1-line role per block). Never paste raw file listings as "architecture."
 3. **Core Capabilities & Key Interfaces**:
-   - Group features by user outcome, paired with the concrete public entrypoints (CLI commands, API endpoints, MCP tools, config files, SDK functions) and at most 1 minimal real example each.
+   - Group features by user outcome, paired with the concrete public entrypoints (CLI commands, API endpoints, MCP tools, config files, SDK functions) and a minimal real example where helpful.
 4. **How One Request / Workflow Runs**:
    - Concrete end-to-end runtime trace across components, including error/fallback behavior.
 5. **Verified State, Limitations & Non-Goals**:

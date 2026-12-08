@@ -49,10 +49,10 @@ Classify task by task, or per batch when the failure is structural:
 ## Rules
 
 1. Every diagnosis cites log lines or diff locations from the actual evidence files.
-2. Make one rescue attempt with the highest-leverage action; never queue three rescues for one task.
+2. Choose the highest-leverage recovery action; escalate to `HUMAN` if recovery attempts stop making progress or repeat the same diagnosis.
 3. A task that needs files outside its FILESCOPE is RESPEC, never silent widening.
 4. Prefer task-scoped over batch-scoped rescue when only one or two tasks are stuck; do not burn the whole batch for one task.
-5. Do not PATCH lightly. PATCH means a proposed patch payload by default: apply source changes only when the user explicitly asks rescue to take over implementation, and apply a PATCH only when GENUINE_DIFFICULTY is real, the tree hash matches, and rescue takeover is the bounded next action.
+5. Do not PATCH lightly. When `GENUINE_DIFFICULTY` is confirmed and the tree hash matches, use `apply_authorized` if rescue already holds worktree/filescope write authority and verified tests pass; use `proposed_only` for protected files or out-of-scope edits requiring user confirmation.
 6. Unknown critical evidence means HUMAN or RESPEC, not PATCH.
 
 ## Output

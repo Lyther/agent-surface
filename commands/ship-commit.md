@@ -23,7 +23,7 @@ Pick one mode, state it in one line, and ask when signals conflict.
 
 ## 2. Pre-Flight
 
-1. Format and lint with the repo's own config and language standards (`rules/code.md`, `rules/git.md`, or `lint-*` in Grimoire `agent-surface-specialists`); in kernel mode skip blanket reformatters and fetch `lint-kernel` from Grimoire (`grimoire_get` / `grimoire_search`, pack `agent-surface-specialists`) for checkpatch, `make C=2 W=1`, smatch, coccicheck, kernel-doc. Re-stage formatter changes; never mix formatter churn into a feature commit.
+1. Format and lint with the repo's own config and language standards (`rules/code.md`, `rules/git.md`, or `lint-*` in Grimoire `agent-surface-specialists`); in kernel mode skip blanket reformatters and use the `lint-kernel` skill for checkpatch, `make C=2 W=1`, smatch, coccicheck, kernel-doc. Re-stage formatter changes; never mix formatter churn into a feature commit.
 2. Check the staged snapshot, not only the working tree: after staging, run `pre-commit run`, or the repo's format/lint checks on the staged files, because format-on-save can re-touch files after your last check. Re-stage until clean. Never `--no-verify`.
 3. Run `git status`; add or remove each untracked file deliberately.
 4. Run focused tests for touched areas. In kernel mode build the affected subsystem and fix new warnings.
@@ -48,7 +48,7 @@ Pick one mode, state it in one line, and ask when signals conflict.
     | perf | `perf:` | `<subsystem>: speed up …` |
 
 2. Stage each bucket by path or hunk (`git add <files>` or `git add -p`); never `git add .`, `-A`, or `commit -a`.
-3. Write an imperative subject aiming for ~50 characters (hard cap 72) that stands alone; for a complex change add a body, wrapped at 72 columns, that explains why. Conventional form: `type(scope): subject` with optional `Fixes #123`. Kernel form: `subsystem: subject`, body with the failure mode, then trailers.
+3. Write an imperative subject aiming for ~50 characters (<=72 where practical) that stands alone; for a complex change add a body, wrapped at 72 columns, that explains why. Conventional form: `type(scope): subject` with optional `Fixes #123`. Kernel form: `subsystem: subject`, body with the failure mode, then trailers.
 4. Kernel trailers: `Fixes: <12-hex> ("subject")` only with a known SHA; a bare `Cc: stable@vger.kernel.org` only when a backport is intended and `lint-kernel`'s stable rules allow it; `Reviewed-by`/`Tested-by` only when a human gave them; no `Assisted-by:`, and disclose tool help where `lint-kernel` says. Report trailer problems instead of rewriting existing commits (`lint-kernel`, "Commit Message").
 5. Commit: `git commit -m "type(scope): subject"`, adding `-S` when a signing key is configured. Kernel mode is preparation only: `Signed-off-by:` is the human author's DCO, so print the exact `git commit -s -m …` for the author instead of running it.
 6. Read back the committed message (`git log -1 --format=%B`). Remove AI attribution or vendor advertising (`Made-with:`, `Co-Authored-By:` an AI, `Generated with …`, a `Signed-off-by:` naming an AI or `noreply@anthropic.com`, `AI-Generated:`) before any push or handoff; the kernel disclosure line and the human DCO stay.

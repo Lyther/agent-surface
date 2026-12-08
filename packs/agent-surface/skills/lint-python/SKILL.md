@@ -5,7 +5,7 @@ description: "Use when writing, reviewing, or checking Python code or config to 
 
 ## Baseline
 
-Use the repository's supported Python version, package manager (`uv` by default on greenfield projects), lint/type configuration, and scripts (`rules/code.md`, `rules/repository.md`). Preserve existing strictness; never weaken linter, type-checker, or test settings to pass (`rules/test.md`), and do not introduce a new framework, schema library, or logger unless the task requires it. If a constraint below cannot be met, stop and name the blocker.
+Use the repository's supported Python version, package manager (`uv` by default on greenfield projects), lint/type configuration, and scripts (`rules/code.md`, `rules/repository.md`). Preserve existing strictness; never weaken linter, type-checker, or test settings to pass (`rules/test.md`), and do not introduce a new framework, schema library, or logger unless the task requires it. If a required check or constraint cannot be satisfied, report the exact reason and any missing tool as `not available` rather than silently weakening or skipping it.
 
 ## Rules and Examples
 

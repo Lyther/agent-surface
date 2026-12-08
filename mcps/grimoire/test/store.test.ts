@@ -235,3 +235,19 @@ test("a long-lived Store reopens the index after an atomic rebuild", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("indexedPacks returns distinct sorted pack ids or [] when index is missing", () => {
+  const { store, cleanup } = setupIndex();
+  try {
+    assert.deepEqual(store.indexedPacks(), ["fixture"]);
+  } finally { cleanup(); }
+
+  const emptyDir = mkdtempSync(join(tmpdir(), "grimoire-missing-packs-"));
+  const missing = new Store({ dir: emptyDir });
+  try {
+    assert.deepEqual(missing.indexedPacks(), []);
+  } finally {
+    missing.close();
+    rmSync(emptyDir, { recursive: true, force: true });
+  }
+});

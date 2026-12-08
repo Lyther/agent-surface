@@ -52,7 +52,7 @@ Generate customer-facing archives, installers, manifests, docs, and checksum fil
 ## 5. Verify
 
 1. Run it: `docker run --rm <image@digest> --version`, or the healthcheck.
-2. Flag an image over 1 GB for review unless it carries an ML model.
+2. Review unexpectedly large images for build-cache or layer bloat.
 3. Check `docker history` for secrets, package-manager caches, and source dumps.
 4. Run `cosign verify` (or equivalent) with the expected identity and issuer.
 5. Confirm the provenance and SBOM exist and are inspectable.

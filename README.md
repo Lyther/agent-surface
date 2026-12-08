@@ -53,10 +53,10 @@ Planned and out-of-scope hosts are listed at the end of [docs/reference/targets.
 
 ## Four-layer model & `ab05` milestone
 
-- **Layer 1 (`rules/`)**: 8 concise always-on rules (`2,771` approximate tokens per `check:rules`) synced to every host that accepts rules.
-- **Layer 2 (`skills/`)**: 8 core model-invocable Agent Skills for high-frequency coding, debugging, review, and coordination workflows.
+- **Layer 1 (`rules/`)**: 8 concise always-on rules (`2,682` approximate tokens per `check:rules`) synced to every host that accepts rules.
+- **Layer 2 (`skills/`)**: 9 core model-invocable Agent Skills for high-frequency coding, debugging, kernel patch discipline, review, and coordination workflows.
 - **Layer 3 (`commands/`)**: 11 committed explicit-only manual workflows (`disable-model-invocation` / explicit `$name` or `/name`), plus optional private command overlays.
-- **Layer 4 (`packs/` + `external/` via Grimoire)**: 30 first-party specialist skills (`packs/agent-surface/skills/`) and 18 indexed external packs served just-in-time over MCP instead of crowding startup catalogs.
+- **Layer 4 (`packs/` + `external/` via Grimoire)**: 29 first-party specialist skills (`packs/agent-surface/skills/`) and 18 indexed external packs served just-in-time over MCP instead of crowding startup catalogs.
 
 In a controlled 128-trial evaluation on OpenAI Codex `0.173.0` + `gpt-6-luna` (`16` tasks × `2` reps × `4` arms), the `dev` and `dev-grimoire` arms doubled task pass rate over baseline (**25.0% `8/32` (`none`) -> 34.4% `11/32` (`rules`) -> 50.0% `16/32` (`dev`, `p = 0.0215`) and `50.0%` `16/32` (`dev-grimoire`, `p = 0.0078`, 0 regressions)**). Full writeup: [docs/evals/ab05-codex-luna.md](docs/evals/ab05-codex-luna.md).
 
@@ -66,7 +66,7 @@ In a controlled 128-trial evaluation on OpenAI Codex `0.173.0` + `gpt-6-luna` (`
 rules/       - Always-on behavior policy (8 plain-Markdown files)
 skills/      - Core model-invocable Agent Skills; a skill is a directory and may carry reference material
 commands/    - Manual workflows that require explicit user invocation
-packs/       - First-party specialist skills (30) indexed on demand via Grimoire
+packs/       - First-party specialist skills (29) indexed on demand via Grimoire
 subagents/   - Normalized subagent definitions
 ignores/     - Project ignore templates
 mcps/        - First-party MCP services (synapse, grimoire)
@@ -140,7 +140,7 @@ Built from `mcps/`, installed once, then auto-wired (non-destructive merge) into
 
 Architecture-heavy work can stage model independence without the formal ledger: `arch-roadmap` (family A) -> `/dev-spec` (fresh family B) -> `dev-core` (family A at xhigh/max) -> pause -> `dev-feature` (family A at lower effort or family C). `dev-core` proves one runnable architectural spine and stops before feature breadth.
 
-`workflow-runtime` treats generated artifacts, skill discovery, provider authentication, permission mode, tool execution, world-state materialization, output shape, and MCP calls as separate gates. Generated subagents take the session's tools and permission mode on every host. Kilo and OpenCode config explicitly disables automatic session sharing. Kimi Code uses terminal Auto mode and the extension's highest persistent mode, YOLO. Codex receives canonical and manual workflows through its standard `.agents/skills` root: all 8 core canonical skills allow implicit invocation, while the 11 committed manual workflows (plus the private `ops-server` command when installed) set `allow_implicit_invocation: false` and remain available through explicit `$<name>` invocation.
+`workflow-runtime` treats generated artifacts, skill discovery, provider authentication, permission mode, tool execution, world-state materialization, output shape, and MCP calls as separate gates. Generated subagents take the session's tools and permission mode on every host. Kilo and OpenCode config explicitly disables automatic session sharing. Kimi Code uses terminal Auto mode and the extension's highest persistent mode, YOLO. Codex receives canonical and manual workflows through its standard `.agents/skills` root: all 9 core canonical skills allow implicit invocation, while the 11 committed manual workflows (plus the private `ops-server` command when installed) set `allow_implicit_invocation: false` and remain available through explicit `$<name>` invocation.
 
 ## More
 

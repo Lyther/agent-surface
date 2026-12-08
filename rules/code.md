@@ -6,6 +6,7 @@
 - Handle an error where you can act on it; otherwise propagate it with context. Never swallow one.
 - Prefer types that make invalid states unrepresentable over runtime checks.
 - Before refactoring untested code, add pinning tests first; keep behavior-preserving refactors separate from behavior changes.
+- Never fake behavior: no hard-coded success, placeholder returns, or TODOs in place of required logic.
 
 ## Defect Hotspots
 
@@ -36,14 +37,3 @@ Language-specific defect bars; check Grimoire lint-* skills for deep language re
    - Demands speculative hardening whose complexity outweighs the risk
 3. Investigate and trace root causes before patching.
 4. Apply the minimal cohesive fix, and check sibling code for the same bug pattern.
-
-## Code Quality Checklist
-
-Before marking work complete:
-
-- [ ] Code matches surrounding patterns, naming, and cohesive module boundaries
-- [ ] Functions and modules stay focused without unrelated refactoring churn
-- [ ] Proper error handling at every boundary
-- [ ] Non-obvious domain constants or configuration values are named cleanly
-- [ ] Comments explain why, not what
-- [ ] Never fake behavior: no hard-coded success, placeholder returns, or TODOs in place of required logic

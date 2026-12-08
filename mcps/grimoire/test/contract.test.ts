@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  CONTRACT_VERSION, FileGetInput, GetInput, REFERENCE_LABEL,
+  CONTRACT_VERSION, FileGetInput, GetInput, PACK_DOMAIN_LABELS, REFERENCE_LABEL,
   SearchInput,
   SERVER_INSTRUCTIONS,
   SKILL_ID_RE, TOOL_DESCRIPTIONS,
+  buildServerInstructions,
 } from "../src/contract.js";
 import { decId, extId } from "../src/model.js";
 
@@ -74,4 +75,30 @@ test("instructions open with a self-contained trigger line within the host displ
   assert.match(first, /not in your native skill list/i);
   // Claude Code cuts the instructions at 4,096 characters.
   assert.ok(SERVER_INSTRUCTIONS.length <= 4096, `instructions are ${SERVER_INSTRUCTIONS.length} characters`);
+});
+
+test("buildServerInstructions reflects indexed packs while enforcing line-1 and total limits", () => {
+  const cases: readonly (readonly string[])[] = [
+    [],
+    ["agent-surface-specialists"],
+    ["agent-surface-specialists", "docker-skills"],
+    Object.keys(PACK_DOMAIN_LABELS),
+    Array.from({ length: 30 }, (_, i) => `synthetic-domain-pack-${i}`),
+  ];
+  for (const packs of cases) {
+    const built = buildServerInstructions(packs);
+    const [first = ""] = built.split("\n");
+    assert.ok(first.length <= 250, `packs=${packs.length}: line 1 is ${first.length} chars`);
+    assert.match(first, /grimoire_search/);
+    assert.match(first, /not in your native skill list/i);
+    assert.ok(built.length <= 4096, `packs=${packs.length}: total is ${built.length} chars`);
+  }
+
+  const baseLine = buildServerInstructions(["agent-surface-specialists"]).split("\n")[0]!;
+  assert.match(baseLine, /architecture/);
+  assert.doesNotMatch(baseLine, /\bDocker\b|\bCloudflare\b/);
+
+  const dockerLine = buildServerInstructions(["agent-surface-specialists", "docker-skills"]).split("\n")[0]!;
+  assert.match(dockerLine, /\bDocker\b/);
+  assert.doesNotMatch(dockerLine, /\bCloudflare\b/);
 });
