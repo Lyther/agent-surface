@@ -15,7 +15,7 @@ Companion reference for `qa-trace`. Pick the lossless tools suited to the target
 - **Compilation DB + LSP**: generate `compile_commands.json` (`scripts/clang-tools/gen_compile_commands.py` or `bear` / `cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON`) and query via `clangd` for macro-accurate definitions and struct member references.
 - **Smatch (`smdb`) + Coccinelle (`spatch`)**: build cross-function call/value/lock/null SQLite (`build_kernel_data.sh`, query with `smdb.py`); use Coccinelle semantic patches for paired alloc/lock/refcount/unreg leaks across AST/CFG patterns.
 - **Indirect-call caveat (MLTA)**: pure function-pointer signature matching explodes into noise; even multi-layer type analysis misses unresolvable edges or over-approximates without sound fallback. Record unresolved `ops->fn` slots as **Blind Spots** and anchor real targets dynamically.
-- **Dynamic kernel anchoring & verification**: boot QEMU with KASAN, KCSAN, Lockdep, `ftrace` (`function_graph`), or `bpftrace` to capture actual call trees, lock dependency graphs, and `ops->fn` implementations under workload/KUnit/syzkaller before reading 20 branches statically. Apply `lint-kernel` (Grimoire) for upstream patch submission discipline.
+- **Dynamic kernel anchoring & verification**: boot QEMU with KASAN, KCSAN, Lockdep, `ftrace` (`function_graph`), or `bpftrace` to capture actual call trees, lock dependency graphs, and `ops->fn` implementations under workload/KUnit/syzkaller before reading 20 branches statically. Use the `lint-kernel` skill for upstream patch submission discipline.
 
 ## 2. Git Forensics ("开盒")
 

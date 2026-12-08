@@ -29,7 +29,7 @@ Missing real tooling, services, or credentials keep that layer `BLOCKED`, never 
 - **Oracles & Assertions**: reject `assert True`, `expect(true).toBe(true)`, throw-only checks, or mock-call assertions on Critical/High paths; verify expectations come from specs/standards/invariants rather than copied buggy output.
 - **Substitutes**: audit mocks/fakes/stubs/spies/emulators/in-memory stores/monkeypatches/test-mode toggles; reject convenience/speed/offline/CI excuses (`rules/test.md`).
 - **Regression bite (for fixes)**: confirm regression test fails on the pre-fix code and passes post-fix.
-- **Flake check**: retry failures up to 3x (`pass-on-retry = FLAKY`, still fail = `BROKEN`); pin RNG/time inputs.
+- **Flake check**: rerun a failure only when nondeterminism or races are suspected (`pass-on-retry = FLAKY`, consistent fail = `BROKEN`); pin RNG/time inputs and run enough iterations to distinguish flake from deterministic failure.
 
 ### 3. Fault Discrimination (when judging suite strength)
 1. **Map risk first**: list Critical/High surfaces (`auth`, `money`, `merge/clobber`, `install identity`, `persistence`, `concurrency`, `secrets`, `trust-boundary parsers`), map protecting tests, and mark gaps `UNPROTECTED`.

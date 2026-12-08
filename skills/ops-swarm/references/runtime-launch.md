@@ -11,7 +11,7 @@ Give research, analysis, and critic packets read-only controls verified for the 
 | Kilo CLI | `kilo run --dir "$repo" --model "$model" --variant "$effort" --agent ask --format json "$packet"` | `--auto --agent code` instead of `--agent ask` | Task tool or `@agent-name` |
 | Claude Code | `claude -p "$packet" --model "$model" --permission-mode plan --output-format json` | `--permission-mode acceptEdits` + explicit `--allowedTools` rules (e.g. `"Bash(npm test:*)"`) | Agent tool / agent teams |
 | Codex | `codex exec -m "$model" -c "model_reasoning_effort=\"$effort\"" -C "$repo" -s read-only --ephemeral --json "$packet"` | `-s workspace-write` instead of `-s read-only` | Parent-spawned subagents |
-| Grok Build | qualify read-only controls first (`--permission-mode plan` alone is unverified) | `grok --cwd "$repo" -m "$model" --reasoning-effort "$effort" --permission-mode dontAsk --allow "$rule" -p "$packet" --output-format json --max-turns "$turns"` (never `bypassPermissions`) | `.grok/agents` roles |
+| Grok Build | qualify read-only controls first (`--permission-mode plan` alone is unverified) | `grok --cwd "$repo" -m "$model" --reasoning-effort "$effort" --permission-mode dontAsk --allow "$rule" -p "$packet" --output-format json` (never `bypassPermissions`) | `.grok/agents` roles |
 | Antigravity CLI | qualify read-only profile first | `agy --add-dir "$repo" --print "$packet"` (explicit output path needed for reach) | Plugin agents |
 | Droid | `droid exec --cwd "$repo" -m "$model" -r "$effort" -o stream-json "$packet"` (read-only default) | `--auto low` (edits) or `--auto medium` (local build/git); never add `-w` beside `--cwd` | Task tool / `--mission` (requires `block` rules on push/deploy) |
 | Cline | resolve binary and read live `--help` before use (incompatible CLI builds); low-budget Clinepass fallback | per live CLI `--help` | — |
@@ -48,7 +48,7 @@ Fan-out: <Task tool | custom droids | Agent tool | @agent-name | parent subagent
 Write scope: <worktree path and files>, or read-only.
 Forbidden: <push, deploy, prod access, anything outside packet>.
 
-Worker lead for packet <packet_id>: spawn 2-4 independent subagents, isolate write surfaces, verify evidence, and return changed files, evidence refs, blockers, residual risk, and actual models run.
+Worker lead for packet <packet_id>: spawn independent subagents sized to the packet's subtasks, isolate write surfaces, verify evidence, and return changed files, evidence refs, blockers, residual risk, and actual models run.
 ```
 
 ## Host notes
@@ -59,7 +59,7 @@ Worker lead for packet <packet_id>: spawn 2-4 independent subagents, isolate wri
 
 ## Provider adapter record
 
-Retain one record per probed provider (selected, failed, or skipped):
+When `--state` or formal audit logging is requested, record probed providers (selected, failed, or skipped):
 
 ```json
 {

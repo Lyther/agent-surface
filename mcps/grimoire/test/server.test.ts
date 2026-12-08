@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { REFERENCE_LABEL } from "../src/contract.js";
+import { REFERENCE_LABEL, SEARCH_GET_HINT } from "../src/contract.js";
 import { createServer } from "../src/server.js";
 import { setupIndex } from "./helpers.js";
 
@@ -40,6 +40,11 @@ test("search → get → file_get round-trips with structuredContent + labeled t
     assert.equal(sc.hits[0]!.id, COBALT);
     const text = (s.content as { type: string; text: string }[])[0]!.text;
     assert.ok(text.startsWith(REFERENCE_LABEL), "text mirror is labeled as reference data");
+    assert.ok(text.endsWith(`\n${SEARCH_GET_HINT}`), "non-empty search result appends grimoire_get follow-up hint");
+
+    const empty = await client.callTool({ name: "grimoire_search", arguments: { query: "sourdough marzipan" } });
+    const emptyText = (empty.content as { type: string; text: string }[])[0]!.text;
+    assert.equal(emptyText.includes(SEARCH_GET_HINT), false, "zero-hit search result omits grimoire_get follow-up hint");
 
     const g = await client.callTool({ name: "grimoire_get", arguments: { id: COBALT } });
     const gc = g.structuredContent as { status: string; skill: { body: string; files: { path: string }[] } };

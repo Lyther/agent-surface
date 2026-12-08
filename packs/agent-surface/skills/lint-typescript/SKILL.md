@@ -5,7 +5,7 @@ description: "Use when writing, reviewing, or checking TypeScript or TSX code to
 
 ## Baseline
 
-Use the repository's existing package manager, `tsconfig`, runtime validator, ESLint/formatter config, and scripts (`rules/code.md`, `rules/repository.md`). Preserve current strictness; never loosen compiler flags, lint rules, or tests to pass (`rules/test.md`), and do not add `zod` or UI/state libraries merely out of preference. If a constraint below cannot be met, stop and name the blocker.
+Use the repository's existing package manager, `tsconfig`, runtime validator, ESLint/formatter config, and scripts (`rules/code.md`, `rules/repository.md`). Preserve current strictness; never loosen compiler flags, lint rules, or tests to pass (`rules/test.md`), and do not add `zod` or UI/state libraries merely out of preference. If a required check or constraint cannot be satisfied, report the exact reason and any missing tool as `not available` rather than silently weakening or skipping it.
 
 ## Rules and Examples
 

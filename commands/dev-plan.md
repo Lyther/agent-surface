@@ -13,7 +13,7 @@ Skip `/dev-plan` for straightforward edits where the done-check fits in one line
 ## Procedure
 
 1. **Reconstruct reality first**: read the relevant manifests, entry points, callers, existing tests, and constraints in the repository. Never cite symbols, paths, config keys, or flags you did not inspect.
-2. **Surface material ambiguity**: if two reasonable designs diverge materially on behavior, data, security, or irreversible side effects (`rules/hitl.md`), stop and present 2-3 options with a clear recommendation before finalizing edits.
+2. **Surface material ambiguity**: if two reasonable designs diverge materially on behavior, data, security, or irreversible side effects (`rules/hitl.md`), stop and present the viable options with a clear recommendation before finalizing edits.
 3. **Define the boundary**:
    - Goal and explicit Non-Goals (preventing scope creep).
    - Affected contracts/schemas/migrations and invariants that must hold.

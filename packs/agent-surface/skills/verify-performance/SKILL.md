@@ -11,7 +11,7 @@ PASS requires:
 
 - an explicit performance claim or SLO for this scope, from docs, a prior run, or the user;
 - measurement on a representative workload (production-like shape and, for a production-capacity claim, data volume; not a toy empty database unless that is the product);
-- deterministic runs within an envelope: use synthetic or anonymized data with realistic distributions (never production dumps in CI), pin environment/RNG/CPU where possible, and stabilize the environment if run-to-run variance exceeds 10%;
+- deterministic runs within an envelope: use synthetic or anonymized data with realistic distributions (never production dumps in CI), pin environment/RNG/CPU where possible, and report run-to-run variance, stabilizing noisy environments when noise obscures the signal;
 - comparison to the baseline or threshold, with pass/fail criteria written before the run;
 - no concurrency or correctness failure and no dropped user work just to meet a budget.
 

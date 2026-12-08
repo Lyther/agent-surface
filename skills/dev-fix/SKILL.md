@@ -7,7 +7,7 @@ description: "Use when diagnosing and fixing a bug, regression, test failure, or
 
 Trace a bug to its true root cause, lock both the exact original failure and a targeted regression test, apply the minimal durable fix, and prove it without harming sibling paths or test integrity.
 
-**Iron Law**: NEVER propose or apply a fix before reproducing the failure and proving the root cause. After two failed fix attempts (three failed runs total), stop patching and re-evaluate or ask (`rules/hitl.md`).
+Reproduce the failure and trace its root cause before editing whenever runnable (if automated reproduction is infeasible, prove the defect from code or logs and document the gap). Pause to re-diagnose or ask if repeated attempts stop producing new diagnostic signal (`rules/hitl.md`).
 
 If an active `.agent-surface/workflows/current.json` formal run exists, pair execution with `workflow-worker` in Grimoire (`grimoire_get`, pack `agent-surface-specialists`) to follow `FILESCOPE`, store `evidence_refs`, write `worker.json`, and advance the ledger.
 
@@ -36,4 +36,4 @@ If an active `.agent-surface/workflows/current.json` formal run exists, pair exe
 
 ## Output
 
-Report root cause, exact changed files, pre-fix FAIL -> post-fix PASS evidence for both the diagnostic regression test and the original failing scenario, plus impacted test results (`rules/core.md` tool edit report).
+Report root cause, exact changed files, pre-fix FAIL -> post-fix PASS evidence for both the diagnostic regression test and the original failing scenario, plus impacted test results.

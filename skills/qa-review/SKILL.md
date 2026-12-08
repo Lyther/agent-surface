@@ -21,7 +21,7 @@ Without a narrow focus, always run `logic` and `tests`; add `security` when chan
 - Touched contracts stay compatible (API/ABI/UAPI, wire, schema, storage, CLI, config, permissions, output) or migration is scoped/documented.
 - One logical change per patch; design is the smallest invariant-preserving fix (flag clever/global/speculative hacks).
 - **Adversarial test check**: reject relaxed assertions, deleted negative cases, new skips, "test mode" switches, or unjustified substitutes (`rules/test.md`).
-- **Kernel diffs**: for Linux kernel trees/patches, fetch `lint-kernel` from Grimoire (`grimoire_get`, pack `agent-surface-specialists`) for checkpatch/sparse/locking/UAPI/DCO rules.
+- **Kernel diffs**: for Linux kernel trees/patches, use the `lint-kernel` skill for checkpatch/sparse/locking/UAPI/DCO rules.
 
 ### Security
 - No secrets/PII in code, config, or logs; validate untrusted input server-side with allow-lists; context-aware output encoding.
@@ -45,7 +45,7 @@ Without a narrow focus, always run `logic` and `tests`; add `security` when chan
 | 🟡 SHOULD-FIX | smell, missing error handling, config/lint drift, or test gap without a demonstrated failure | author fixes or declines cleanly |
 | 🔵 NIT | style, naming, minor docs | never blocks |
 
-Track rounds concisely with a trailing state block when iterating (`<!-- STATE_START ... STATE_END -->`). From round 2: if a prior state block is supplied, report `delta` (`fixed | open | regressed`) against prior IDs; if no state block was supplied, inspect the live diff independently rather than blocking on missing metadata. After 3 rounds (2 rework cycles), escalate remaining 🔴 items with failing inputs to the user.
+Track rounds concisely when iterating. From round 2, inspect the live diff independently rather than blocking on missing prior metadata, and report `delta` (`fixed | open | regressed`) against prior IDs (`F001`, …). Escalate remaining 🔴 items with failing inputs to the user if rework stops converging or repeats the same unresolved defect.
 
 ## Output
 
@@ -59,14 +59,7 @@ Scope: {files, count} · Passes: {domains} · Summary: {one line}
 - [F001] {file}:{line} {defect, impact, fix}
 ### 🟡 SHOULD-FIX
 ### 🔵 NIT
-### Delta (round 2+, when prior state supplied): | ID | Prior finding | Status | Notes |
-
-<!-- STATE_START
-round: {N}
-verdict: {ACCEPTED | REJECTED}
-findings:
-  - {id: F001, severity: red, file: ..., line: ..., summary: ...}
-STATE_END -->
+### Delta (round 2+): | ID | Prior finding | Status | Notes |
 ```
 
 Report unrun tool-gated checks honestly; never pretend skipped checks ran.

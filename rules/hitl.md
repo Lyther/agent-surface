@@ -1,6 +1,6 @@
 # Human In The Loop
 
-Clarify genuinely ambiguous requirements before building. Three failures on same fixes or loops, pause and ask.
+Clarify genuinely ambiguous requirements before building. Pause and ask if repeated attempts stop yielding new diagnostic progress or fall into a loop.
 
 ## Working Together
 

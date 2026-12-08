@@ -17,12 +17,12 @@ const REPO_ROOT = join(HERE, "..", "..", "..", "..");
 const INDEXER_JS = join(HERE, "..", "src", "indexer.js"); // dist/src/indexer.js
 const SERVER_JS = join(HERE, "..", "src", "server.js"); // dist/src/server.js
 
-const COBALT = "anthropic-cybersecurity-skills:hunting-for-cobalt-strike-beacons";
+const ADCS = "hack-skills:active-directory-certificate-services";
 const allServed = servedPacksFromRegistry(REPO_ROOT);
-// indexerArgv leaves out an optional pack that is not checked out; the query needs only the anthropic pack.
+// indexerArgv leaves out an optional pack that is not checked out; the query needs only the hack-skills pack.
 const { args, missingRequired } = indexerArgv(allServed);
-const anthropic = allServed.find((p) => p.serviceId === "anthropic-cybersecurity-skills");
-const runnable = missingRequired.length === 0 && anthropic !== undefined && existsSync(join(anthropic.absPath, anthropic.skillsRel));
+const hackSkills = allServed.find((p) => p.serviceId === "hack-skills");
+const runnable = missingRequired.length === 0 && hackSkills !== undefined && existsSync(join(hackSkills.absPath, hackSkills.skillsRel));
 
 test("acceptance: real packs built with grimoire-index serve search → get → file_get over stdio", { skip: runnable ? false : "a required pack submodule is not checked out" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "grimoire-acceptance-"));
@@ -38,19 +38,19 @@ test("acceptance: real packs built with grimoire-index serve search → get → 
     const client = new Client({ name: "acceptance", version: "0" });
     try {
       await client.connect(transport);
-      const s = await client.callTool({ name: "grimoire_search", arguments: { query: "cobalt strike beacon pcap", k: 5 } });
+      const s = await client.callTool({ name: "grimoire_search", arguments: { query: "active directory certificate services ADCS", k: 5 } });
       const sc = s.structuredContent as { status: string; hits: { id: string }[] };
       assert.equal(sc.status, "ok");
-      assert.equal(sc.hits[0]!.id, COBALT, "the known query ranks its expected skill first");
+      assert.equal(sc.hits[0]!.id, ADCS, "the known query ranks its expected skill first");
 
-      const g = await client.callTool({ name: "grimoire_get", arguments: { id: COBALT } });
+      const g = await client.callTool({ name: "grimoire_get", arguments: { id: ADCS } });
       const gc = g.structuredContent as { status: string; skill: { body: string; files: { path: string; size: number }[] } };
       assert.equal(gc.status, "ok");
-      assert.match(gc.skill.body, /Cobalt Strike/, "get returns the skill's body");
+      assert.match(gc.skill.body, /Active Directory Certificate Services|AD CS|ESC1/i, "get returns the skill's body");
       assert.ok(gc.skill.files.length > 0, "the skill lists supporting files");
 
       const file = gc.skill.files[0]!;
-      const f = await client.callTool({ name: "grimoire_file_get", arguments: { id: COBALT, path: file.path } });
+      const f = await client.callTool({ name: "grimoire_file_get", arguments: { id: ADCS, path: file.path } });
       const fc = f.structuredContent as { status: string; file: { path: string; content: string; size: number } };
       assert.equal(fc.status, "ok");
       assert.equal(fc.file.path, file.path, "file_get returns one of the listed files");

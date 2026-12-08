@@ -210,7 +210,7 @@
       "status": "optional",
       "source_url": "https://github.com/tt-a1i/archify",
       "path": "external/archify",
-      "commit": "7e45f36c66de1254d5ad6ba1d878f6499ea269fd",
+      "commit": "9045d28304f325409b5170198633bb653fc203b9",
       "kind": "skill-pack",
       "optional": true,
       "skill_roots": [
@@ -223,44 +223,6 @@
       "notes": [
         "Optional presentation-grade renderer for architecture, workflow, sequence, data-flow, and lifecycle diagrams.",
         "Complements arch-diagram: the canonical skill owns architecture evidence and view selection; Archify renders validated interactive artifacts when selected."
-      ]
-    },
-    "ctf-skills": {
-      "status": "required",
-      "source_url": "https://github.com/ljagiello/ctf-skills",
-      "path": "external/ctf-skills",
-      "commit": "e79be2925d1612e8a97070d6201e300286672370",
-      "kind": "source-pack",
-      "optional": false,
-      "index_root": ".",
-      "served_by": [
-        "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as ctf-skills:<name>."
-      ],
-      "notes": [
-        "Required CTF skill pack indexed from the repository root (ctf-* and solve-challenge) and served just-in-time by Grimoire."
-      ]
-    },
-    "anthropic-cybersecurity-skills": {
-      "status": "required",
-      "source_url": "https://github.com/mukul975/Anthropic-Cybersecurity-Skills",
-      "path": "external/anthropic-cybersecurity-skills",
-      "commit": "54a798831d2266a3ca61ce68a7acb80b81160d57",
-      "kind": "source-pack",
-      "optional": false,
-      "served_by": [
-        "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by the grimoire MCP (see the grimoire service); reachable via grimoire_search/grimoire_get, not mirrored into any target startup catalog."
-      ],
-      "notes": [
-        "Required cybersecurity source asset kept pinned and served just-in-time by grimoire.",
-        "The upstream tree is intentionally not emitted as Agent Skills because the catalog is too large for default runtime startup attention; grimoire indexes it for on-demand retrieval instead."
       ]
     },
     "rev-skills": {
@@ -284,31 +246,11 @@
         "Use boundary is authorized security research only. Skill docs are CC BY 4.0; tooling is Apache-2.0."
       ]
     },
-    "tech-leads-club": {
-      "status": "optional",
-      "source_url": "https://github.com/tech-leads-club/agent-skills",
-      "path": "external/tech-leads-club",
-      "commit": "e74dc8a7e8d59bb36f267afd089580e0858e224a",
-      "kind": "source-pack",
-      "optional": true,
-      "index_root": "packages/skills-catalog/skills",
-      "served_by": [
-        "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by the grimoire MCP (see the grimoire service); reachable via grimoire_search/grimoire_get as tech-leads-club:<name>, not mirrored into any target startup catalog."
-      ],
-      "notes": [
-        "Optional tech-leadership skills catalog (architecture, cloud, design, decision-making, go-to-market, learning, monitoring) kept pinned and served just-in-time by grimoire.",
-        "Upstream nests skills under parenthesized category folders (packages/skills-catalog/skills/(architecture)/...); grimoire discovers them recursively and indexes 92 skills for on-demand retrieval."
-      ]
-    },
     "open-code-review": {
       "status": "optional",
       "source_url": "https://github.com/alibaba/open-code-review",
       "path": "external/open-code-review",
-      "commit": "db5db6bec62ee45c02171a12e043b8239223aa07",
+      "commit": "90457245bcd4a0af3ad32856c8a4f03051c43e5f",
       "kind": "source-pack",
       "optional": true,
       "served_by": [
@@ -349,7 +291,7 @@
       "status": "optional",
       "source_url": "https://github.com/cathrynlavery/diagram-design",
       "path": "external/diagram-design",
-      "commit": "f2496acbde9f45ccb55c24d4f75210c8a1355df8",
+      "commit": "1bb5245b95b6c61cc66e616e13005cb8ded7ad36",
       "kind": "source-pack",
       "optional": true,
       "served_by": [
@@ -411,7 +353,7 @@
       "status": "optional",
       "source_url": "https://github.com/pbakaus/impeccable",
       "path": "external/impeccable",
-      "commit": "d0a9235405a0e7878f6dc674679806d580fd5d8e",
+      "commit": "a4be6920a90d3ae8ac2e25fbc8e8395e99bbb329",
       "kind": "source-pack",
       "optional": true,
       "index_root": "plugin/skills",
@@ -430,7 +372,7 @@
       "status": "optional",
       "source_url": "https://github.com/anthropics/skills",
       "path": "external/anthropics-skills",
-      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
       "kind": "source-pack",
       "optional": true,
       "served_by": [
@@ -455,7 +397,7 @@
       "status": "optional",
       "source_url": "https://github.com/microsoft/playwright-cli",
       "path": "external/playwright-cli",
-      "commit": "bca79d3697a752a0b7fbfaeb09bcff18b9dab0a2",
+      "commit": "57a222af808cdabefb76413a8f4f10f8562e4ca2",
       "kind": "source-pack",
       "optional": true,
       "served_by": [
@@ -501,7 +443,7 @@
       "status": "optional",
       "source_url": "https://github.com/cloudflare/skills",
       "path": "external/cloudflare-skills",
-      "commit": "ff191de7d903788eceaf516a514ae7d3b56b924a",
+      "commit": "47dfc2ce969bf62acf8bc231198ade4bb02712e0",
       "kind": "source-pack",
       "optional": true,
       "served_by": [
@@ -519,7 +461,7 @@
       "status": "optional",
       "source_url": "https://github.com/docker/skills",
       "path": "external/docker-skills",
-      "commit": "19943770ff36bcc38582d7df221e9c3679072705",
+      "commit": "bf9c0dc190bfe4bcca366e6efa53c3f6fa9deb23",
       "kind": "source-pack",
       "optional": true,
       "served_by": [
@@ -557,7 +499,7 @@
       "status": "required",
       "source_url": "https://github.com/yaklang/hack-skills",
       "path": "external/hack-skills",
-      "commit": "6fbf0bc8d5c71830d62543a308d8744606c43d7c",
+      "commit": "b10dc8f87bfa323278bceb0260093ffbf819bf3b",
       "kind": "source-pack",
       "optional": false,
       "served_by": [

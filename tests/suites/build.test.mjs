@@ -17,14 +17,14 @@ import {
 
 const buildAll = run(["build", "--target", "all"]);
 const generated = files(path.join(root, "dist"));
-// Served anthropic packs must not leak into host skill catalogs.
+// Served hack-skills pack must not leak into host skill catalogs.
 assert.equal(generated.some((file) => file.includes(`${path.sep}agent-surface-cybersecurity${path.sep}`)), false);
-assert.equal(generated.some((file) => file.includes(`${path.sep}conducting-cloud-penetration-testing${path.sep}`)), false);
-const anthropicCybersecuritySkillRoot = path.join(root, "external", "anthropic-cybersecurity-skills", "skills");
-if (existsSync(anthropicCybersecuritySkillRoot)) {
-  const skillNames = readdirSync(anthropicCybersecuritySkillRoot, { withFileTypes: true })
+assert.equal(generated.some((file) => file.includes(`${path.sep}active-directory-certificate-services${path.sep}`)), false);
+const hackSkillRoot = path.join(root, "external", "hack-skills", "skills");
+if (existsSync(hackSkillRoot)) {
+  const skillNames = readdirSync(hackSkillRoot, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .filter((entry) => existsSync(path.join(anthropicCybersecuritySkillRoot, entry.name, "SKILL.md")))
+    .filter((entry) => existsSync(path.join(hackSkillRoot, entry.name, "SKILL.md")))
     .map((entry) => entry.name);
   assert.notEqual(skillNames.length, 0);
   for (const skillName of skillNames) {
@@ -150,7 +150,7 @@ for (const target of [
     );
     assert.ok(opsServer, `${target}: private ops-server command missing`);
   }
-  for (const servedSkill of ["workflow-boss", "book-study", "ctf-web", "diagram-design", "no-ai-slop", "open-code-review-delegate", "redteam-boundary-policy"]) {
+  for (const servedSkill of ["workflow-boss", "book-study", "api-auth-and-jwt-abuse", "diagram-design", "no-ai-slop", "open-code-review-delegate", "redteam-boundary-policy"]) {
     assert.equal(
       targetFiles.some((file) => file.includes(`${path.sep}${servedSkill}${path.sep}SKILL.md`)),
       false,

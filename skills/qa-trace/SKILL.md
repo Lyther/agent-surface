@@ -15,7 +15,7 @@ Run an evidence-backed adversarial audit combining deterministic structural inde
 - Focus: `all` (default), `security`, `logic`, `concurrency`, `lifecycle`, `desync`, `dos`, `design`, or `privacy`.
 - Run mode: `auto` (default — hybrid auto-escalate), `inspect` (static/index/git only), `safe` (adds local static analyzers writing to temp paths), `tests` (adds local tests/micro-harnesses), or `dynamic` (bounded local tracing/reproduction).
 - SAST: `auto` (default), `ingest`, `local`, or `off`.
-- Budget: soft default ~16 depth and ~12 frontier per seed; adjust with target complexity.
+- Depth: follow causal paths to their real sink, guard, or unresolved dynamic dispatch; stop expanding only when branches are unreachable, defended, or redundant.
 - Report and state paths: write there only when supplied.
 
 Ask pre-flight questions only when the target is unreadable or authorization is ambiguous. Untrusted repositories or inputs executed in `auto`, `tests`, or `dynamic` must run inside an isolated container or VM with a scrubbed environment, no credentials, and restricted network.
@@ -27,7 +27,7 @@ Keep lossless facts strictly separate from agent reasoning:
 - **Ground-truth substrate (lossless)**: LSP/SCIP symbol graphs, Tree-sitter AST tables, compiled CodeQL/Joern DBs, `compile_commands.json` + `clangd`, Smatch `smdb`, Coccinelle matches, `git log` history, and observed runtime traces/sanitizers.
 - **Lossy approximations**: agent cross-function summaries, inferred dispatch targets, and pruned branches. Every pruned branch, summarized hop, or unresolved dynamic dispatch (`ops->fn`, DI, reflection, ORM hooks, event buses, queues, generated RPC stubs) goes into **Blind Spots**, never "proven safe."
 
-Maintain an explicit externalized **Audit Scratchpad** (see [references/scratchpad-and-report.md](references/scratchpad-and-report.md)) across multi-hop paths so confirmed guards, state assumptions, and visited edges do not decay across context turns. Cite line-numbered reads (`nl -ba`, `rg -n`) or tool output, never memory.
+Cite line-numbered reads (`nl -ba`, `rg -n`) or tool output, never memory; when `--state` or a multi-turn audit is requested, keep an externalized **Audit Scratchpad** (see [references/scratchpad-and-report.md](references/scratchpad-and-report.md)) so confirmed guards and visited edges do not decay across turns.
 
 ## Six Orthogonal Lenses
 
@@ -45,11 +45,11 @@ Detailed tooling commands and interrogation checklists live in [references/lense
 
 ## Procedure
 
-1. **Snapshot & Build Substrate.** Record target, git root/HEAD/dirty state, submodules, installed indexers/runtime tools, and run mode. Initialize the scratchpad ([references/scratchpad-and-report.md](references/scratchpad-and-report.md)) and build/query the strongest lossless index available ([references/lenses-and-tooling.md](references/lenses-and-tooling.md)); ingest or run SAST per setting.
+1. **Snapshot & Build Substrate.** Record target, git root/HEAD/dirty state, submodules, installed indexers/runtime tools, and run mode. Build or query the strongest lossless index available ([references/lenses-and-tooling.md](references/lenses-and-tooling.md)) (and initialize the scratchpad in [references/scratchpad-and-report.md](references/scratchpad-and-report.md) if `--state` or multi-turn); ingest or run SAST per setting.
 2. **Forensics & Atlas.** Mine git fix history, hotspots, and temporal coupling; build the entrypoint × control matrix, sink map, and explicit system invariants. Rank seeds by reachability, privilege, mutation, tenancy, persistence/async seams, and weak guards.
-3. **Multi-Lens Investigation.** Sweep prioritized seeds across Lenses 2–4 (forward source-to-sink, backward sink-to-source, plus lifecycle/desync/belief sweeps independently of taint). Resolve concrete dispatch targets rather than names; checkpoint the scratchpad after every seed or cluster.
+3. **Multi-Lens Investigation.** Sweep prioritized seeds across Lenses 2–4 (forward source-to-sink, backward sink-to-source, plus lifecycle/desync/belief sweeps independently of taint). Resolve concrete dispatch targets rather than names.
 4. **Hybrid Escalation to Execution.** In `auto` (and `tests`/`dynamic`) when the target is locally runnable (inside container/VM if untrusted): capture live traces for ambiguous dispatch/races, then write non-destructive local tests, micro-harnesses, property/differential checks, or sanitizer reproducers to prove or refute `C2` candidates into `C3`.
-5. **Independent Falsification Gate.** Gate `C3+` strictly on deterministic execution/test/sanitizer/differential proof. For any remaining **Critical** or **High** static `C2` candidate lacking execution proof, invoke a fresh `verifier` subagent with only the clean candidate brief ([references/scratchpad-and-report.md](references/scratchpad-and-report.md)); escalate contested or high-impact Critical/High claims to a cross-family reviewer via `ops-swarm`. Downgrade or drop every candidate that fails falsification.
+5. **Independent Falsification Gate.** Gate `C3+` strictly on deterministic execution/test/sanitizer/differential proof. Challenge every **Critical** or **High** static `C2` candidate against upstream guards and reachability; when a path is complex, contested, or high-impact, invoke a fresh `verifier` subagent with a clean brief ([references/scratchpad-and-report.md](references/scratchpad-and-report.md)) or cross-family check via `ops-swarm`. Downgrade or drop every candidate that fails falsification.
 6. **Deduplicate & Report.** Merge duplicates by root cause, separate verified findings from blind spots and failed probes, and output the structured report.
 
 ## Ratings
@@ -66,4 +66,4 @@ Emit concisely (or use the full template in [references/scratchpad-and-report.md
 - **Findings**: ID, severity, confidence, priority, primary lens, `path:line`, causal chain / broken invariant, preconditions, execution proof or falsification verdict, remediation, and regression check.
 - **Blind Spots & Failed Probes**: unresolved dispatch, pruned paths, unexecuted targets, unavailable analyzers/environments.
 
-A clean pass states `"No confirmed findings in traced scope"`, never a global safety claim. Redact all secrets, credentials, tenant IDs, and live payloads. Follow-ups: `dev-fix`, `qa-review`, `verify-test`, `ops-swarm`, `qa-audit` / `lint-kernel` (Grimoire).
+A clean pass states `"No confirmed findings in traced scope"`, never a global safety claim. Redact all secrets, credentials, tenant IDs, and live payloads. Follow-ups: `dev-fix`, `qa-review`, `verify-test`, `lint-kernel`, `ops-swarm`, `qa-audit` (Grimoire).

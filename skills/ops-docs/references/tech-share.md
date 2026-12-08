@@ -6,7 +6,7 @@ Companion guide for `ops-docs` Standalone Mode (Scenario 3). Built on Michael Al
 
 - Ban empty buzzwords ("fast", "clean", "scalable", "robust", "seamless") unless paired immediately with a mechanism or measured delta.
 - Show one honest limitation or rejected alternative — sharing real tradeoffs makes audiences trust the core claim.
-- Never dump whole config files or raw boilerplate when a 5-line focused snippet, diff, or diagram makes the point.
+- Never dump whole config files or raw boilerplate when a short focused snippet, diff, or diagram makes the point.
 
 ## Narrative Flow (`.md` canonical source)
 
@@ -19,7 +19,7 @@ Companion guide for `ops-docs` Standalone Mode (Scenario 3). Built on Michael Al
 4. **Honest Tradeoffs & Alternatives Considered**:
    - Why simpler alternatives were skipped, what costs/constraints this approach introduces, and where NOT to use it.
 5. **Key Takeaways & Try It Now**:
-   - 3 memorable lessons + the smallest command/link to inspect or run it.
+   - Key takeaways + the smallest command/link to inspect or run it.
 
 ## Two-Version Differentiation (`.md` vs. `.html` / `.pdf`)
 

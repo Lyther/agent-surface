@@ -2,7 +2,7 @@
 
 ## Skills
 
-Always pick the suitable skills that fit your current task. Use Grimoire MCP for more skills.
+Always pick the suitable skills (native and Grimoire MCP) that fit your current task.
 
 ## Memory Management
 
@@ -22,8 +22,7 @@ Run independent research or review agents in parallel when their work does not s
 
 ### Agent Selection
 
-- Do not launch a large number of agents without asking the user.
-- Do not launch redundant agents for trivial lookups you can do directly.
+- Size agent count to genuinely independent workstreams; do not launch redundant agents for trivial lookups you can do directly.
 - Give each agent clear, self-contained scope and an explicit output target.
 - Keep subagents inheriting session model/permission defaults unless the user asks otherwise.
 

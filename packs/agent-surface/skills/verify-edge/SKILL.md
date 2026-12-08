@@ -9,15 +9,15 @@ Prove trust-boundary I/O (parsers, APIs, configs, uploads) fails closed under ho
 
 PASS requires:
 
-- targets limited to the highest-blast-radius surfaces (default at most 3);
+- targets focused on the highest-blast-radius trust-boundary surfaces in scope;
 - at least one harness with a seed, a budget, and shrink-on-fail;
 - at least one discrimination check: a known-bad input or injected fault is rejected or handled without corruption;
 - findings classified by severity, with Critical/High fixed or the claim narrowed.
 
 ## Procedure
 
-1. Rank surfaces by blast radius: parsers and deserializers at trust boundaries; auth, token, path, and config-merge inputs; public write APIs and file or path operations; multi-tenant or multi-agent shared state. Take the top 3 unless the user expands scope; never fuzz everything.
-2. Build harnesses with repo-native property or fuzz tools (`fast-check`, `hypothesis`, `cargo fuzz`, `go test -fuzz`). Each records its entry point and invariant ("never panic", "never corrupt store", "always DomainError"), seed, and time or iteration budget (default at most 5 minutes unless the user sets one), and shrinks failures to the smallest failing input.
+1. Rank surfaces by blast radius: parsers and deserializers at trust boundaries; auth, token, path, and config-merge inputs; public write APIs and file or path operations; multi-tenant or multi-agent shared state. Prioritize the highest-blast-radius trust-boundary surfaces in scope rather than fuzzing low-risk internals.
+2. Build harnesses with repo-native property or fuzz tools (`fast-check`, `hypothesis`, `cargo fuzz`, `go test -fuzz`). Each records its entry point and invariant ("never panic", "never corrupt store", "always DomainError"), seed, and a bounded time or iteration budget proportionate to the target (or the user's stated budget), and shrinks failures to the smallest failing input.
 3. Run only the fault classes that apply, each with a command and result (an OWASP laundry list is not evidence):
 
    | Class | Examples |

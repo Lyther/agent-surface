@@ -35,14 +35,14 @@ Implement in cohesive, reviewable vertical slices, verifying each slice as you g
 - Compute real results and handle every failure mode and sad path explicitly (`rules/code.md`).
 - Resolve ordinary obstacles yourself: repository discovery, choosing test/build scripts from manifests/CI, scoped lint/typecheck fixes in touched files, and updating docs for changed behavior.
 - Refresh generated outputs only when the repo's contract/generator requires it.
-- Ask or report a blocker only when a literal human action (login/device/CAPTCHA), missing material product decision, or 3 failed attempts (`rules/hitl.md`) stop safe progress.
+- Ask or report a blocker only when a literal human action (login/device/CAPTCHA), missing material product decision, or repeated attempts stop producing new diagnostic progress (`rules/hitl.md`).
 
 ## Phase 4: Self-Audit & Proof
 
 1. Verify every changed path against `rules/code.md` (no hardcoded stubs, no weakened tests, all new imports declared, sad paths handled, no debug noise).
 2. Run focused tests first (`verify-test` when auditing suite quality/discrimination), then broader repo checks (`typecheck`, `lint`, full suite as warranted). For deeper language toolchain baselines or performance/edge harnesses, fetch `lint-*`, `verify-edge`, or `verify-performance` from Grimoire.
-3. Refactor only after tests are green (or separately via `/ops-clean`). Do not commit or push automatically; when ready to commit, hand off to `/ship-commit` with changed paths and check evidence.
+3. Refactor only after tests are green (or separately via `/ops-clean`). Do not commit or push unless requested (`rules/git.md`, `/ship-commit`).
 
 ## Output
 
-Summarize what changed, impacted files, checks actually run with observed results, any remaining gaps or `BLOCKED` prerequisites, and `/ship-commit` readiness (`rules/core.md` tool edit report).
+Summarize what changed, impacted files, checks actually run with observed results, any remaining gaps or `BLOCKED` prerequisites, and `/ship-commit` readiness.

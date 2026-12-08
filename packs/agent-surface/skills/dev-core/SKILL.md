@@ -7,28 +7,23 @@ description: "Use after an initial RED spec to implement the smallest runnable a
 
 Turn an accepted architecture and an independently authored RED spec into one production-shaped vertical slice that proves the real entry point, central ownership, and required dependency or data path, without building the rest of the product around them. Use it for architecture-heavy work where an early implementation decision shapes later development; skip it for localized features, routine fixes, and mature code paths with established ownership and boundaries.
 
-## Position
+## Typical Flow
 
 ```text
-arch-roadmap  (family A)
-  -> dev-spec (fresh family B)
-  -> dev-core (family A, frontier model, xhigh or max when justified)
-  -> pause
-  -> dev-feature (family A at proportionate effort, or family C)
+arch-roadmap -> dev-spec -> dev-core -> dev-feature
 ```
 
-Families are relative roles, not vendors. Prefer a different model family for `dev-spec` so it challenges family A's assumptions; diversity reduces correlated blind spots but never replaces requirement-derived expectations, independent oracles, or real execution. Use a frontier model at `xhigh` by default when the runtime supports it and `max` only for unusually hard or expensive-to-reverse decisions; otherwise use the highest validated effort available. Report the actual model and effort, or `unknown`, never assumed compliance.
+Use an independent spec (`dev-spec`, ideally from a fresh context or separate model family) when available so assumptions are challenged early; diversity reduces correlated blind spots but never replaces requirement-derived expectations, independent oracles, or real execution. Report actual verification model/effort if relevant, rather than guessing.
 
-## Input Gate
+## Inputs
 
-Require:
+Use when available:
 
-- an accepted roadmap or equivalent architecture evidence;
-- a fresh `dev-spec` result whose expectations come from the user outcome, a standard, a public contract, or another independent oracle;
-- a RED test set scoped to the first runnable core slice;
-- the current maturity target and the real entry point to exercise.
+- a roadmap or clear architecture evidence;
+- an existing `dev-spec` / RED test set for the core slice (or write focused failing checks from the user outcome, contract, or oracle before implementing);
+- the current maturity target and real entry point to exercise.
 
-The first `dev-spec` must not pre-install a future feature suite that `dev-core` is not meant to satisfy: if normal repository gates would stay red after the core slice, return to `dev-spec` to narrow the executable contract. Later feature slices may repeat `dev-spec` before `dev-feature`.
+When architecture docs or a prior `dev-spec` do not exist yet and the user's request is clear enough to establish boundaries safely, write the minimal focused slice tests directly instead of refusing. The first core-slice checks must not pre-install a future feature suite that `dev-core` is not meant to satisfy yet.
 
 ## Rules
 
@@ -45,11 +40,11 @@ The first `dev-spec` must not pre-install a future feature suite that `dev-core`
 4. Make the selected journey run end to end, adding no extension point, provider layer, configuration axis, compatibility path, or background mechanism without a present requirement.
 5. Make the focused RED test pass, run the cheapest relevant repository check, and exercise the real entry point with the real primary dependency when available.
 6. Subtract once: remove any new layer, helper, state, or option the proven slice does not exercise or need.
-7. Stop. Out of scope: feature breadth, secondary journeys, polish, generalized hardening, optional integrations, second providers, plugin systems, hypothetical callers, compatibility or migration machinery without a current consumer, production, enterprise, scale, observability, or security systems beyond the stated maturity and threat model, exhaustive edge suites, comprehensive docs, cleanup outside the slice, and detailed instructions for implementing the remaining features.
+7. Keep the core slice focused: avoid premature secondary features, speculative plugin layers, or unrequested hardening before the spine runs end to end. If staged sign-off was requested, pause and present the core-slice handoff; if the user asked to build end-to-end, continue seamlessly with `dev-feature`.
 
 ## Output
 
-Pause after the core slice passes and return only this handoff:
+Return when pausing after the core slice (or include in the final summary):
 
 ```markdown
 ## Core Slice

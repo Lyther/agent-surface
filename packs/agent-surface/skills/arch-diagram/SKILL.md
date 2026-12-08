@@ -17,7 +17,7 @@ Defaults: whole system, `as-is`, leadership plus engineering, `all`, docs plus p
 
 Never put credentials or unrelated private repository content in a diagram or ledger. Re-ground on the live checkout. Treat the canonical architecture and concept docs, existing diagrams, and prose as claims, and verify them against runtime traces, service catalogs, deployment inventory, or a reproducible probe; entry points, module boundaries, API contracts, schemas, migrations, event definitions, configuration, and IaC; tests that exercise real paths; and runbooks.
 
-Before laying out views, record a ledger in the repository's existing architecture model, else in `docs/diagrams/evidence.md` (no bespoke format unless it drives generation or validation). Per important element and relationship: stable ID reused across views; kind (person, system, container, component, process, datastore, queue/topic, deployment node, code symbol); short responsibility; technology when relevant; status; evidence (file and line, symbol, contract, IaC resource, sanitized trace or span, command, environment observation); freshness (Git revision, observation date, environment for runtime evidence); notes (assumption, contradiction, owner, proof limit).
+For a whole-system atlas or multi-view design doc, record a ledger in the repository's existing architecture model or `docs/diagrams/evidence.md` (for a single requested diagram, concise inline source/symbol links suffice; no bespoke format unless it drives generation). Per important element and relationship: stable ID; kind; short responsibility; technology when relevant; status; evidence (`file:line`, symbol, contract, IaC resource, sanitized trace, or observation); freshness; and assumptions/limits.
 
 Statuses: `OBSERVED` (current runtime trace, inventory, or reproducible probe), `IMPLEMENTED` (current source, config, contract, schema, or IaC), `INFERRED` (reasoned, not established; give the reasoning), `PROPOSED` (future design, never styled as current), `UNKNOWN` (missing or contradictory evidence). Static evidence proves structure, not runtime frequency, latency, reachability, or end-to-end success. Sanitize runtime evidence: no secrets, tokens, personal data, or private endpoints in diagrams.
 
@@ -25,7 +25,7 @@ Statuses: `OBSERVED` (current runtime trace, inventory, or reproducible probe), 
 
 Draw what exists unless the state is `to-be` or `delta`. Derive every view, leadership and engineering alike, from one model: reuse IDs, names, relationship semantics, and evidence; prefer the repository's modelling source when it can derive views, and with a diagram-oriented tool keep one shared terminology and ledger. Move from orientation to selected detail; never mix abstraction levels in one view or draw a giant graph. A `delta` uses paired or filtered views with stable placement and explicit added, changed, removed, and unchanged marks; never imply proposed components exist.
 
-Before authoring, write a view plan and delete or merge any view without a distinct question:
+When building a multi-view atlas, write a brief view plan and drop or merge any view without a distinct question:
 
 | View | Audience | Question answered | State | Evidence needed | Keep? |
 |---|---|---|---|---|---|
@@ -81,7 +81,7 @@ Use one primary renderer; add a second only for a specialized view it materially
 
 ## Output
 
-Adapt to an existing layout. For a new atlas:
+Adapt to an existing layout. For a whole-system multi-view atlas (for a single focused diagram, emit the source/rendered file and inline evidence links directly):
 
 ```text
 docs/diagrams/
@@ -92,7 +92,7 @@ docs/diagrams/
   presentation/             # optional storyboard, notes, PPTX/PDF, or progressive frames
 ```
 
-Align source and rendered basenames; prefer SVG; add raster or presentation formats only for a real consumer; do not commit exports CI builds. `README.md` holds "Start here" links per audience, a one-paragraph system story, a catalog (view, audience, question, state, source, rendered artifact, evidence and freshness), navigation between zoom levels and from nodes to source where supported, known unknowns, contradictions, omitted categories, blocked runtime proof, and exact render and validation commands with the pinned tool version. Every rendered view or Markdown wrapper carries:
+Align source and rendered basenames; prefer SVG; add raster or presentation formats only for a real consumer; do not commit exports CI builds. `README.md` holds "Start here" links per audience, a one-paragraph system story, a catalog (view, audience, question, state, source, rendered artifact, evidence and freshness), navigation between zoom levels and from nodes to source where supported, known unknowns, contradictions, omitted categories, blocked runtime proof, and exact render and validation commands with the pinned tool version. For multi-view atlases, give each standalone diagram brief title, scope, state, takeaway, and evidence/freshness notes:
 
 ```text
 Title: <diagram type and scope>

@@ -5,7 +5,7 @@ description: "Use when writing, reviewing, or checking Rust code or Cargo config
 
 ## Baseline
 
-Use the repository's Rust toolchain, Cargo feature set, error conventions, and scripts (`rules/code.md`, `rules/repository.md`). Preserve existing strictness; never weaken Clippy lints, compiler warnings, or tests to pass (`rules/test.md`), and do not migrate crates or async runtimes unless asked. If a constraint below cannot be met, stop and name the blocker.
+Use the repository's Rust toolchain, Cargo feature set, error conventions, and scripts (`rules/code.md`, `rules/repository.md`). Preserve existing strictness; never weaken Clippy lints, compiler warnings, or tests to pass (`rules/test.md`), and do not migrate crates or async runtimes unless asked. If a required check or constraint cannot be satisfied, report the exact reason and any missing tool as `not available` rather than silently weakening or skipping it.
 
 ## Rules and Examples
 

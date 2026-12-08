@@ -5,7 +5,7 @@ description: "Use when writing or reviewing Bash or POSIX sh scripts. Applies st
 
 ## Baseline
 
-Target the shell declared by the script's shebang (`#!/usr/bin/env bash` vs `#!/bin/sh`), and apply the same safety rules to shell snippets inside `Dockerfile`s, `Makefile`s, `justfile`s, and CI workflow YAML (`rules/code.md`). Do not rewrite portable POSIX `sh` into Bash unless Bash features (arrays, `[[ ... ]]`, `pipefail`) materially simplify or harden the script. If a constraint below cannot be met, stop and name the blocker.
+Target the shell declared by the script's shebang (`#!/usr/bin/env bash` vs `#!/bin/sh`), and apply the same safety rules to shell snippets inside `Dockerfile`s, `Makefile`s, `justfile`s, and CI workflow YAML (`rules/code.md`). Do not rewrite portable POSIX `sh` into Bash unless Bash features (arrays, `[[ ... ]]`, `pipefail`) materially simplify or harden the script. If a required check or constraint cannot be satisfied, report the exact reason and any missing tool as `not available` rather than silently weakening or skipping it.
 
 ## Rules and Examples
 

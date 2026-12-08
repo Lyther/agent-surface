@@ -1,183 +1,185 @@
 [
   {
-    "query": "extract cobalt strike beacon configuration from a sample",
+    "query": "bypassing admin access denied 403 responses via path tricks",
     "expect": [
-      "anthropic-cybersecurity-skills:analyzing-cobalt-strike-beacon-configuration"
+      "hack-skills:401-403-bypass-techniques"
     ]
   },
   {
-    "query": "investigate a phishing email by its headers",
+    "query": "abusing active directory genericall writedacl object permissions",
     "expect": [
-      "anthropic-cybersecurity-skills:analyzing-email-headers-for-phishing-investigation"
+      "hack-skills:active-directory-acl-abuse"
     ]
   },
   {
-    "query": "reverse engineer golang malware in ghidra",
+    "query": "exploiting misconfigured certificate authority templates esc1 esc8",
     "expect": [
-      "anthropic-cybersecurity-skills:analyzing-golang-malware-with-ghidra"
+      "hack-skills:active-directory-certificate-services"
     ]
   },
   {
-    "query": "analyze a captured pcap in wireshark",
+    "query": "as-rep roasting kerberoasting and silver tickets in domains",
     "expect": [
-      "anthropic-cybersecurity-skills:analyzing-network-traffic-with-wireshark",
-      "anthropic-cybersecurity-skills:performing-network-forensics-with-wireshark"
+      "hack-skills:active-directory-kerberos-attacks"
     ]
   },
   {
-    "query": "understand how ransomware encrypts files",
+    "query": "bypassing ptrace and peb debugger detection checks",
     "expect": [
-      "anthropic-cybersecurity-skills:analyzing-ransomware-encryption-mechanisms"
+      "hack-skills:anti-debugging-techniques"
     ]
   },
   {
-    "query": "audit aws s3 bucket permissions for public exposure",
+    "query": "broken object level authorization BOLA in rest api endpoints",
     "expect": [
-      "anthropic-cybersecurity-skills:auditing-aws-s3-bucket-permissions"
+      "hack-skills:api-authorization-and-bola",
+      "hack-skills:idor-broken-object-authorization"
     ]
   },
   {
-    "query": "review terraform code for security misconfigurations",
+    "query": "defeating aslr pie nx canary and relro mitigations",
     "expect": [
-      "anthropic-cybersecurity-skills:auditing-terraform-infrastructure-for-security"
+      "hack-skills:binary-protection-bypass"
     ]
   },
   {
-    "query": "author sigma detection rules",
+    "query": "jit type confusion bounds bug in v8 javascript engine",
     "expect": [
-      "anthropic-cybersecurity-skills:building-detection-rules-with-sigma"
+      "hack-skills:browser-exploitation-v8"
     ]
   },
   {
-    "query": "build an incident timeline in timesketch",
+    "query": "breaking out of privileged docker container or kubernetes pod",
     "expect": [
-      "anthropic-cybersecurity-skills:building-incident-timeline-with-timesketch"
+      "hack-skills:container-escape-techniques"
     ]
   },
   {
-    "query": "run a spear phishing simulation campaign",
+    "query": "cross origin resource sharing origin reflection misconfiguration",
     "expect": [
-      "anthropic-cybersecurity-skills:conducting-spearphishing-simulation-campaign"
+      "hack-skills:cors-cross-origin-misconfiguration"
     ]
   },
   {
-    "query": "set up an oauth2 authorization code flow",
+    "query": "carriage return line feed injection into http response headers",
     "expect": [
-      "anthropic-cybersecurity-skills:configuring-oauth2-authorization-flow"
+      "hack-skills:crlf-injection"
     ]
   },
   {
-    "query": "configure tls 1.3 for a service",
+    "query": "evading strict content security policy rules for xss",
     "expect": [
-      "anthropic-cybersecurity-skills:configuring-tls-1-3-for-secure-communications"
+      "hack-skills:csp-bypass-advanced"
     ]
   },
   {
-    "query": "deploy osquery for endpoint monitoring",
+    "query": "exploiting java objectinputstream or php unserialize gadgets",
     "expect": [
-      "anthropic-cybersecurity-skills:deploying-osquery-for-endpoint-monitoring"
+      "hack-skills:deserialization-insecure"
     ]
   },
   {
-    "query": "detect privilege escalation paths in aws iam",
+    "query": "time of check dns rebinding against localhost services",
     "expect": [
-      "anthropic-cybersecurity-skills:detecting-aws-iam-privilege-escalation"
+      "hack-skills:dns-rebinding-attacks"
     ]
   },
   {
-    "query": "detect command and control over dns",
+    "query": "printf format string vulnerability arbitrary stack read and write",
     "expect": [
-      "anthropic-cybersecurity-skills:detecting-command-and-control-over-dns"
+      "hack-skills:format-string-exploitation"
     ]
   },
   {
-    "query": "detect a dcsync attack in active directory",
+    "query": "graphql introspection batching and undocumented mutation discovery",
     "expect": [
-      "anthropic-cybersecurity-skills:detecting-dcsync-attack-in-active-directory"
+      "hack-skills:graphql-and-hidden-parameters"
     ]
   },
   {
-    "query": "hunt lateral movement using splunk",
+    "query": "glibc ptmalloc tcache double free and house of force",
     "expect": [
-      "anthropic-cybersecurity-skills:detecting-lateral-movement-with-splunk"
+      "hack-skills:heap-exploitation"
     ]
   },
   {
-    "query": "find malicious scheduled tasks with sysmon",
+    "query": "host header password reset poisoning and cache routing abuse",
     "expect": [
-      "anthropic-cybersecurity-skills:detecting-malicious-scheduled-tasks-with-sysmon"
+      "hack-skills:http-host-header-attacks"
     ]
   },
   {
-    "query": "detect privilege escalation in kubernetes pods",
+    "query": "extracting credentials from raw memory capture with volatility",
     "expect": [
-      "anthropic-cybersecurity-skills:detecting-privilege-escalation-in-kubernetes-pods"
+      "hack-skills:memory-forensics-volatility"
     ]
   },
   {
-    "query": "analyze active directory acl abuse",
+    "query": "android frida hooks to defeat certificate pinning checks",
     "expect": [
-      "anthropic-cybersecurity-skills:analyzing-active-directory-acl-abuse"
+      "hack-skills:mobile-ssl-pinning-bypass",
+      "hack-skills:android-pentesting-tricks"
     ]
   },
   {
-    "query": "find typosquatting domains with dnstwist",
+    "query": "coercing domain controller smb authentication relay",
     "expect": [
-      "anthropic-cybersecurity-skills:analyzing-typosquatting-domains-with-dnstwist"
+      "hack-skills:ntlm-relay-coercion"
     ]
   },
   {
-    "query": "audit azure active directory configuration",
+    "query": "redirect uri flaw stealing oauth2 authorization codes",
     "expect": [
-      "anthropic-cybersecurity-skills:auditing-azure-active-directory-configuration"
+      "hack-skills:oauth-oidc-misconfiguration"
     ]
   },
   {
-    "query": "build a soc playbook for ransomware",
+    "query": "directory traversal dot-dot-slash arbitrary local file read",
     "expect": [
-      "anthropic-cybersecurity-skills:building-soc-playbook-for-ransomware"
+      "hack-skills:path-traversal-lfi"
     ]
   },
   {
-    "query": "respond to a cloud security incident",
+    "query": "clobbering object prototype chain in javascript node app",
     "expect": [
-      "anthropic-cybersecurity-skills:conducting-cloud-incident-response"
+      "hack-skills:prototype-pollution",
+      "hack-skills:prototype-pollution-advanced"
     ]
   },
   {
-    "query": "set up an active directory tiered admin model",
+    "query": "concurrent single packet requests exploiting balance check timing",
     "expect": [
-      "anthropic-cybersecurity-skills:configuring-active-directory-tiered-model"
+      "hack-skills:race-condition"
     ]
   },
   {
-    "query": "deploy canary files to detect ransomware",
+    "query": "cl.te and te.cl desync request smuggling across reverse proxy",
     "expect": [
-      "anthropic-cybersecurity-skills:deploying-ransomware-canary-files"
+      "hack-skills:request-smuggling"
     ]
   },
   {
-    "query": "detect lateral movement in azure",
+    "query": "small public exponent wiener attack factoring rsa modulus",
     "expect": [
-      "anthropic-cybersecurity-skills:detecting-azure-lateral-movement"
+      "hack-skills:rsa-attack-techniques"
     ]
   },
   {
-    "query": "deploy decoy files to catch ransomware encryption",
+    "query": "xml signature wrapping in saml sso enterprise logins",
     "expect": [
-      "anthropic-cybersecurity-skills:deploying-decoy-files-for-ransomware-detection"
+      "hack-skills:saml-sso-assertion-attacks"
     ]
   },
   {
-    "query": "run a post incident lessons learned review",
+    "query": "server side template injection jinja2 twig rce payload",
     "expect": [
-      "anthropic-cybersecurity-skills:conducting-post-incident-lessons-learned"
+      "hack-skills:ssti-server-side-template-injection"
     ]
   },
   {
-    "query": "configure microsegmentation for zero trust",
+    "query": "return oriented programming stack buffer overflow ret2libc",
     "expect": [
-      "anthropic-cybersecurity-skills:configuring-microsegmentation-for-zero-trust"
+      "hack-skills:stack-overflow-and-rop"
     ]
   }
 ]

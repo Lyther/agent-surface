@@ -38,18 +38,17 @@ Attempt safe discovery or repair before emitting a blocker:
 - **Not blockers (resolve directly):** repository discovery, selecting verify commands from manifests/Makefiles/CI, scoped lint/format/test failures in owned files, and docs alignment for public behavior inside `FILESCOPE`.
 - **Generated files:** refresh generated artifacts only when BOSS assigned them or the repo's generator/check requires it; record the command and keep the gate green.
 - **Human-required:** literal human-only login/device/CAPTCHA actions, ambiguous product decisions not inferable from BOSS/user evidence, or required work outside `FILESCOPE` that cannot be split safely.
-- **Repeated failure:** after two correction attempts fail (three failed attempts total) on one task, stop with `blocker.type = "repeated_failure"` and `resolution_class = "human_required"` (unless the next safe repair is purely mechanical); list the attempted repairs. A task rejected across two review rounds goes to `workflow-judger` or the user.
+- **Repeated failure:** when repeated attempts stop yielding new diagnostic progress or repeat the same failure on one task, stop with `blocker.type = "repeated_failure"` and `resolution_class = "human_required"` (unless a distinct safe mechanical repair remains); list the attempted repairs. Escalate a non-converging task across review passes to `workflow-judger` or the user.
 - Every blocker must include `type`, `detail`, `needs`, `resolution_class` (`auto_resolvable` or `human_required`), `attempts`, and `recommended_decision`.
 
 ## Phase 4: Stop Conditions
 
-Stop the round cleanly in priority order:
+Stop the round cleanly:
 
-1. `blocker`: current task verify fails after allowed attempts or unresolvable ambiguity.
-2. `context_pressure`: self-assessed context reaches `batch_policy.context_pressure_threshold_pct` (if set) or shows context degradation; stop early so `workflow-reviewer` picks up cleanly.
-3. `queue_empty`: every queued task is completed or skipped for an upstream blocker.
-4. `drift_check`: every `batch_policy.drift_check_every` completed tasks (default 5), re-read `boss.json`; stop if completed work obsoleted a remaining task.
-5. `max_tasks_cap`: never exceed `batch_policy.max_tasks_per_round` (default 3; BOSS may set 5 only for low/medium-risk coherent queues with cheap verification).
+1. `blocker`: current task verify fails cleanly after narrowing or hits an unresolvable ambiguity.
+2. `queue_empty`: every queued task is completed or skipped for an upstream blocker.
+3. `context_pressure`: actual context degradation or compaction risk makes continuing unsafe; stop cleanly so `workflow-reviewer` picks up cleanly.
+4. `drift_check`: completed work changed shared contracts or obsoleted remaining tasks in `boss.json`.
 
 ## Phase 5: Write Artifact & Advance Ledger
 

@@ -33,7 +33,7 @@ function assertOnlyExpectedSkips(skipped: { pack: string; dir: string; reason: s
 // real-pack eval is gated on it being checked out so grimoire's unit suite never hard-
 // fails on a submodule-less checkout, but CI (which pins the submodule) runs it.
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REAL_PACK = join(HERE, "..", "..", "..", "..", "external", "anthropic-cybersecurity-skills");
+const REAL_PACK = join(HERE, "..", "..", "..", "..", "external", "hack-skills");
 const REAL_QUERIES = join(HERE, "..", "..", "test", "fixtures", "queries", "real-pack.json");
 const REWORDED_QUERIES = join(HERE, "..", "..", "test", "fixtures", "queries", "reworded.json");
 const HELD_OUT_QUERIES = join(HERE, "..", "..", "test", "fixtures", "queries", "held-out.json");
@@ -42,7 +42,7 @@ const REPO_ROOT = join(HERE, "..", "..", "..", "..");
 function realPackStore(): { store: Store; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "grimoire-realeval-"));
   const store = new Store({ dir });
-  buildIndex({ packs: [{ serviceId: "anthropic-cybersecurity-skills", path: REAL_PACK }], outDir: dir });
+  buildIndex({ packs: [{ serviceId: "hack-skills", path: REAL_PACK }], outDir: dir });
   return { store, cleanup: () => { store.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 
@@ -88,7 +88,7 @@ test("fixture eval: hit@5 == 1.0, MRR >= 0.8, no negative ranked first", () => {
 // margin and above the conjunctive behavior they replaced — reverting it fails them.
 const HIT5_FLOOR = 0.85;
 const MRR_FLOOR = 0.75;
-test("real-pack eval: hit@5/MRR meet the regression floor", { skip: existsSync(REAL_PACK) ? false : "anthropic-cybersecurity-skills submodule not checked out" }, () => {
+test("real-pack eval: hit@5/MRR meet the regression floor", { skip: existsSync(REAL_PACK) ? false : "hack-skills submodule not checked out" }, () => {
   const queries = JSON.parse(readFileSync(REAL_QUERIES, "utf8")) as EvalQuery[];
   assert.ok(queries.length >= 30, "real-pack query set has >= 30 reviewed queries");
   const { store, cleanup } = realPackStore();
@@ -109,7 +109,7 @@ test("real-pack eval: hit@5/MRR meet the regression floor", { skip: existsSync(R
 // A caller describes a task in a sentence, so the query carries words no skill's text has
 // ("please", "one of my services"). Requiring every word dropped the intended skill from
 // these outright; each is now a hit, and five of the seven rank first.
-test("real-pack eval: a sentence-shaped query still finds its skill", { skip: existsSync(REAL_PACK) ? false : "anthropic-cybersecurity-skills submodule not checked out" }, () => {
+test("real-pack eval: a sentence-shaped query still finds its skill", { skip: existsSync(REAL_PACK) ? false : "hack-skills submodule not checked out" }, () => {
   const queries = JSON.parse(readFileSync(REWORDED_QUERIES, "utf8")) as EvalQuery[];
   assert.ok(queries.length >= 7, "reworded query set has >= 7 cases");
   const { store, cleanup } = realPackStore();

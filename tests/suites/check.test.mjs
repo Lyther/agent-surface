@@ -127,7 +127,7 @@ const optionalServicesPath = path.join(sandbox.root, "src", "registry", "optiona
 const optionalServicesOriginal = readFileSync(optionalServicesPath, "utf8");
 try {
   const mutatedServices = JSON.parse(optionalServicesOriginal);
-  mutatedServices.services["ctf-skills"].optional = true;
+  mutatedServices.services["hack-skills"].optional = true;
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutatedServices, null, 2)}\n`);
   const inconsistentService = sandbox.status(["check"]);
   assert.equal(inconsistentService.status, 1);
@@ -141,13 +141,13 @@ assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 // Required external pack without a committed submodule gitlink must fail check.
 try {
   const mutatedServices = JSON.parse(optionalServicesOriginal);
-  mutatedServices.services["ctf-skills"].path = "external/unregistered-required-pin";
+  mutatedServices.services["hack-skills"].path = "external/unregistered-required-pin";
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutatedServices, null, 2)}\n`);
   const unpinnedRequired = sandbox.status(["check"]);
   assert.equal(unpinnedRequired.status, 1);
   assert.match(
     `${unpinnedRequired.stdout}${unpinnedRequired.stderr}`,
-    /required external service ctf-skills \(external\/unregistered-required-pin\) is not a registered submodule/,
+    /required external service hack-skills \(external\/unregistered-required-pin\) is not a registered submodule/,
   );
 } finally {
   writeFileSync(optionalServicesPath, optionalServicesOriginal);
@@ -170,17 +170,17 @@ assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 // served_by: served packs must not declare skill_roots; served_by must name a first-party MCP.
 try {
   const mutated = JSON.parse(optionalServicesOriginal);
-  mutated.services["anthropic-cybersecurity-skills"].skill_roots = ["external/anthropic-cybersecurity-skills/skills/*"];
+  mutated.services["hack-skills"].skill_roots = ["external/hack-skills/skills/*"];
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutated, null, 2)}\n`);
   const r = sandbox.status(["check"]);
   assert.equal(r.status, 1, "served pack regaining skill_roots must fail check");
-  assert.match(`${r.stdout}${r.stderr}`, /served pack anthropic-cybersecurity-skills must not declare skill_roots/);
+  assert.match(`${r.stdout}${r.stderr}`, /served pack hack-skills must not declare skill_roots/);
 } finally {
   writeFileSync(optionalServicesPath, optionalServicesOriginal);
 }
 try {
   const mutated = JSON.parse(optionalServicesOriginal);
-  mutated.services["anthropic-cybersecurity-skills"].served_by = ["codex-redteam-mode"];
+  mutated.services["hack-skills"].served_by = ["codex-redteam-mode"];
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutated, null, 2)}\n`);
   const r = sandbox.status(["check"]);
   assert.equal(r.status, 1, "served_by must reference a first-party mcp service");
@@ -224,7 +224,7 @@ assert.equal(Object.hasOwn(devFeatureSkill, "body"), false);
 assert.equal(devFeatureSkill.targets["claude-code"], path.join(".claude", "skills", "dev-feature", "SKILL.md"));
 assert.equal(devFeatureSkill.targets.cline, path.join(".cline", "skills", "dev-feature", "SKILL.md"));
 
-for (const name of ["dev-feature", "dev-fix", "dev-pr-iterate", "ops-docs", "ops-swarm", "qa-review", "qa-trace", "verify-test"]) {
+for (const name of ["dev-feature", "dev-fix", "dev-pr-iterate", "lint-kernel", "ops-docs", "ops-swarm", "qa-review", "qa-trace", "verify-test"]) {
   assert.equal(skillRegistry.skills.find((skill) => skill.name === name)?.model_invocation, true, `${name} is canonical model-invocable skill`);
 }
 for (const retiredOrDemoted of ["ops-flow", "ops-ask", "dev-chore", "arch-contract", "workflow-boss", "dev-spec", "verify-readiness", "qa-sec", "verify-spec"]) {
