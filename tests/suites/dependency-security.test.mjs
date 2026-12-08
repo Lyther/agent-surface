@@ -15,9 +15,11 @@ const lockfiles = [
 // Independent security thresholds from the reviewed advisories, not from current output:
 // GHSA-7p8r-x3mc-p8w7 patches fast-uri's host-confusion flaw in 3.1.5.
 // GHSA-mwp4-54f8-5fhr patches ip-address's leading-zero SSRF bypass in 10.3.1.
+// GHSA-w3gc-668g-rf8f (with GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh) patches cross-spawn Windows command/argument injection in 7.1.1.
 const advisoryFloors = new Map([
   ["fast-uri", { version: "3.1.5", advisory: "GHSA-7p8r-x3mc-p8w7" }],
   ["ip-address", { version: "10.3.1", advisory: "GHSA-mwp4-54f8-5fhr" }],
+  ["cross-spawn", { version: "7.1.1", advisory: "GHSA-w3gc-668g-rf8f" }],
 ]);
 
 function versionTuple(version) {
@@ -67,6 +69,11 @@ assert.deepEqual(
   [...seenIn.get("ip-address")],
   lockfiles.slice(1),
   "ip-address must be inspected in both MCP locks",
+);
+assert.deepEqual(
+  [...seenIn.get("cross-spawn")],
+  lockfiles.slice(1),
+  "cross-spawn must be inspected in both MCP locks",
 );
 assert.deepEqual(
   violations,
