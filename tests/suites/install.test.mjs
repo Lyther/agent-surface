@@ -13,7 +13,6 @@ import { reconcileExecuteBits } from "../../src/compiler/install.mjs";
 import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
 import { writeShims } from "../../src/compiler/mcp-shims.mjs";
 import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher, synapseHookStatus } from "../../src/compiler/synapse-hook.mjs";
-import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
 import { targets } from "../../src/compiler/targets.mjs";
 import {
   clineIdeUserDataRoot,
@@ -777,146 +776,6 @@ SUBSTITUTE_JUSTIFICATION
     rmSync(dest, { recursive: true, force: true });
   }
 }
-
-// SUBSTITUTE_JUSTIFICATION
-// - substitute: retired Gemini, VSCodium and Windsurf manifests and config in a disposable user root
-// - replaces: real profiles previously managed by the removed Gemini, VSCodium and Windsurf targets, including a stale path now owned by Kilo
-// - necessity: retirement cleanup needs exact historical ownership without deleting the operator's editor profile
-// - real-option: the production all-target installer and filesystem are used; only the old profile state is seeded
-// - proof-limit: proves owned file/config cleanup, not VSCodium runtime behavior
-// - real-proof: a full user-scope distribution on a machine carrying the prior manifest
-const retiredVscodiumDest = ownTmp("retired-vscodium");
-rmSync(retiredVscodiumDest, { recursive: true, force: true });
-run(["install", "--target", "vscode", "--scope", "user", "--dest", retiredVscodiumDest]);
-run(["install", "--target", "kilo", "--scope", "user", "--dest", retiredVscodiumDest]);
-const sharedLiveSkillRel = path.join(".agents", "skills", "ops-docs", "SKILL.md");
-const sharedLiveSkillPath = path.join(retiredVscodiumDest, sharedLiveSkillRel);
-const sharedLiveSkill = readFileSync(sharedLiveSkillPath, "utf8");
-const liveKiloConfigRel = path.join(".config", "kilo", "kilo.jsonc");
-const liveKiloConfigPath = path.join(retiredVscodiumDest, liveKiloConfigRel);
-const liveKiloConfig = JSON.parse(readFileSync(liveKiloConfigPath, "utf8"));
-liveKiloConfig.userKey = "keep";
-writeFileSync(liveKiloConfigPath, `${JSON.stringify(liveKiloConfig, null, 2)}\n`);
-const retiredVscodiumRoot = vsCodeUserRoot("VSCodium", { scope: "user" });
-const retiredOwnedRel = path.join(retiredVscodiumRoot, "prompts", "old-owned.md");
-const retiredUnownedRel = path.join(retiredVscodiumRoot, "prompts", "keep-user.md");
-const retiredMcpRel = path.join(retiredVscodiumRoot, "mcp.json");
-mkdirSync(path.join(retiredVscodiumDest, path.dirname(retiredOwnedRel)), { recursive: true });
-writeFileSync(path.join(retiredVscodiumDest, retiredOwnedRel), "remove\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredUnownedRel), "keep\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredMcpRel), `${JSON.stringify({
-  servers: {
-    existing: { command: "keep" },
-    "old-owned": { command: "remove" },
-  },
-}, null, 2)}\n`);
-mkdirSync(path.join(retiredVscodiumDest, ".agent-surface"), { recursive: true });
-writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "vscodium-manifest.json"), `${JSON.stringify({
-  target: "vscodium",
-  scope: "user",
-  managed: [
-    { target: "vscodium", output: retiredOwnedRel, source: "retired" },
-    { target: "vscodium", output: sharedLiveSkillRel, source: "retired-shared-skill" },
-  ],
-  config_entries: [{ path: retiredMcpRel, format: "vscode-servers", ids: ["old-owned"] }],
-}, null, 2)}\n`);
-const retiredGeminiRel = path.join(".gemini", "commands", "removed.toml");
-const retiredGeminiMcpRel = path.join(".gemini", "settings.json");
-mkdirSync(path.join(retiredVscodiumDest, path.dirname(retiredGeminiRel)), { recursive: true });
-writeFileSync(path.join(retiredVscodiumDest, retiredGeminiRel), "remove\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredGeminiMcpRel), `${JSON.stringify({
-  mcpServers: { existing: { command: "keep" }, "old-owned": { command: "remove" } },
-}, null, 2)}\n`);
-writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "gemini-cli-manifest.json"), `${JSON.stringify({
-  target: "gemini-cli",
-  scope: "user",
-  managed: [
-    { target: "gemini-cli", output: retiredGeminiRel, source: "retired" },
-    { target: "gemini-cli", output: liveKiloConfigRel, source: "retired-config-collision" },
-  ],
-  config_entries: [{ path: retiredGeminiMcpRel, format: "mcpServers", ids: ["old-owned"] }],
-}, null, 2)}\n`);
-const retiredGrokMcpRel = path.join(".grok", "settings.json");
-mkdirSync(path.join(retiredVscodiumDest, ".grok"), { recursive: true });
-writeFileSync(path.join(retiredVscodiumDest, retiredGrokMcpRel), `${JSON.stringify({
-  mcpServers: { existing: { command: "keep" }, "old-owned": { command: "remove" } },
-}, null, 2)}\n`);
-writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "grok-build-manifest.json"), `${JSON.stringify({
-  target: "grok-build",
-  scope: "user",
-  managed: [],
-  config_entries: [{ path: retiredGrokMcpRel, format: "mcpServers", ids: ["old-owned"] }],
-}, null, 2)}\n`);
-const retiredWindsurfRel = path.join(".codeium", "windsurf", "skills", "old-owned", "SKILL.md");
-const retiredWindsurfUnownedRel = path.join(".codeium", "windsurf", "skills", "keep-user", "SKILL.md");
-const retiredWindsurfMcpRel = path.join(".codeium", "windsurf", "mcp_config.json");
-for (const rel of [retiredWindsurfRel, retiredWindsurfUnownedRel]) mkdirSync(path.join(retiredVscodiumDest, path.dirname(rel)), { recursive: true });
-writeFileSync(path.join(retiredVscodiumDest, retiredWindsurfRel), "remove\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredWindsurfUnownedRel), "keep\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredWindsurfMcpRel), `${JSON.stringify({
-  mcpServers: { existing: { command: "keep" }, "old-owned": { command: "remove" } },
-}, null, 2)}\n`);
-writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "windsurf-manifest.json"), `${JSON.stringify({
-  target: "windsurf",
-  scope: "user",
-  managed: [{ target: "windsurf", output: retiredWindsurfRel, source: "retired" }],
-  config_entries: [{ path: retiredWindsurfMcpRel, format: "mcpServers", ids: ["old-owned"] }],
-}, null, 2)}\n`);
-const retiredOpenhandsSkillRel = path.join(".agents", "skills", "old-openhands-skill", "SKILL.md");
-const retiredOpenhandsRulesRel = path.join(".openhands", "skills", "agent-surface-rules.md");
-const retiredOpenhandsKeepRel = path.join(".openhands", "skills", "keep-user.md");
-const retiredOpenhandsMcpRel = path.join(".openhands", "mcp.json");
-for (const rel of [retiredOpenhandsSkillRel, retiredOpenhandsRulesRel, retiredOpenhandsKeepRel]) {
-  mkdirSync(path.join(retiredVscodiumDest, path.dirname(rel)), { recursive: true });
-}
-writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsSkillRel), "remove\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsRulesRel), "remove\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsKeepRel), "keep\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsMcpRel), `${JSON.stringify({
-  mcpServers: { existing: { command: "keep" }, "old-owned": { command: "remove" } },
-}, null, 2)}\n`);
-writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "openhands-manifest.json"), `${JSON.stringify({
-  target: "openhands",
-  scope: "user",
-  managed: [
-    { target: "openhands", output: retiredOpenhandsSkillRel, source: "retired" },
-    { target: "openhands", output: retiredOpenhandsRulesRel, source: "retired" },
-    { target: "openhands", output: sharedLiveSkillRel, source: "retired-shared-skill" },
-  ],
-  config_entries: [{ path: retiredOpenhandsMcpRel, format: "mcpServers", ids: ["old-owned"] }],
-}, null, 2)}\n`);
-const retiredVscodiumPlan = run(["install", "--target", "all", "--scope", "user", "--dest", retiredVscodiumDest, "--dry-run"]);
-assert.match(retiredVscodiumPlan, /planned stale managed paths retained for other owners:/);
-assert.match(retiredVscodiumPlan, new RegExp(liveKiloConfigRel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-run(["install", "--target", "all", "--scope", "user", "--dest", retiredVscodiumDest]);
-assert.equal(existsSync(path.join(retiredVscodiumDest, retiredOwnedRel)), false);
-assert.equal(existsSync(path.join(retiredVscodiumDest, retiredGeminiRel)), false);
-assert.equal(existsSync(path.join(retiredVscodiumDest, retiredWindsurfRel)), false);
-assert.equal(existsSync(path.join(retiredVscodiumDest, retiredOpenhandsSkillRel)), false);
-assert.equal(existsSync(path.dirname(path.join(retiredVscodiumDest, retiredOpenhandsSkillRel))), false, "retired skill pruning removes emptied shared skill directories");
-assert.equal(existsSync(path.join(retiredVscodiumDest, retiredOpenhandsRulesRel)), false);
-assert.equal(readFileSync(path.join(retiredVscodiumDest, retiredUnownedRel), "utf8"), "keep\n");
-assert.equal(readFileSync(path.join(retiredVscodiumDest, retiredWindsurfUnownedRel), "utf8"), "keep\n");
-assert.equal(readFileSync(path.join(retiredVscodiumDest, retiredOpenhandsKeepRel), "utf8"), "keep\n");
-assert.equal(
-  readFileSync(sharedLiveSkillPath, "utf8"),
-  sharedLiveSkill,
-  "retired-target cleanup cannot remove a path still emitted by an active target",
-);
-assert.equal(
-  JSON.parse(readFileSync(liveKiloConfigPath, "utf8")).userKey,
-  "keep",
-  "retired-target cleanup cannot remove a live config merge output",
-);
-const retiredMcp = JSON.parse(readFileSync(path.join(retiredVscodiumDest, retiredMcpRel), "utf8"));
-assert.equal(retiredMcp.servers.existing.command, "keep");
-assert.equal(Object.hasOwn(retiredMcp.servers, "old-owned"), false);
-for (const route of [retiredGeminiMcpRel, retiredGrokMcpRel, retiredWindsurfMcpRel, retiredOpenhandsMcpRel]) {
-  const config = JSON.parse(readFileSync(path.join(retiredVscodiumDest, route), "utf8"));
-  assert.equal(config.mcpServers.existing.command, "keep");
-  assert.equal(Object.hasOwn(config.mcpServers, "old-owned"), false);
-}
-rmSync(retiredVscodiumDest, { recursive: true, force: true });
 
 const liveDest = ownTmp("live");
 rmSync(liveDest, { recursive: true, force: true });
@@ -2846,30 +2705,11 @@ try {
     assert.ok(!existsSync(path.join(noMcpsRoot, "conflict")), "a refused install writes nothing");
   }
 
-  // F002: --no-mcps preserves owned MCP config bytes and ownership on retired-target cleanup routes
-  // and for historical/retired MCP server IDs on active routes.
+  // F002: --no-mcps preserves owned MCP config bytes and ownership for historical MCP server IDs on
+  // active routes.
   {
-    const dest = path.join(noMcpsRoot, "retired-and-legacy");
-    mkdirSync(path.join(dest, ".openhands"), { recursive: true });
+    const dest = path.join(noMcpsRoot, "legacy-ids");
     mkdirSync(path.join(dest, ".agent-surface"), { recursive: true });
-    const openhandsMcpPath = path.join(dest, ".openhands", "mcp.json");
-    const openhandsMcpRaw = `${JSON.stringify({
-      mcpServers: {
-        existing: { command: "keep" },
-        synapse: { command: "synapse-bridge" },
-        grimoire: { command: "grimoire-server" },
-        "legacy-mcp": { command: "legacy-bin" },
-      },
-    }, null, 2)}\n`;
-    writeFileSync(openhandsMcpPath, openhandsMcpRaw);
-    const openhandsManifest = {
-      target: "openhands",
-      scope: "user",
-      managed: [],
-      config_entries: [{ path: ".openhands/mcp.json", format: "mcpServers", ids: ["grimoire", "legacy-mcp", "synapse"] }],
-    };
-    writeFileSync(path.join(dest, ".agent-surface", "openhands-manifest.json"), `${JSON.stringify(openhandsManifest, null, 2)}\n`);
-
     const claudeJsonPath = path.join(dest, ".claude.json");
     const claudeJsonRaw = `${JSON.stringify({
       mcpServers: {
@@ -2886,13 +2726,10 @@ try {
       config_entries: [{ path: ".claude.json", format: "mcpServers", ids: ["legacy-mcp", "synapse"] }],
     }, null, 2)}\n`);
 
-    const home = emptyHome("retired-and-legacy");
+    const home = emptyHome("legacy-ids");
     const res = status(["install", "--target", "all", "--scope", "user", "--dest", dest, "--no-mcps"], { env: renderOnlyEnv(home) });
     assert.equal(res.status, 0, `--no-mcps --target all exits 0\n${res.stdout}${res.stderr}`);
     assert.deepEqual(readdirSync(home), [], "--no-mcps --target all leaves HOME empty");
-    assert.equal(readFileSync(openhandsMcpPath, "utf8"), openhandsMcpRaw, "retired OpenHands mcp.json survives --no-mcps");
-    const nextOpenhandsManifest = JSON.parse(readFileSync(path.join(dest, ".agent-surface", "openhands-manifest.json"), "utf8"));
-    assert.deepEqual(nextOpenhandsManifest.config_entries, openhandsManifest.config_entries, "retired OpenHands config_entries survive --no-mcps");
     assert.equal(readFileSync(claudeJsonPath, "utf8"), claudeJsonRaw, "live route keeps both registered and legacy MCP entries under --no-mcps");
     const nextClaudeManifest = JSON.parse(readFileSync(path.join(dest, ".agent-surface", "claude-code-manifest.json"), "utf8"));
     assert.deepEqual(

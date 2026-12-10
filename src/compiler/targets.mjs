@@ -774,46 +774,6 @@ export const targets = {
   },
 };
 
-// Full user-scope installs run these cleanup-only adapters before active targets.
-// They are not build targets and cannot be selected directly.
-export const retiredInstallTargets = {
-  "gemini-cli": {
-    label: "retired Gemini CLI cleanup",
-    installRoot: installRootHomeOnly,
-    cleanupConfigRoutes: [{
-      relativeOutput: () => path.join(".gemini", "settings.json"),
-      format: "mcpServers",
-    }],
-  },
-  vscodium: {
-    label: "retired VSCodium cleanup",
-    installRoot: installRootHomeOnly,
-    mcpConfig: {
-      relativeOutput: (context) => path.join(vsCodeUserRoot("VSCodium", context), "mcp.json"),
-      format: "vscode-servers",
-      defaultEnabled: false,
-      scopes: [],
-    },
-  },
-  windsurf: {
-    label: "retired Windsurf cleanup",
-    installRoot: installRootHomeOnly,
-    cleanupConfigRoutes: [{
-      relativeOutput: () => path.join(".codeium", "windsurf", "mcp_config.json"),
-      format: "mcpServers",
-    }],
-  },
-  openhands: {
-    label: "retired OpenHands cleanup",
-    installRoot: installRootHomeOnly,
-    cleanupAssetRoots: [sharedAgentSkillRoot, () => path.join(".openhands", "skills")],
-    cleanupConfigRoutes: [{
-      relativeOutput: () => path.join(".openhands", "mcp.json"),
-      format: "mcpServers",
-    }],
-  },
-};
-
 export const generatedOutputMinimums = new Map([
   // The export package is a narrow pilot, not a catalog: the plugin manifest, the marketplace
   // manifest, one skill, and the companions that skill ships with. The floor only has to catch an
@@ -1376,12 +1336,10 @@ export function outputRootFor(value, context) {
 // directories only beneath one of them (install.mjs removeEmptiedDirs).
 const ASSET_ROOT_FIELDS = ["skillOutputRoot", "externalSkillOutputRoot", "commandOutputRoot", "subagentOutputRoot"];
 export function targetAssetRoots(adapter, context) {
-  return [
-    ...ASSET_ROOT_FIELDS
-      .filter((field) => adapter[field] !== undefined)
-      .map((field) => outputRootFor(adapter[field], context)),
-    ...(adapter.cleanupAssetRoots ?? []).map((entry) => outputRootFor(entry, context)),
-  ].filter((value) => typeof value === "string" && value !== "");
+  return ASSET_ROOT_FIELDS
+    .filter((field) => adapter[field] !== undefined)
+    .map((field) => outputRootFor(adapter[field], context))
+    .filter((value) => typeof value === "string" && value !== "");
 }
 
 export function outputAppliesToScope(output, scope, sourceKindsConfig) {

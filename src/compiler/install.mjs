@@ -26,7 +26,7 @@ import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
 import { assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin } from "./roots.mjs";
-import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, retiredInstallTargets, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
+import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
 import { argValue, fail, isPathInside, isSafeRelativePath, isSafeTargetName, splitArgValues, uniqueStrings } from "./util.mjs";
 
 export async function build(args) {
@@ -137,7 +137,7 @@ export async function install(args) {
   if (requestedMcps.length > 0) fail(`--no-mcps conflicts with --service ${requestedMcps.join(",")}: those are MCP servers, which --no-mcps excludes`);
   const excludeServices = noMcps ? new Set(mcpServiceIds) : undefined;
 
-  const planContext = { selectedTargets, allTargetsSelected, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, noMcps };
+  const planContext = { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, noMcps };
   let plans = await buildInstallPlans(planContext);
 
   // One credential plan drives interactive and headless installs. Reads existing values
@@ -282,22 +282,17 @@ export async function install(args) {
   }
 }
 
-// Build every selected target's plan (retired cleanup adapters first on a full user-scope run), then
-// apply cross-plan conflict + live-output protection. `excludeServices` drops the given MCP service
-// ids from all config merges — used to skip wiring a service whose prerequisites could not be
-// provisioned, without disturbing any other service or the failed service's existing config.
+// Build every selected target's plan, then apply cross-plan conflict + live-output protection.
+// `excludeServices` drops the given MCP service ids from all config merges — used to skip wiring a
+// service whose prerequisites could not be provisioned, without disturbing any other service or the
+// failed service's existing config.
 async function buildInstallPlans(context) {
-  const { selectedTargets, allTargetsSelected, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath } = context;
+  const { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath } = context;
   const excludeServices = context.excludeServices ?? null;
   const launchWiring = context.launchWiring ?? null;
   const noMcps = context.noMcps === true;
   const options = { agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, launchWiring, noMcps };
   const selection = [];
-  if (allTargetsSelected && scope === "user" && categoryFilter === null && optionalServices === null) {
-    for (const [target, adapter] of Object.entries(retiredInstallTargets)) {
-      selection.push([target, adapter, dest ? path.resolve(dest) : adapter.installRoot(scope)]);
-    }
-  }
   for (const target of selectedTargets) {
     const adapter = targets[target];
     if (!adapter) fail(`unsupported install target: ${target}`);

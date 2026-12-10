@@ -26,7 +26,7 @@ Current owners remain:
 
 A target key is a selector and manifest owner, not an editor brand. It has zero or more notices. A missing notice or native result means **unrecorded**, never active, safe, tested or unsupported by default.
 
-The target `status` enum is `implemented | planned`. Availability booleans and actual adapters must agree; planned entries without an adapter cannot be selected. Retired targets run cleanup on full user-scope installs ([Selection](#selection-and-compatibility)).
+The target `status` enum is `implemented | planned`. Availability booleans and actual adapters must agree; planned entries without an adapter cannot be selected. Retired targets cannot be selected ([Selection](#selection-and-compatibility)).
 
 A target key covers one set of native roots. Products, editions or generations that read the same roots share a key: the Kiro IDE and CLI share `~/.kiro`, Kimi Code's CLI and editor extension share `KIMI_CODE_HOME`, and Kilo's CLI and editor extensions read the same files. Ones that read different roots get separate keys, each writing only the roots its product reads. Trae therefore splits into `trae` (the international IDE: `~/.trae`, the documented `~/.trae-cn/agents`, and the per-OS `Trae` user-data directory for MCP), `trae-cn` (the CN IDE: `~/.trae-cn` and the `Trae CN` user-data directory) and `trae-cli` (Trae CLI 2.0: `~/.trae/traecli.toml`, `~/.trae/agents`, `~/.trae/rules`, and the `~/.trae/skills` and `~/.trae/references/rules` roots it shares with the international IDE). Keys whose products share a path co-own it under [Migration](#migration-consistency-and-recovery) step 2, and the split hands the former key's paths to their successors under step 3.
 
@@ -71,9 +71,9 @@ The new preflight checks output representability and destination ownership. They
 ## Selection and Compatibility
 
 - `--target` and its existing `--runtime` alias remain artifact selection. Do not advertise qualification IDs as runtime selectors.
-- **Retired targets.** `gemini-cli`, `vscodium`, `windsurf`, and `openhands` cannot be selected. A full user-scope install (`--target all --scope user`, with no `--category` other than `everything` and no `--service`) plans each as cleanup only: it removes the files its manifest owns (and any directories emptied under its skill/cleanup asset roots), except paths another manifest claims, and the MCP entries it recorded on its declared routes. Other files and entries stay. Project-scope installs of a retired target are left alone.
+- **Retired targets.** `gemini-cli`, `vscodium`, `windsurf`, and `openhands` cannot be selected, and no install plans cleanup for them. A manifest one of them left in an install root still counts as a claim (see Migration step 2), so the files it records stay until the operator removes them and that manifest.
 - **Build availability.** `src/registry/targets.json` is the single source of build availability, and the build selector enforces `build_supported`. A mixed explicit `all,<name>` remains invalid.
-- `openhands` is retired since 2026-12-04 (deprecated 2026-11-24): removed from `targets.json` and cleaned up on full user-scope installs (including emptying orphaned shared `.agents/skills/<name>` folders once no active owner claims them).
+- `openhands` is retired since 2026-12-04 (deprecated 2026-11-24) and removed from `targets.json`.
 - `codex-plugin` remains build-only through its adapter flag.
 - Omitting `--category` is the general reset and standalone `--category everything` is the full profile; `--category all` is retired. Output-kind and domain categories remain distinct and non-mixable. `--service` remains a selection override, not an exact-state fleet allowlist.
 - Antigravity commands projected as rules still have `sourceKind: commands`. With existing source-kind OR render-kind matching, both `--category commands` and `--category rules` select them. This deliberate observable change must be documented and tested. It does not imply canonical always-on rule delivery.
@@ -118,7 +118,7 @@ Legacy ownership applies even when no current manifest exists, and never adopts 
 
 ### OpenHands and Other Mappings
 
-OpenHands V1 CLI (`openhands`) is retired as of 2026-12-04 (deprecated 2026-11-24); full user-scope installs clean up its managed files, emptied `.agents/skills/` and `.openhands/skills/` folders, and `.openhands/mcp.json` entries without adding an Agent Canvas target.
+OpenHands V1 CLI (`openhands`) is retired as of 2026-12-04 (deprecated 2026-11-24), without an Agent Canvas target. A leftover `openhands-manifest.json` keeps claiming the shared `.agents/skills/` paths it records, so stale skills there are pruned only after it is deleted.
 
 Poolside corrects personal output to the documented config-home `AGENTS.md`; project `AGENTS.md` keeps its path, and its header becomes target-neutral in `RT2.0`. Qualify default/XDG roots before claiming both; no guessed process environment. Zed Windows uses the native AppData root; Trae changes are edition-specific; Cline's per-editor MCP files are written only where the Cline extension is installed (operator decision, 2026-09-29), Devin Desktop included under the same guard (operator decision, 2026-09-30). Codex/VS Code/Cursor scope corrections narrow claims without deleting files or asserting new GUI proof.
 
@@ -154,7 +154,7 @@ Deleting an entire profile, changing sign-ins, disabling imports, renaming anoth
 
 Required cases, testing consumed behavior rather than prose wording or editorial target counts:
 
-- Selection: retired-target cleanup on a full user-scope install; OpenHands output unchanged apart from `RT2.0`'s neutral project `AGENTS.md` header; after the successor release, an explicit Antigravity workflow-only selection refused while `--target all --category commands-as-workflows` installs the other workflow renderers.
+- Selection: retired targets unselectable; OpenHands output unchanged apart from `RT2.0`'s neutral project `AGENTS.md` header; after the successor release, an explicit Antigravity workflow-only selection refused while `--target all --category commands-as-workflows` installs the other workflow renderers.
 - Notices: before/after retirement notices; the shared-root notice for a relocated user-scope install and its absence for a home-root install.
 - Limits: build/install invalid-output no-mutation; unselected oversized rules with a successful skills-only install; size boundary/non-ASCII/include cases.
 - Ownership: unowned differing and identical destinations blocked with zero mutation and no manifest entry; own-manifest update; legacy nested-manifest claims; another owner's edited shared file regenerated by a rules-only install; two development co-owners each reset individually and jointly, then return to development, with no manifest edits; cross-owner stale retention until the last claim is released, including a same-run double removal; rerun after an interrupted apply; the unchanged same-run differing-bytes conflict; config merges unaffected.

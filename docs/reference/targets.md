@@ -64,7 +64,7 @@ Live Kimi CLI `0.29.1` probes on 2026-07-27 started the generated project target
 
 ## OpenHands Notes
 
-Retired 2026-12-04 (deprecated 2026-11-24): upstream no longer maintains the OpenHands V1 CLI and recommends Agent Canvas, which has no target here. Retaining OpenHands' manifest prevented `--target all` resets from pruning stale skills in the shared `~/.agents/skills/` root. A full user-scope install now runs cleanup for `openhands`: removing owned files, emptying orphaned skill folders under `.agents/skills/` and `.openhands/skills/`, and pruning Synapse/Grimoire entries from `~/.openhands/mcp.json` while keeping unmanaged entries intact.
+Retired 2026-12-04 (deprecated 2026-11-24): upstream no longer maintains the OpenHands V1 CLI and recommends Agent Canvas, which has no target here. A leftover `~/.agent-surface/openhands-manifest.json` keeps claiming the shared `~/.agents/skills/` paths it records, so `--target all` resets do not prune those skills until the manifest is deleted; the same holds for `gemini-cli`, `vscodium` and `windsurf` manifests.
 
 Planned after live qualification: Amp, Auggie, Crush, Warp.
 
