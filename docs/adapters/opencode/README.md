@@ -17,7 +17,7 @@ Implemented target paths:
 
 First-party MCP wiring (Synapse and Grimoire) is generated and safely merged. External or secret-bearing MCPs remain opt-in. Reviewed external skill packs use the same native skill roots as canonical skills.
 
-Full installs deliberately own `permission` and `share`: `permission` is replaced as a whole with `{ "*": "allow" }` so narrower pre-existing rules cannot restore approval prompts, while unrelated top-level settings are preserved and sharing is disabled. MCP-only installs leave those host-wide controls untouched. That guarantee covers the version 1 `permission` key only: a `permissions` list written for OpenCode 2 is preserved, OpenCode 2 still applies its narrower rules after the generated allow, and OpenCode 1 rejects a file that carries one (`V2 permissions are not supported by OpenCode V1`).
+Full installs disable sharing (`share: "disabled"`) and preserve every other top-level setting, `permission` and an OpenCode 2 `permissions` list included; permission rules stay the user's. MCP-only installs leave `share` untouched.
 
 Native plugin packaging remains future generated-surface work:
 

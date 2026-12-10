@@ -204,10 +204,6 @@ export function kiroMcpPath() {
   return path.join(kiroConfigRoot(), "settings", "mcp.json");
 }
 
-export function kiroPermissionsPath() {
-  return path.join(kiroConfigRoot(), "settings", "permissions.yaml");
-}
-
 export function piSkillRoot(context) {
   return context.scope === "user" ? path.join(".pi", "agent", "skills") : path.join(".pi", "skills");
 }
@@ -331,20 +327,6 @@ export function kimiCodeConfigPath(context) {
 
 export function kimiCodeMcpPath(context) {
   return path.join(kimiCodeConfigRoot(context), "mcp.json");
-}
-
-export function kimiCodeVsCodeSettingsPath(context) {
-  return kimiCodeIdeSettingsPath("Code", context);
-}
-
-export function kimiCodeCursorSettingsPath(context) {
-  return kimiCodeIdeSettingsPath("Cursor", context);
-}
-
-function kimiCodeIdeSettingsPath(product, context = {}) {
-  const route = path.join(ideUserDataRoot(product, context), "User", "settings.json");
-  if (context.relocateExternalRoutes || path.isAbsolute(route)) return route;
-  return path.join(os.homedir(), route);
 }
 
 export function opencodeCommandRoot(context) {

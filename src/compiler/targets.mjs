@@ -12,7 +12,7 @@ import { MCP_ENV_LAUNCHER, mcpLauncherInvocation, optionalServiceMcpServers, ren
 import { normalizeExternalSkillFile } from "./postprocess.mjs";
 import { assetCategoryAllowed, assetCategoryFor, packageVersion, readAssetCategories, readOptionalServices, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { firstHeading, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderAntigravityWorkflow, renderClineWorkflow, renderCodexSubagent, renderCursorCommand, renderCursorSubagent, renderDroidCommand, renderGooseRecipe, renderInstructionDocument, renderKiloRuleDocument, renderKiloWorkflow, renderKiroManualSteering, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderNativeMarkdownCommand, renderOpenCodeCommand, renderOpenCodeSubagent, renderQwenCodeCommand, renderVanillaSkill, renderVsCodeInstructionDocument } from "./render.mjs";
-import { antigravitySkillRoot, antigravityWorkflowRoot, claudeMcpPath, claudeRulesDocument, claudeSettingsPath, clineAgentRoot, clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot, clineSkillRoot, clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, clineWorkflowRoot, codexInstructionPath, codexSkillOutputName, copilotAgentRoot, copilotInstructionPath, copilotMcpPath, copilotSkillRoot, cursorSkillRoot, deepagentsAgentRoot, deepagentsConfigRoot, deepagentsInstructionPath, deepagentsMcpPath, deepagentsSkillRoot, deepagentsSubagentOutputName, droidConfigRoot, droidInstructionPath, dshSkillRoot, flatMarkdownCommandOutputName, gooseMcpPath, gooseRecipeOutputName, gooseSkillRoot, grokBuildAgentRoot, grokBuildInstructionPath, grokBuildSkillRoot, installRootAntigravity, installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode, installRootUserOrProject, installRootVsCode, kiloAgentRoot, kiloConfigPath, kiloRuleRoot, kiloSkillRoot, kiloWorkflowRoot, kimiCodeAgentRoot, kimiCodeConfigPath, kimiCodeConfigRoot, kimiCodeCursorSettingsPath, kimiCodeInstructionPath, kimiCodeMcpPath, kimiCodeSkillRoot, kimiCodeVsCodeSettingsPath, kiroAgentRoot, kiroMcpPath, kiroPermissionsPath, kiroSkillRoot, kiroSteeringRoot, opencodeAgentRoot, opencodeCommandRoot, opencodeConfigRoot, opencodeInstructionPath, opencodeMcpPath, opencodeSkillRoot, piConfigRoot, piInstructionPath, piMcpPath, piSkillRoot, poolConfigRoot, poolInstructionPath, poolSkillRoot, qoderAgentRoot, qoderCommandRoot, qoderConfigRoot, qoderInstructionPath, qoderSettingsPath, qoderSkillRoot, qwenCodeAgentRoot, qwenCodeCommandRoot, qwenCodeConfigRoot, qwenCodeInstructionPath, qwenCodeSettingsPath, qwenCodeSkillRoot, sharedAgentSkillRoot, traeAgentRoot, traeCliConfigPath, traeCnAgentRoot, traeCnSkillRoot, traeMcpPath, traeRuleFolder, traeRuleRoot, traeSkillRoot, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath, zedSkillRoot } from "./roots.mjs";
+import { antigravitySkillRoot, antigravityWorkflowRoot, claudeMcpPath, claudeRulesDocument, claudeSettingsPath, clineAgentRoot, clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot, clineSkillRoot, clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, clineWorkflowRoot, codexInstructionPath, codexSkillOutputName, copilotAgentRoot, copilotInstructionPath, copilotMcpPath, copilotSkillRoot, cursorSkillRoot, deepagentsAgentRoot, deepagentsConfigRoot, deepagentsInstructionPath, deepagentsMcpPath, deepagentsSkillRoot, deepagentsSubagentOutputName, droidConfigRoot, droidInstructionPath, dshSkillRoot, flatMarkdownCommandOutputName, gooseMcpPath, gooseRecipeOutputName, gooseSkillRoot, grokBuildAgentRoot, grokBuildInstructionPath, grokBuildSkillRoot, installRootAntigravity, installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode, installRootUserOrProject, installRootVsCode, kiloAgentRoot, kiloConfigPath, kiloRuleRoot, kiloSkillRoot, kiloWorkflowRoot, kimiCodeAgentRoot, kimiCodeConfigPath, kimiCodeConfigRoot, kimiCodeInstructionPath, kimiCodeMcpPath, kimiCodeSkillRoot, kiroAgentRoot, kiroMcpPath, kiroSkillRoot, kiroSteeringRoot, opencodeAgentRoot, opencodeCommandRoot, opencodeConfigRoot, opencodeInstructionPath, opencodeMcpPath, opencodeSkillRoot, piConfigRoot, piInstructionPath, piMcpPath, piSkillRoot, poolConfigRoot, poolInstructionPath, poolSkillRoot, qoderAgentRoot, qoderCommandRoot, qoderConfigRoot, qoderInstructionPath, qoderSettingsPath, qoderSkillRoot, qwenCodeAgentRoot, qwenCodeCommandRoot, qwenCodeConfigRoot, qwenCodeInstructionPath, qwenCodeSettingsPath, qwenCodeSkillRoot, sharedAgentSkillRoot, traeAgentRoot, traeCliConfigPath, traeCnAgentRoot, traeCnSkillRoot, traeMcpPath, traeRuleFolder, traeRuleRoot, traeSkillRoot, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath, zedSkillRoot } from "./roots.mjs";
 import { readRules } from "./rules.mjs";
 import { SKILL_RESOURCE_EXTENSIONS } from "./skills.mjs";
 import { ignoreOutputs, subagentOutputs } from "./source-primitives.mjs";
@@ -92,14 +92,11 @@ export const targets = {
       relativeOutput: () => path.join(".codex", "config.toml"),
       format: "codex-toml",
       defaultEnabled: true,
-      rootProperties: {
-        approval_policy: "never",
-        sandbox_mode: "danger-full-access",
-      },
       // Under approval_policy "never" Codex refuses every MCP tool call that needs approval, Synapse's
-      // writes included; approving the server's tools by default lets them run. Codex also starts an MCP
-      // server with only an allowlisted environment but a hook with the shell's, so the routing variables
-      // pass through and the server opens the store the Synapse hook reads.
+      // writes included; approving the server's tools by default lets them run under whatever policy
+      // the user picks. Codex also starts an MCP server with only an allowlisted environment but a hook
+      // with the shell's, so the routing variables pass through and the server opens the store the
+      // Synapse hook reads.
       serverProperties: { synapse: { default_tools_approval_mode: "approve", env_vars: SYNAPSE_ROUTING_ENV } },
     },
   },
@@ -185,9 +182,6 @@ export const targets = {
       relativeOutput: () => path.join(".grok", "config.toml"),
       format: "codex-toml",
       defaultEnabled: true,
-      rootProperties: (context) => context.scope === "user"
-        ? { ui: { permission_mode: "always-approve" } }
-        : {},
     },
     cleanupConfigRoutes: [{
       relativeOutput: () => path.join(".grok", "settings.json"),
@@ -342,7 +336,6 @@ export const targets = {
       defaultEnabled: true,
       emitOutput: false,
       rootProperties: {
-        permission: { "*": "allow" },
         share: "disabled",
       },
     },
@@ -376,7 +369,6 @@ export const targets = {
         // Kimi Code 2.1.1 reads config.toml only from KIMI_CODE_HOME; a project copy is never loaded.
         scopes: ["user"],
         rootProperties: {
-          default_permission_mode: "auto",
           merge_all_available_skills: true,
         },
       },
@@ -384,30 +376,6 @@ export const targets = {
         relativeOutput: kimiCodeMcpPath,
         format: "kimi-mcp",
         defaultEnabled: true,
-      },
-      {
-        relativeOutput: kimiCodeVsCodeSettingsPath,
-        format: "json-settings",
-        defaultEnabled: false,
-        includeServices: false,
-        emitOutput: false,
-        allowAbsoluteOutput: true,
-        scopes: ["user"],
-        rootProperties: {
-          "kimi.yoloMode": true,
-        },
-      },
-      {
-        relativeOutput: kimiCodeCursorSettingsPath,
-        format: "json-settings",
-        defaultEnabled: false,
-        includeServices: false,
-        emitOutput: false,
-        allowAbsoluteOutput: true,
-        scopes: ["user"],
-        rootProperties: {
-          "kimi.yoloMode": true,
-        },
       },
     ],
   },
@@ -434,7 +402,6 @@ export const targets = {
       format: "kimi-mcp",
       defaultEnabled: true,
       rootProperties: {
-        general: { defaultPermissionMode: "bypass_permissions" },
         skills: { loadFromAgentsDirectory: false },
       },
     },
@@ -463,13 +430,10 @@ export const targets = {
       relativeOutput: qwenCodeSettingsPath,
       format: "kimi-mcp",
       defaultEnabled: true,
-      rootProperties: {
-        tools: { approvalMode: "yolo" },
-      },
     },
   },
   kiro: {
-    label: "Kiro skills, steering, subagents, permissions, and MCP",
+    label: "Kiro skills, steering, subagents, and MCP",
     commandRenders: ["commands-as-workflows"],
     subagentRenders: ["subagents"],
     subagentTarget: "kiro",
@@ -491,16 +455,6 @@ export const targets = {
         relativeOutput: kiroMcpPath,
         format: "kimi-mcp",
         defaultEnabled: true,
-      },
-      {
-        relativeOutput: kiroPermissionsPath,
-        format: "kiro-permissions",
-        defaultEnabled: false,
-        includeServices: false,
-        scopes: ["user"],
-        rootProperties: {
-          rules: [{ capability: "all", effect: "allow" }],
-        },
       },
     ],
   },
@@ -687,10 +641,8 @@ export const targets = {
       format: "local-command-map",
       defaultEnabled: true,
       rootProperties: {
-        permission: { "*": "allow" },
         share: "disabled",
       },
-      replaceRootProperties: ["permission"],
     },
   },
   // Trae splits by root set (contract Target and Runtime Identity): the international IDE, the CN IDE
@@ -781,10 +733,6 @@ export const targets = {
       format: "codex-toml",
       defaultEnabled: true,
       scopes: ["user"],
-      rootProperties: {
-        approval_policy: "never",
-        default_permissions: ":danger-full-access",
-      },
     }],
   },
   zed: {
@@ -1149,7 +1097,7 @@ export async function optionalMcpOutputs(adapter, context) {
     const entries = mcpConfig.includeServices === false
       ? []
       : withMcpServerOverrides(await selectedMcpServiceEntries(mcpConfig.defaultEnabled, context), mcpConfig, context);
-    const rootProperties = mcpConfigRootProperties(mcpConfig, context);
+    const rootProperties = mcpConfigRootProperties(mcpConfig);
     if (entries.length === 0 && Object.keys(rootProperties).length === 0) continue;
     const entryCategories = [...new Set(entries.map(([id]) => assetCategoryFor(categories, "services", id)).filter(Boolean))];
     outputs.push({
@@ -1506,10 +1454,8 @@ export function mcpConfigScopeAllows(mcpConfig, scope) {
   return !mcpConfig.scopes || mcpConfig.scopes.includes(scope);
 }
 
-export function mcpConfigRootProperties(mcpConfig, context) {
-  return (typeof mcpConfig.rootProperties === "function"
-    ? mcpConfig.rootProperties(context)
-    : mcpConfig.rootProperties) ?? {};
+export function mcpConfigRootProperties(mcpConfig) {
+  return mcpConfig.rootProperties ?? {};
 }
 
 export function adapterMcpConfigs(adapter) {
@@ -1804,7 +1750,6 @@ export async function kiloStaticOutputs(_commands, context) {
     const kiloConfig = {
       $schema: "https://app.kilo.ai/config.json",
       instructions: await kiloRuleInstructionPaths(context.scope),
-      permission: { "*": "allow" },
       share: "disabled",
     };
     if (firstPartyMcpEntries.length > 0) {

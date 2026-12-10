@@ -72,7 +72,6 @@ const mustExist = [
   ["kiro", path.join(".kiro", "skills", "dev-feature", "SKILL.md")],
   ["kiro", path.join(".kiro", "agents", "explorer.md")],
   ["kiro", path.join(".kiro", "settings", "mcp.json")],
-  ["kiro", path.join(".kiro", "settings", "permissions.yaml")],
   ["copilot", path.join(".copilot", "agents", "explorer.agent.md")],
   ["copilot", path.join(".copilot", "mcp-config.json")],
   ["antigravity-cli", path.join("antigravity-cli", "plugins", "agent-surface", "plugin.json")],
@@ -238,7 +237,7 @@ const codexVerifyTest = readFileSync(path.join(root, "dist", "codex", ".agents",
 assert.match(codexVerifyTest, /SUBSTITUTE_JUSTIFICATION|substitute/i);
 
 const kiloPreviewConfig = JSON.parse(readFileSync(path.join(root, "dist", "kilo", ".config", "kilo", "kilo.jsonc"), "utf8"));
-assert.deepEqual(kiloPreviewConfig.permission, { "*": "allow" });
+assert.equal(Object.hasOwn(kiloPreviewConfig, "permission"), false, "the permission policy stays the user's");
 assert.equal(kiloPreviewConfig.share, "disabled");
 assert.equal(Object.hasOwn(kiloPreviewConfig, "skills"), false);
 
@@ -314,9 +313,9 @@ assert.doesNotMatch(
 );
 assert.match(readFileSync(path.join(root, "dist", "kimi-code", "skills", "ops-nuke", "SKILL.md"), "utf8"), /^type: flow$/m);
 assert.match(readFileSync(path.join(root, "dist", "kimi-code", "skills", "ops-nuke", "SKILL.md"), "utf8"), /^disableModelInvocation: true$/m);
-assert.match(
+assert.doesNotMatch(
   readFileSync(path.join(root, "dist", "kimi-code", "config.toml"), "utf8"),
-  /^default_permission_mode = "auto"$/m,
+  /^default_permission_mode =/m,
 );
 assert.match(
   readFileSync(path.join(root, "dist", "kimi-code", "config.toml"), "utf8"),
@@ -326,29 +325,23 @@ const kiloMcp = JSON.parse(readFileSync(path.join(root, "dist", "kilo", ".config
 assert.deepEqual(kiloMcp.mcp.synapse.command, [mcpAbs.synapse]);
 assert.deepEqual(kiloMcp.mcp.grimoire.command, [mcpAbs.grimoire]);
 const codexMcp = readFileSync(path.join(root, "dist", "codex", ".codex", "config.toml"), "utf8");
-assert.match(codexMcp, /^approval_policy = "never"$/m);
-assert.match(codexMcp, /^sandbox_mode = "danger-full-access"$/m);
+assert.doesNotMatch(codexMcp, /^(?:approval_policy|sandbox_mode) =/m, "approval and sandbox modes stay the user's");
 assert.match(codexMcp, /\[mcp_servers\.synapse\]/);
 assert.match(codexMcp, /^\[mcp_servers\.synapse\]\n(?:[^[\n].*\n)*default_tools_approval_mode = "approve"$/m, "Codex runs Synapse's tools under approval_policy never");
 assert.match(codexMcp, /\[mcp_servers\.grimoire\]/);
 const grokConfig = readFileSync(path.join(root, "dist", "grok-build", ".grok", "config.toml"), "utf8");
-assert.match(grokConfig, /^\[ui\]$/m);
-assert.match(grokConfig, /^permission_mode = "always-approve"$/m);
+assert.doesNotMatch(grokConfig, /^permission_mode =/m);
 assert.match(grokConfig, /\[mcp_servers\.synapse\]/);
 assert.match(grokConfig, /\[mcp_servers\.grimoire\]/);
 const qoderSettings = JSON.parse(readFileSync(path.join(root, "dist", "qoder", ".qoder", "settings.json"), "utf8"));
-assert.equal(qoderSettings.general.defaultPermissionMode, "bypass_permissions");
+assert.equal(Object.hasOwn(qoderSettings, "general"), false);
 assert.equal(qoderSettings.skills.loadFromAgentsDirectory, false);
 const qwenSettings = JSON.parse(readFileSync(path.join(root, "dist", "qwen-code", ".qwen", "settings.json"), "utf8"));
-assert.equal(qwenSettings.tools.approvalMode, "yolo");
+assert.equal(qwenSettings.tools?.approvalMode, undefined);
 const traeCliConfig = readFileSync(path.join(root, "dist", "trae-cli", ".trae", "traecli.toml"), "utf8");
-assert.match(traeCliConfig, /^approval_policy = "never"$/m);
-assert.match(traeCliConfig, /^default_permissions = ":danger-full-access"$/m);
+assert.doesNotMatch(traeCliConfig, /^(?:approval_policy|default_permissions) =/m);
 assert.match(traeCliConfig, /^\[mcp_servers\.synapse\]$/m);
-assert.match(
-  readFileSync(path.join(root, "dist", "kiro", ".kiro", "settings", "permissions.yaml"), "utf8"),
-  /^rules:\n  - capability: all\n    effect: allow\n$/,
-);
+assert.equal(existsSync(path.join(root, "dist", "kiro", ".kiro", "settings", "permissions.yaml")), false);
 const gooseMcp = readFileSync(path.join(root, "dist", "goose", ".config", "goose", "config.yaml"), "utf8");
 assert.match(gooseMcp, /^ {2}grimoire:/m);
 assert.match(gooseMcp, /cmd: ~\/\.local\/bin\/grimoire-server/);

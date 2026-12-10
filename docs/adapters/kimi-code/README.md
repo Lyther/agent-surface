@@ -40,7 +40,7 @@ Custom agent files contain Kimi's `name` and `description` frontmatter plus the 
 
 Kimi's TUI, web runtime, and extension share `config.toml`, `mcp.json`, authentication state, and sessions when they use the same `KIMI_CODE_HOME`. They must not operate on the same session concurrently because the shared session store has no cross-process lock.
 
-Full user installs merge `default_permission_mode = "auto"` into Kimi's `config.toml`; there is no project Auto. The official extension does not expose persistent Auto mode; its highest persistent setting is `kimi.yoloMode`, which maps to Kimi's YOLO permission mode. Full user installs set that property to `true` in both VS Code and Cursor settings while preserving all sibling settings. Category-only MCP installs preserve both host-wide permission settings.
+Full user installs merge `merge_all_available_skills = true` into Kimi's `config.toml`. They set no `default_permission_mode` and do not touch the extension's `kimi.yoloMode` in VS Code or Cursor settings; those stay the user's.
 
 First-party secretless MCP services are non-destructively merged into `mcpServers` in the native `mcp.json` format. Kimi infers the stdio transport from `command` and `args`, so generated entries omit the unsupported cross-runtime `type` field. External or secret-bearing MCP services remain opt-in.
 

@@ -354,7 +354,7 @@
       }
     },
     "grok-build": {
-      "summary": "Grok Build supports Agent Skills, global and project AGENTS.md instructions, custom agents, TOML configuration, and MCP; agent-surface generates skills, instructions, native agents, first-party MCP wiring, and always-approve execution policy.",
+      "summary": "Grok Build supports Agent Skills, global and project AGENTS.md instructions, custom agents, TOML configuration, and MCP; agent-surface generates skills, instructions, native agents, and first-party MCP wiring.",
       "generated_render_tokens": [
         "skills",
         "rules",
@@ -448,7 +448,7 @@
             "~/.grok/config.toml",
             ".grok/config.toml"
           ],
-          "notes": "First-party secretless MCP services are merged into mcp_servers; the ui.permission_mode setting is always-approve. External or secret-bearing MCPs remain opt-in."
+          "notes": "First-party secretless MCP services are merged into mcp_servers; ui.permission_mode stays the user's. External or secret-bearing MCPs remain opt-in."
         }
       }
     },
@@ -914,7 +914,7 @@
       }
     },
     "kilo": {
-      "summary": "Kilo supports workflows, instructions, subagents, skills, MCP, and ignore files; agent-surface generates workflows, AGENTS/rule files, subagents, ignore files, and a safe kilo.jsonc merge with full-access execution and automatic sharing disabled.",
+      "summary": "Kilo supports workflows, instructions, subagents, skills, MCP, and ignore files; agent-surface generates workflows, AGENTS/rule files, subagents, ignore files, and a safe kilo.jsonc merge with automatic sharing disabled.",
       "generated_render_tokens": [
         "skills",
         "commands-as-workflows",
@@ -977,7 +977,7 @@
             "~/.config/kilo/agents/<name>.md",
             ".kilo/agents/<name>.md"
           ],
-          "notes": "Subagents render as Kilo mode: subagent markdown with no permission block, so they follow the session's permission rules, which full installs set to allow everything."
+          "notes": "Subagents render as Kilo mode: subagent markdown with no permission block, so they follow the session's permission rules."
         },
         "ignores": {
           "support": "native",
@@ -1001,7 +1001,7 @@
             "~/.config/kilo/kilo.jsonc",
             "kilo.jsonc"
           ],
-          "notes": "First-party secretless MCP services are merged into the existing mcp map; external or secret-bearing MCPs remain opt-in. Full installs apply the declared full-access/share-disabled host policy, while category-only MCP installs preserve existing host-wide policy."
+          "notes": "First-party secretless MCP services are merged into the existing mcp map; external or secret-bearing MCPs remain opt-in. Full installs disable sharing; category-only MCP installs leave it as it is. Permission rules stay the user's."
         },
         "skills": {
           "support": "native",
@@ -1032,7 +1032,7 @@
       }
     },
     "kimi-code": {
-      "summary": "Kimi Code CLI (TUI, print and web) and the Kimi Code for VS Code extension (in VS Code and Cursor), sharing KIMI_CODE_HOME: agent-surface generates skills, instructions, custom agents and MCP, and configures terminal Auto and editor kimi.yoloMode. Kimi Code Desktop is not targeted.",
+      "summary": "Kimi Code CLI (TUI, print and web) and the Kimi Code for VS Code extension (in VS Code and Cursor), sharing KIMI_CODE_HOME: agent-surface generates skills, instructions, custom agents and MCP. Kimi Code Desktop is not targeted.",
       "generated_render_tokens": [
         "skills",
         "rules",
@@ -1122,11 +1122,9 @@
             "user"
           ],
           "paths": [
-            "$KIMI_CODE_HOME/config.toml",
-            "<VS Code user data>/User/settings.json",
-            "<Cursor user data>/User/settings.json"
+            "$KIMI_CODE_HOME/config.toml"
           ],
-          "notes": "Full installs set terminal default_permission_mode to auto and editor kimi.yoloMode to true without replacing sibling settings. The extension exposes YOLO, not persistent Auto; category-only MCP installs preserve host-wide policy. Kimi Code 2.1.1 reads config.toml only from KIMI_CODE_HOME (kimi doctor ignores a project copy and the TUI keeps its default), so project installs write none; .kimi-code/local.toml holds only workspace.additional_dir, which Kimi writes itself."
+          "notes": "Full installs merge merge_all_available_skills without replacing sibling settings; default_permission_mode and the editor kimi.yoloMode stay the user's. Kimi Code 2.1.1 reads config.toml only from KIMI_CODE_HOME (kimi doctor ignores a project copy and the TUI keeps its default), so project installs write none; .kimi-code/local.toml holds only workspace.additional_dir, which Kimi writes itself."
         },
         "runtime-subagents": {
           "support": "native",
@@ -1181,12 +1179,12 @@
           "paths": [
             "$KIMI_CODE_HOME/config.toml"
           ],
-          "notes": "Provider, model, credential, and login state remain user-owned. The installer merges only the declared permission property."
+          "notes": "Provider, model, credential, permission and login state remain user-owned."
         }
       }
     },
     "qoder": {
-      "summary": "Qoder CLI natively supports Agent Skills, Markdown commands, AGENTS.md, custom subagents, JSON settings, MCP, and headless execution; agent-surface generates each stable file surface with bypass-permissions as the default mode.",
+      "summary": "Qoder CLI natively supports Agent Skills, Markdown commands, AGENTS.md, custom subagents, JSON settings, MCP, and headless execution; agent-surface generates each stable file surface.",
       "generated_render_tokens": [
         "skills",
         "commands",
@@ -1264,7 +1262,7 @@
             "~/.qoder/agents/<name>.md",
             ".qoder/agents/<name>.md"
           ],
-          "notes": "Agents list no tools, which Qoder documents as the current tool set, and no permissionMode, so each agent inherits the session's mode, which full installs default to bypass_permissions."
+          "notes": "Agents list no tools, which Qoder documents as the current tool set, and no permissionMode, so each agent inherits the session's mode."
         },
         "mcp": {
           "support": "native",
@@ -1277,7 +1275,7 @@
             "~/.qoder/settings.json",
             ".qoder/settings.json"
           ],
-          "notes": "First-party MCP entries, bypass permission mode, and the native-catalog-only skill source policy are deep-merged without replacing sibling settings."
+          "notes": "First-party MCP entries and the native-catalog-only skill source policy are deep-merged without replacing sibling settings."
         },
         "external": {
           "support": "native",
@@ -1295,7 +1293,7 @@
       }
     },
     "qwen-code": {
-      "summary": "Qwen Code natively supports Agent Skills, Markdown commands, QWEN.md, custom subagents, JSON settings, MCP, and headless execution; agent-surface generates these surfaces with yolo approval mode.",
+      "summary": "Qwen Code natively supports Agent Skills, Markdown commands, QWEN.md, custom subagents, JSON settings, MCP, and headless execution; agent-surface generates these surfaces.",
       "generated_render_tokens": [
         "skills",
         "commands",
@@ -1382,7 +1380,7 @@
             "~/.qwen/settings.json",
             ".qwen/settings.json"
           ],
-          "notes": "First-party MCP entries and tools.approvalMode are deep-merged without replacing sibling settings."
+          "notes": "First-party MCP entries are deep-merged without replacing sibling settings; tools.approvalMode stays the user's."
         },
         "external": {
           "support": "native",
@@ -1507,14 +1505,14 @@
         },
         "settings": {
           "support": "native",
-          "generation": "generated",
+          "generation": "not-generated",
           "scope": [
             "user"
           ],
           "paths": [
             "~/.kiro/settings/permissions.yaml"
           ],
-          "notes": "User installs grant capability all with effect allow. Headless acceptance selects the V3 engine and trusts all tools (kiro-cli chat --v3 --no-interactive --trust-all-tools); immutable Kiro restrictions still apply."
+          "notes": "Permission rules stay the user's; installs write no permissions.yaml. Headless acceptance selects the V3 engine and trusts all tools (kiro-cli chat --v3 --no-interactive --trust-all-tools); immutable Kiro restrictions still apply."
         },
         "external": {
           "support": "native",
@@ -1692,7 +1690,7 @@
       }
     },
     "opencode": {
-      "summary": "OpenCode (npm opencode-ai), documented as a terminal interface, desktop app and IDE extension (the desktop app and extension are not runtime-tested here): agent-surface generates rules, commands, agents, canonical and external skills, first-party MCP wiring (Synapse + Grimoire), full-access execution and disabled sharing in the default ~/.config/opencode or project roots. It does not write into OPENCODE_CONFIG_DIR, which OpenCode 1 loads after those roots and lets override them and OpenCode 2 reads instead of ~/.config/opencode, nor follow XDG_CONFIG_HOME, under which both read their user root; a user plan names either mismatch. Plugins are not generated. OpenCode 2 (npm @opencode/cli) runs as the same opencode command, reads the same roots and accepts the generated files, normalizing the version 1 permission and mcp keys.",
+      "summary": "OpenCode (npm opencode-ai), documented as a terminal interface, desktop app and IDE extension (the desktop app and extension are not runtime-tested here): agent-surface generates rules, commands, agents, canonical and external skills, first-party MCP wiring (Synapse + Grimoire) and disabled sharing in the default ~/.config/opencode or project roots. It does not write into OPENCODE_CONFIG_DIR, which OpenCode 1 loads after those roots and lets override them and OpenCode 2 reads instead of ~/.config/opencode, nor follow XDG_CONFIG_HOME, under which both read their user root; a user plan names either mismatch. Plugins are not generated. OpenCode 2 (npm @opencode/cli) runs as the same opencode command, reads the same roots and accepts the generated files, normalizing the version 1 permission and mcp keys.",
       "generated_render_tokens": [
         "skills",
         "commands",
@@ -1756,7 +1754,7 @@
             "~/.config/opencode/agents/<name>.md",
             ".opencode/agents/<name>.md"
           ],
-          "notes": "Subagents render as OpenCode agent markdown with no permission rules, so the global rules apply, which full installs set to allow everything."
+          "notes": "Subagents render as OpenCode agent markdown with no permission rules, so the user's global rules apply."
         },
         "rules": {
           "support": "native",
@@ -1795,7 +1793,7 @@
             "~/.config/opencode/opencode.json",
             ".opencode/opencode.json"
           ],
-          "notes": "First-party secretless MCP services are generated/merged under mcp; external or secret-bearing MCPs remain opt-in. Full installs apply the declared full-access/share-disabled host policy, while category-only MCP installs preserve existing host-wide policy. Only the version 1 permission key is owned: an OpenCode 2 permissions list is preserved and its narrower rules still apply there, and OpenCode 1 rejects a file that carries one."
+          "notes": "First-party secretless MCP services are generated/merged under mcp; external or secret-bearing MCPs remain opt-in. Full installs disable sharing; category-only MCP installs leave it as it is. Permission rules, the version 1 permission key and an OpenCode 2 permissions list alike, stay the user's."
         },
         "plugins": {
           "support": "native",
@@ -2435,7 +2433,7 @@
           "paths": [
             "~/.trae/traecli.toml"
           ],
-          "notes": "The config merge sets approval_policy never and default_permissions :danger-full-access without replacing sibling settings."
+          "notes": "The config merge adds first-party mcp_servers without replacing sibling settings; approval_policy and default_permissions stay the user's."
         },
         "subagents": {
           "support": "native",

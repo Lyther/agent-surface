@@ -884,8 +884,8 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".grok", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(path.join(".grok", "skills", "archify", "SKILL.md"), skillFrontmatter);
     requireContains(path.join(".grok", "AGENTS.md"), /agent-surface Grok Build rules/);
-    requireContains(path.join(".grok", "config.toml"), /^\[ui\]$/m);
-    requireContains(path.join(".grok", "config.toml"), /^permission_mode = "always-approve"$/m);
+    // Approval and sandbox settings are the user's to choose per session; no target writes them.
+    requireNotContains(path.join(".grok", "config.toml"), /^permission_mode =/m);
     requireContains(path.join(".grok", "config.toml"), /^\[mcp_servers\.synapse\]$/m);
     requireContains(path.join(".grok", "agents", "explorer.md"), /^---\nname: explorer\ndescription: "[^"]+"\n---\n/);
   } else if (target === "dsh") {
@@ -934,7 +934,7 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join("skills", "ops-nuke", "SKILL.md"), /type: flow\ndisableModelInvocation: true/);
     requireContains("AGENTS.md", /agent-surface Kimi Code rules/);
     requireContains(path.join("agents", "explorer.md"), /^---\nname: explorer\ndescription: "[^"]+"\n---\n/);
-    requireContains("config.toml", /^default_permission_mode = "auto"$/m);
+    requireNotContains("config.toml", /^default_permission_mode =/m);
     requireContains("config.toml", /^merge_all_available_skills = true$/m);
     const mcp = requireJson("mcp.json");
     if (mcp && mcp.mcpServers?.synapse?.command !== "~/.local/bin/synapse-bridge") {
@@ -950,8 +950,8 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".qoder", "AGENTS.md"), /agent-surface Qoder rules/);
     requireContains(path.join(".qoder", "agents", "explorer.md"), /^---\nname: explorer\n/);
     const settings = requireJson(path.join(".qoder", "settings.json"));
-    if (settings?.general?.defaultPermissionMode !== "bypass_permissions") {
-      errors.push("Qoder must default to bypass_permissions");
+    if (settings?.general?.defaultPermissionMode !== undefined) {
+      errors.push("Qoder settings must leave general.defaultPermissionMode to the user");
     }
     if (settings?.mcpServers?.synapse && Object.hasOwn(settings.mcpServers.synapse, "type")) {
       errors.push("Qoder stdio MCP entries must omit type");
@@ -963,7 +963,7 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".qwen", "QWEN.md"), /agent-surface Qwen Code rules/);
     requireContains(path.join(".qwen", "agents", "explorer.md"), /^---\nname: explorer\n/);
     const settings = requireJson(path.join(".qwen", "settings.json"));
-    if (settings?.tools?.approvalMode !== "yolo") errors.push("Qwen Code must default to yolo approval mode");
+    if (settings?.tools?.approvalMode !== undefined) errors.push("Qwen Code settings must leave tools.approvalMode to the user");
     if (settings?.mcpServers?.synapse && Object.hasOwn(settings.mcpServers.synapse, "type")) {
       errors.push("Qwen Code stdio MCP entries must omit type");
     }
@@ -974,7 +974,7 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".kiro", "agents", "explorer.md"), /^---\nname: explorer\n/);
     // Skills only: a file:// steering resource would load every steering file, manual workflows included.
     requireContains(path.join(".kiro", "agents", "explorer.md"), /^resources:\n  - "skill:\/\/\.kiro\/skills\/\*\*\/SKILL\.md"\n  - "skill:\/\/~\/\.kiro\/skills\/\*\*\/SKILL\.md"\n---$/m);
-    requireContains(path.join(".kiro", "settings", "permissions.yaml"), /^rules:\n  - capability: all\n    effect: allow\n$/);
+    requireAbsent(path.join(".kiro", "settings", "permissions.yaml"));
     const mcp = requireJson(path.join(".kiro", "settings", "mcp.json"));
     if (mcp?.mcpServers?.synapse && Object.hasOwn(mcp.mcpServers.synapse, "type")) {
       errors.push("Kiro stdio MCP entries must omit type");
@@ -1057,8 +1057,7 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".trae", "rules", ruleFileName(baselineRule)), /^alwaysApply: true$/m);
     requirePath(path.join(".trae", "rules", ruleFileName(developmentRule)));
     requireContains(path.join(".trae", "agents", "explorer.md"), /^---\nname: explorer\n/);
-    requireContains(path.join(".trae", "traecli.toml"), /^approval_policy = "never"$/m);
-    requireContains(path.join(".trae", "traecli.toml"), /^default_permissions = ":danger-full-access"$/m);
+    requireNotContains(path.join(".trae", "traecli.toml"), /^(?:approval_policy|default_permissions) =/m);
     requireContains(path.join(".trae", "traecli.toml"), /^\[mcp_servers\.synapse\]$/m);
   } else if (target === "zed") {
     requireContains(path.join(".agents", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);

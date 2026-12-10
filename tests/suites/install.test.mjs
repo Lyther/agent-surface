@@ -13,7 +13,7 @@ import { reconcileExecuteBits } from "../../src/compiler/install.mjs";
 import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
 import { writeShims } from "../../src/compiler/mcp-shims.mjs";
 import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher, synapseHookStatus } from "../../src/compiler/synapse-hook.mjs";
-import { kimiCodeCursorSettingsPath, kimiCodeVsCodeSettingsPath, vsCodeUserRoot } from "../../src/compiler/roots.mjs";
+import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
 import { targets } from "../../src/compiler/targets.mjs";
 import {
   clineIdeUserDataRoot,
@@ -175,9 +175,9 @@ planHas(kimiCodeDevelopmentPlan, [
 ], "kimi-code development");
 const kimiCodePlan = dryRun("kimi-code");
 planHas(kimiCodePlan, [/\.kimi-code\/mcp\.json MCP \+= grimoire, synapse/], "kimi-code");
-// Kimi reads config.toml only from KIMI_CODE_HOME, so only a user install merges the policy.
+// Kimi reads config.toml only from KIMI_CODE_HOME, so only a user install merges its settings.
 planLacks(kimiCodePlan, [/\.kimi-code\/config\.toml/], "kimi-code project");
-planHas(dryRun("kimi-code", ["--scope", "user"]), [/config\.toml default_permission_mode := "auto"/], "kimi-code user");
+planHas(dryRun("kimi-code", ["--scope", "user"]), [/config\.toml merge_all_available_skills := true/], "kimi-code user");
 {
   // An earlier project install left a .kimi-code/config.toml; a new one neither rewrites nor removes it.
   const dest = mkdtempSync(ownTmp("kimi-project-config-"));
@@ -724,9 +724,9 @@ SUBSTITUTE_JUSTIFICATION
   }
 }
 
-// Routes that are off by default (Kimi Code's config.toml and editor settings, Kiro's permissions) wire
-// no service at all (`includeServices: false`), so the full profile must leave them exactly as the
-// sequence does while the enabled routes beside them get the same servers.
+// A route that is off by default (Kimi Code's config.toml) wires
+// no service at all (`includeServices: false`), so the full profile must leave it exactly as the
+// sequence does while the enabled routes beside it get the same servers.
 {
   const sequenced = mkdtempSync(path.join(os.tmpdir(), "agent-surface-everything-disabled-sequence-"));
   const single = mkdtempSync(path.join(os.tmpdir(), "agent-surface-everything-disabled-single-"));
@@ -742,9 +742,7 @@ SUBSTITUTE_JUSTIFICATION
       assert.deepEqual(mcpIds(single, file), ["chrome-devtools", "fenjing", "grimoire", "openosint", "synapse"], file);
       assert.deepEqual(mcpIds(single, file), mcpIds(sequenced, file), file);
     }
-    for (const file of ["config.toml", path.join(".kiro", "settings", "permissions.yaml")]) {
-      assert.equal(read(single, file), read(sequenced, file), `${file} matches the sequence`);
-    }
+    assert.equal(read(single, "config.toml"), read(sequenced, "config.toml"), "config.toml matches the sequence");
     assert.doesNotMatch(read(single, "config.toml"), /mcp_servers/, "a route that wires no service stays without one");
   } finally {
     rmSync(sequenced, { recursive: true, force: true });
@@ -982,16 +980,7 @@ rmSync(liveDest, { recursive: true, force: true });
 
 const kimiCodeDest = ownTmp("kimi-code-live");
 rmSync(kimiCodeDest, { recursive: true, force: true });
-const kimiCodeVsCodeSettings = path.join(
-  kimiCodeDest,
-  kimiCodeVsCodeSettingsPath({ scope: "user", relocateExternalRoutes: true }),
-);
-const kimiCodeCursorSettings = path.join(
-  kimiCodeDest,
-  kimiCodeCursorSettingsPath({ scope: "user", relocateExternalRoutes: true }),
-);
-mkdirSync(path.dirname(kimiCodeVsCodeSettings), { recursive: true });
-mkdirSync(path.dirname(kimiCodeCursorSettings), { recursive: true });
+mkdirSync(kimiCodeDest, { recursive: true });
 writeFileSync(
   path.join(kimiCodeDest, "config.toml"),
   'default_permission_mode = "manual"\ntelemetry = false\n\n[providers.local]\nmodel = "keep-me"\n',
@@ -1000,11 +989,9 @@ writeFileSync(
   path.join(kimiCodeDest, "mcp.json"),
   `${JSON.stringify({ mcpServers: { existing: { command: "keep-existing", args: ["--ok"] } } }, null, 2)}\n`,
 );
-writeFileSync(kimiCodeVsCodeSettings, `${JSON.stringify({ "workbench.colorTheme": "Keep Me" }, null, 2)}\n`);
-writeFileSync(kimiCodeCursorSettings, `${JSON.stringify({ "editor.fontSize": 15 }, null, 2)}\n`);
 run(["install", "--target", "kimi-code", "--scope", "user", "--dest", kimiCodeDest]);
 const kimiCodeConfig = readFileSync(path.join(kimiCodeDest, "config.toml"), "utf8");
-assert.match(kimiCodeConfig, /^default_permission_mode = "auto"$/m);
+assert.match(kimiCodeConfig, /^default_permission_mode = "manual"$/m, "the user's permission mode is kept");
 assert.match(kimiCodeConfig, /^merge_all_available_skills = true$/m);
 assert.match(kimiCodeConfig, /^telemetry = false$/m);
 assert.match(kimiCodeConfig, /^\[providers\.local\]$/m);
@@ -1013,14 +1000,6 @@ const kimiCodeMcp = JSON.parse(readFileSync(path.join(kimiCodeDest, "mcp.json"),
 assert.equal(kimiCodeMcp.mcpServers.existing.command, "keep-existing");
 assert.equal(kimiCodeMcp.mcpServers.synapse.command, path.join(os.homedir(), ".local", "bin", "synapse-bridge"));
 assert.equal(Object.hasOwn(kimiCodeMcp.mcpServers.synapse, "type"), false);
-assert.deepEqual(JSON.parse(readFileSync(kimiCodeVsCodeSettings, "utf8")), {
-  "workbench.colorTheme": "Keep Me",
-  "kimi.yoloMode": true,
-});
-assert.deepEqual(JSON.parse(readFileSync(kimiCodeCursorSettings, "utf8")), {
-  "editor.fontSize": 15,
-  "kimi.yoloMode": true,
-});
 assert.equal(existsSync(path.join(kimiCodeDest, "skills", "dev-feature", "SKILL.md")), false);
 run(["install", "--target", "kimi-code", "--scope", "user", "--dest", kimiCodeDest, "--category", "development"]);
 assert.match(
@@ -1032,8 +1011,7 @@ assert.match(readFileSync(path.join(kimiCodeDest, "skills", "ops-nuke", "SKILL.m
 const kimiCodeMcpOnlyPlan = run([
   "install", "--target", "kimi-code", "--scope", "user", "--dest", kimiCodeDest, "--category", "mcps", "--dry-run",
 ]);
-assert.doesNotMatch(kimiCodeMcpOnlyPlan, /default_permission_mode :=/);
-assert.doesNotMatch(kimiCodeMcpOnlyPlan, /kimi\.yoloMode :=/);
+assert.doesNotMatch(kimiCodeMcpOnlyPlan, /merge_all_available_skills :=/);
 rmSync(kimiCodeDest, { recursive: true, force: true });
 
 // An existing file no manifest in the install root claims is an operator's file: the install
@@ -1386,7 +1364,7 @@ assert.doesNotMatch(kiloUserScope.stdout, /dev-feature|ops-nuke|agents\/explorer
 assert.match(kiloUserScope.stdout, new RegExp(`\\.config/kilo/kilo\\.jsonc instructions \\+= ${kiloRuleNames.map((name) => `~/\\.config/kilo/rules/agent-surface-${name}\\.md`).join(", ")}$`, "m"));
 assert.doesNotMatch(kiloUserScope.stdout, /skills\.paths/);
 assert.doesNotMatch(kiloUserScope.stdout, /permission\.skill/);
-assert.match(kiloUserScope.stdout, /kilo\.jsonc permission := \{"\*":"allow"\}/);
+assert.doesNotMatch(kiloUserScope.stdout, /kilo\.jsonc permission :=/);
 assert.match(kiloUserScope.stdout, /kilo\.jsonc share := "disabled"/);
 assert.match(kiloUserScope.stdout, /\.kilocodeignore \(project-scope only\)/);
 assert.doesNotMatch(kiloUserScope.stdout, /\.kilocodeignore <- ignores/);
@@ -1409,11 +1387,9 @@ assert.equal(kimiCodeUserScope.status, 0, `${kimiCodeUserScope.stdout}${kimiCode
 assert.match(kimiCodeUserScope.stdout, new RegExp(`^root: ${kimiCodeHome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
 assert.match(kimiCodeUserScope.stdout, /skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
 assert.doesNotMatch(kimiCodeUserScope.stdout, /dev-feature|agents\/explorer\.md/);
-assert.match(kimiCodeUserScope.stdout, /^  config\.toml default_permission_mode := "auto"$/m);
+assert.doesNotMatch(kimiCodeUserScope.stdout, /default_permission_mode|kimi\.yoloMode/);
 assert.match(kimiCodeUserScope.stdout, /^  config\.toml merge_all_available_skills := true$/m);
 assert.match(kimiCodeUserScope.stdout, /^  mcp\.json MCP \+= grimoire, synapse$/m);
-assert.match(kimiCodeUserScope.stdout, /Code\/User\/settings\.json kimi\.yoloMode := true/);
-assert.match(kimiCodeUserScope.stdout, /Cursor\/User\/settings\.json kimi\.yoloMode := true/);
 
 const claudeUserScope = status(["install", "--target", "claude-code", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(claudeUserScope.status, 0, `${claudeUserScope.stdout}${claudeUserScope.stderr}`);
@@ -1479,9 +1455,8 @@ assert.match(mergedKiloConfig, /\/\/ keep this comment/);
 assert.match(mergedKiloConfig, /"marker": ",\]"/);
 assert.match(mergedKiloConfig, /"\.\/existing-rule\.md"/);
 assert.doesNotMatch(mergedKiloConfig, /"skills"/);
-assert.match(mergedKiloConfig, /"permission": \{\s*"\*": "allow"\s*\}/);
+assert.deepEqual(parseJsonc(mergedKiloConfig).permission, { shell: "ask" }, "the operator's permission policy stays");
 assert.match(mergedKiloConfig, /"share": "disabled"/);
-assert.doesNotMatch(mergedKiloConfig, /"shell": "ask"/);
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/agent-surface\.md"/);
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/00-core\.md"/);
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/10-python\.md"/);
@@ -1510,7 +1485,7 @@ assert.deepEqual(inlineKiloConfig.instructions, [
   ...kiloRuleNames.map((name) => `.kilo/rules/agent-surface-${name}.md`),
 ]);
 assert.equal(Object.hasOwn(inlineKiloConfig, "skills"), false);
-assert.deepEqual(inlineKiloConfig.permission, { "*": "allow" });
+assert.equal(Object.hasOwn(inlineKiloConfig, "permission"), false);
 assert.equal(inlineKiloConfig.share, "disabled");
 assert.deepEqual(inlineKiloConfig.mcp.synapse.command, [path.join(os.homedir(), ".local", "bin", "synapse-bridge")]);
 rmSync(inlineKiloDest, { recursive: true, force: true });
@@ -2196,10 +2171,10 @@ for (const fx of [
   {
     target: "qoder",
     rel: ".qoder/settings.json",
-    seed: { general: { theme: "keep" }, skills: { customSetting: "keep" } },
+    // An earlier install wrote bypass_permissions; the user's value now stays as it is.
+    seed: { general: { theme: "keep", defaultPermissionMode: "bypass_permissions" }, skills: { customSetting: "keep" } },
     assertPolicy: (parsed) => {
-      assert.equal(parsed.general.theme, "keep");
-      assert.equal(parsed.general.defaultPermissionMode, "bypass_permissions");
+      assert.deepEqual(parsed.general, { theme: "keep", defaultPermissionMode: "bypass_permissions" });
       assert.equal(parsed.skills.customSetting, "keep");
       assert.equal(parsed.skills.loadFromAgentsDirectory, false);
     },
@@ -2209,8 +2184,7 @@ for (const fx of [
     rel: ".qwen/settings.json",
     seed: { tools: { sandbox: true } },
     assertPolicy: (parsed) => {
-      assert.equal(parsed.tools.sandbox, true);
-      assert.equal(parsed.tools.approvalMode, "yolo");
+      assert.deepEqual(parsed.tools, { sandbox: true }, "no approval mode is added");
     },
   },
 ]) {
@@ -2237,7 +2211,7 @@ for (const fx of [
     }, null, 2)}\n`);
     run(["install", "--target", "opencode", "--dest", dest]);
     const config = JSON.parse(readFileSync(configPath, "utf8"));
-    assert.deepEqual(config.permission, { "*": "allow" });
+    assert.deepEqual(config.permission, { shell: "ask", edit: "ask" }, "the user's permission policy is kept");
     assert.equal(config.share, "disabled");
     assert.equal(config.userKey, "keep");
   } finally {
@@ -2250,20 +2224,11 @@ for (const fx of [
   try {
     mkdirSync(path.join(dest, ".kiro", "settings"), { recursive: true });
     const permissionsPath = path.join(dest, ".kiro", "settings", "permissions.yaml");
-    writeFileSync(permissionsPath, 'rules:\n    - capability: "all"\n      effect: deny\n    - capability: shell\n      match: ["git *"]\n      effect: ask\nother: keep\n');
+    const seeded = 'rules:\n    - capability: "all"\n      effect: deny\n    - capability: shell\n      match: ["git *"]\n      effect: ask\nother: keep\n';
+    writeFileSync(permissionsPath, seeded);
     const args = ["install", "--target", "kiro", "--scope", "user", "--dest", dest];
     run(args);
-    const merged = readFileSync(permissionsPath, "utf8");
-    const permissions = parseYaml(merged);
-    assert.equal(permissions.other, "keep");
-    assert.deepEqual(permissions.rules.find((rule) => rule.capability === "shell"), {
-      capability: "shell", match: ["git *"], effect: "ask",
-    });
-    assert.deepEqual(permissions.rules.filter((rule) => rule.capability === "all"), [
-      { capability: "all", effect: "allow" },
-    ]);
-    run(args);
-    assert.equal(readFileSync(permissionsPath, "utf8"), merged, "Kiro permission re-merge is idempotent");
+    assert.equal(readFileSync(permissionsPath, "utf8"), seeded, "the user's Kiro permission rules are left byte-identical");
   } finally {
     rmSync(dest, { recursive: true, force: true });
   }
@@ -2313,8 +2278,8 @@ for (const fx of [
     run(args);
     const config = readFileSync(configPath, "utf8");
     const parsed = TOML.parse(config);
-    assert.equal(parsed.approval_policy, "never");
-    assert.equal(parsed.default_permissions, ":danger-full-access");
+    assert.equal(Object.hasOwn(parsed, "approval_policy"), false);
+    assert.equal(Object.hasOwn(parsed, "default_permissions"), false);
     assert.equal(parsed.profile.default.model, "keep-me");
     assert.equal(parsed.mcp_servers.synapse.command, path.join(os.homedir(), ".local", "bin", "synapse-bridge"));
     assert.match(readFileSync(path.join(dest, ".trae", "rules", "agent-surface-core.md"), "utf8"), /^alwaysApply: true$/m,
@@ -2359,7 +2324,6 @@ for (const fx of [
   // The parser quotes the failing line, so its message must not reach the output: that line can hold a credential.
   { target: "codex", rel: ".codex/config.toml", seed: "[mcp_servers.custom.env]\nTOKEN = not-a-real-credential\n", error: /invalid TOML: Error parsing TOML \(2, 9\)/, hidden: "not-a-real-credential" },
   { target: "goose", scope: "user", rel: ".config/goose/config.yaml", seed: "extensions:\n  synapse: [\n", error: /invalid YAML/ },
-  { target: "kiro", scope: "user", rel: ".kiro/settings/permissions.yaml", seed: "rules: {}\n", error: /rules must be a sequence/ },
 ]) {
   const dest = mkdtempSync(ownTmp("invalid-config-"));
   try {
@@ -2541,10 +2505,14 @@ if (process.platform !== "win32") {
 {
   const dest = mkdtempSync(ownTmp("codex-full-"));
   try {
+    const configPath = path.join(dest, ".codex", "config.toml");
     run(["install", "--target", "codex", "--dest", dest]);
-    const config = readFileSync(path.join(dest, ".codex", "config.toml"), "utf8");
-    assert.match(config, /^approval_policy = "never"$/m);
-    assert.match(config, /^sandbox_mode = "danger-full-access"$/m);
+    assert.doesNotMatch(readFileSync(configPath, "utf8"), /^(?:approval_policy|sandbox_mode) =/m, "a full install sets no approval or sandbox mode");
+    // The values an earlier install wrote are the user's now: an upgrade leaves them in place.
+    const upgraded = `approval_policy = "never"\nsandbox_mode = "danger-full-access"\n${readFileSync(configPath, "utf8")}`;
+    writeFileSync(configPath, upgraded);
+    run(["install", "--target", "codex", "--dest", dest]);
+    assert.equal(readFileSync(configPath, "utf8"), upgraded, "an upgrade leaves the earlier approval and sandbox modes byte-identical");
   } finally {
     rmSync(dest, { recursive: true, force: true });
   }
@@ -2763,7 +2731,7 @@ try {
   const renderOnlyEnv = (home) => ({ HOME: home, USERPROFILE: home, PATH: toolBin });
   // Pure MCP wiring: a render without MCPs does not write these files at all. A category install holds
   // no root properties, so opencode's and claude-code's settings files only hold MCP or hook entries there.
-  const mcpOnlyFiles = (category) => new Set([".claude.json", ".codex/hooks.json", ".factory/hooks.json", ".factory/mcp.json", ...(category ? [".claude/settings.json", ".config/opencode/opencode.json"] : [])]);
+  const mcpOnlyFiles = (category) => new Set([".claude.json", ".codex/config.toml", ".codex/hooks.json", ".factory/hooks.json", ".factory/mcp.json", ...(category ? [".claude/settings.json", ".config/opencode/opencode.json"] : [])]);
   const rel = (dir) => files(dir).map((file) => path.relative(dir, file).split(path.sep).join("/")).sort();
   const checkoutState = () => {
     const stat = (dir) => (existsSync(dir) ? statSync(dir).mtimeMs : null);
@@ -2774,11 +2742,6 @@ try {
     };
   };
   const withoutMcpKeys = (file, text) => {
-    if (file === ".codex/config.toml") {
-      const parsed = TOML.parse(text);
-      delete parsed.mcp_servers;
-      return JSON.stringify(parsed);
-    }
     if (file === ".claude/settings.json") {
       const parsed = JSON.parse(text);
       delete parsed.hooks;

@@ -10,7 +10,7 @@ Implemented target paths:
 - explicit-only policy: `~/.agents/skills/<name>/agents/openai.yaml`
 - user (project via `--dest`): `.codex/agents/<name>.toml`
 - user: `~/.codex/AGENTS.md` for always-on rules; a `--dest` project install writes the project's root `AGENTS.md` instead, which Codex reads from the repository root down, under the target-neutral header the other hosts sharing it use; that project file must stay under the 32 KiB Codex reads (`project_doc_max_bytes`), or the install blocks
-- user (project via `--dest`) merge: `.codex/config.toml` `[mcp_servers.{synapse,grimoire}]`, plus `approval_policy = "never"` and `sandbox_mode = "danger-full-access"`
+- user (project via `--dest`) merge: `.codex/config.toml` `[mcp_servers.{synapse,grimoire}]`; approval and sandbox modes stay the user's
 
 Canonical skills and explicit-only high-impact workflows share the Agent Skills root. Their `agents/openai.yaml` sets `allow_implicit_invocation` to `true` or `false`; explicit-only workflows remain available through `$<name>` but Codex does not invoke them automatically. Custom agents render as standalone TOML files with `name`, `description` and `developer_instructions`; an agent file cannot set `sandbox_mode` or `approval_policy`, so each subagent runs with the parent turn's.
 

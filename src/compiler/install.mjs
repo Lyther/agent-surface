@@ -20,7 +20,7 @@ import { readFileIfExists, readJsonIfExists, removeTree } from "./io.mjs";
 import { mergeKiloInstructionJsonc, parseJsoncResult, setJsoncRootProperty } from "./jsonc.mjs";
 import { provisioningDecision, runProvisioning } from "./provision-exec.mjs";
 import { formatProvisioningPlan, launchNameOf, PLATFORM, provisioningActions, provisioningStatus, unrecipedRequired } from "./provision.mjs";
-import { assertJsonPropertyType, isMcpLauncherCommand, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeKiroPermissions, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
+import { assertJsonPropertyType, isMcpLauncherCommand, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
 import { pinnedNodePath } from "./mcp-shims.mjs";
 import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
@@ -2084,8 +2084,7 @@ async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
     format: mcpConfig.format,
     entries,
     assetCategories: mcpEntryAssetCategories(entries, await readAssetCategories()),
-    rootProperties: context.categoryFilter ? {} : mcpConfigRootProperties(mcpConfig, { ...context, scope }),
-    replaceRootProperties: mcpConfig.replaceRootProperties ?? [],
+    rootProperties: context.categoryFilter ? {} : mcpConfigRootProperties(mcpConfig),
     allowAbsoluteOutput: mcpConfig.allowAbsoluteOutput === true,
     excludeServices: context.excludeServices ?? null,
     noMcps: Boolean(context.noMcps),
@@ -2136,7 +2135,6 @@ async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategori
       merge.entries,
       deleteIds,
       merge.rootProperties,
-      merge.replaceRootProperties,
     );
   } catch (error) {
     const priorFormats = uniqueStrings(previousConfigEntries
@@ -2221,12 +2219,10 @@ function mergeMcpConfigContent(
   entries,
   removeIds,
   rootProperties = {},
-  replaceRootProperties = [],
 ) {
-  if (format === "kiro-permissions") return mergeKiroPermissions(text, rootProperties);
   if (format === "codex-toml") return mergeCodexMcpToml(text, entries, removeIds, rootProperties);
   if (YAML_MCP_FORMATS.has(format)) return mergeYamlMcpConfig(text, format, entries, removeIds);
-  return mergeJsonMcpConfig(text, format, entries, removeIds, rootProperties, replaceRootProperties);
+  return mergeJsonMcpConfig(text, format, entries, removeIds, rootProperties);
 }
 
 async function kiloConfigMerge(installRoot, scope, options = {}) {
@@ -2291,7 +2287,7 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
     instructions,
     legacyInstructions: includeInstructions ? legacyInstructions : [],
     rootProperties: includeRootProperties
-      ? { permission: { "*": "allow" }, share: "disabled" }
+      ? { share: "disabled" }
       : {},
     mcpEntries,
     excludeServices: options.excludeServices ?? null,

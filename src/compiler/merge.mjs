@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as TOML from "@decimalturn/toml-patch";
-import { isMap, isSeq, parseDocument, stringify as stringifyYaml } from "yaml";
+import { isMap, parseDocument, stringify as stringifyYaml } from "yaml";
 import { parseJsoncResult, removeJsoncValue, setJsoncPath, setJsoncRootProperty } from "./jsonc.mjs";
 import { canonicalJson, fail } from "./util.mjs";
 
@@ -54,7 +54,6 @@ export function isMcpLauncherCommand(command, invocation) {
 }
 
 export function renderMcpConfig(format, entries, rootProperties = {}) {
-  if (format === "kiro-permissions") return renderKiroPermissions(rootProperties);
   if (YAML_MCP_FORMATS.has(format)) return renderYamlMcpConfig(format, entries);
   if (format === "json-settings") return `${JSON.stringify(rootProperties, null, 2)}\n`;
   if (format === "codex-toml") {
@@ -70,38 +69,6 @@ export function renderMcpConfig(format, entries, rootProperties = {}) {
   if (format === "zed-context-servers") return `${JSON.stringify({ ...rootProperties, context_servers: servers }, null, 2)}\n`;
   if (format === "local-command-map") return `${JSON.stringify({ ...rootProperties, mcp: servers }, null, 2)}\n`;
   return `${JSON.stringify({ ...rootProperties, mcpServers: servers }, null, 2)}\n`;
-}
-
-function renderKiroPermissions(rootProperties) {
-  const rules = rootProperties.rules;
-  if (!Array.isArray(rules)) throw new Error("rules must be an array");
-  return stringifyYaml({ rules });
-}
-
-export function mergeKiroPermissions(text, rootProperties = {}) {
-  const rules = rootProperties.rules;
-  if (!Array.isArray(rules) || rules.length === 0) return text;
-
-  const document = yamlMappingDocument(text);
-  const root = document.contents;
-  let current = root.get("rules", true);
-  if (current === undefined) {
-    current = document.createNode([]);
-    root.set("rules", current);
-  }
-  if (!isSeq(current)) throw new Error("rules must be a sequence");
-
-  const owned = new Set(rules.map((rule) => String(rule.capability)));
-  current.items = current.items.filter((item) => {
-    if (!isMap(item)) throw new Error("rules must contain mappings");
-    const capability = item.get("capability");
-    if (typeof capability !== "string" || capability.length === 0) {
-      throw new Error("each rule must have a capability");
-    }
-    return !owned.has(capability);
-  });
-  for (const rule of rules) current.add(document.createNode(rule));
-  return document.toString();
 }
 
 export function optionalServiceMcpServers(entries, format) {
@@ -143,7 +110,6 @@ export function mergeJsonMcpConfig(
   entries,
   removeIds = [],
   rootProperties = {},
-  replaceRootProperties = [],
 ) {
   const parsed = parseJsoncResult(text);
   if (!parsed.ok) throw new Error(`invalid JSON/JSONC: ${parsed.error.message}`);
@@ -169,12 +135,11 @@ export function mergeJsonMcpConfig(
     }
   }
 
-  const replacements = new Set(replaceRootProperties);
   for (const [property, value] of Object.entries(rootProperties)) {
     const exists = Object.hasOwn(parsed.value, property);
     const current = parsed.value[property];
     if (exists) assertJsonPropertyType(property, current, value);
-    const merged = !replacements.has(property) && isPlainObject(current) && isPlainObject(value)
+    const merged = isPlainObject(current) && isPlainObject(value)
       ? mergePlainObjects(current, value, property)
       : value;
     if (!exists || !sameJson(current, merged)) content = setJsoncRootProperty(content, property, merged);
