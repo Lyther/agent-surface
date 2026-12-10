@@ -1,24 +1,6 @@
 ---
 name: verifier
 description: "Check a specific behavior or completion claim through real execution. Use for an independent acceptance scenario or a test run whose setup and output merit a separate context."
-targets:
-  claude-code: true
-  codex: true
-  deepagents: true
-  cline: true
-  cursor: true
-  droid: true
-  kilo: true
-  kimi-code: true
-  qoder: true
-  qwen-code: true
-  kiro: true
-  copilot: true
-  trae: true
-  antigravity-cli: true
-  antigravity: false
-  opencode: true
-  grok-build: true
 ---
 
 # Verifier

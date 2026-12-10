@@ -375,6 +375,11 @@ try {
   const emptyBody = subagentSandbox.status(["check", "subagents"]);
   assert.equal(emptyBody.status, 1);
   assert.match(`${emptyBody.stdout}${emptyBody.stderr}`, /body must not be empty/);
+
+  writeFileSync(subagentSourcePath, `${terse.replace(/exclude_targets:[\s\S]*?(?=---)/, "exclude_targets:\n  - nonexistent-target\n")}Body.\n`);
+  const badExclude = subagentSandbox.status(["check", "subagents"]);
+  assert.equal(badExclude.status, 1);
+  assert.match(`${badExclude.stdout}${badExclude.stderr}`, /unknown excluded target nonexistent-target/);
 } finally {
   writeFileSync(subagentSourcePath, subagentSourceOriginal);
 }

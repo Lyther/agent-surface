@@ -1,24 +1,6 @@
 ---
 name: reviewer
 description: "Independently assess a patch, design, or claim for consequential mistakes. Use for a focused second opinion, including counterexamples to a specific assumption."
-targets:
-  claude-code: true
-  codex: true
-  deepagents: true
-  cline: true
-  cursor: true
-  droid: true
-  kilo: true
-  kimi-code: true
-  qoder: true
-  qwen-code: true
-  kiro: true
-  copilot: true
-  trae: true
-  antigravity-cli: true
-  antigravity: false
-  opencode: true
-  grok-build: true
 ---
 
 # Reviewer

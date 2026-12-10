@@ -1,24 +1,6 @@
 ---
 name: specifier
 description: "Turn settled requirements into interface contracts, behavior cases, and failing RED tests before implementation. Use when the specification should be independent of the implementer."
-targets:
-  claude-code: true
-  codex: true
-  deepagents: true
-  cline: true
-  cursor: true
-  droid: true
-  kilo: true
-  kimi-code: true
-  qoder: true
-  qwen-code: true
-  kiro: true
-  copilot: true
-  trae: true
-  antigravity-cli: true
-  antigravity: false
-  opencode: true
-  grok-build: true
 ---
 
 # Specifier

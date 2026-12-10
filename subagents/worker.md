@@ -1,24 +1,8 @@
 ---
 name: worker
 description: "Complete an assigned implementation or artifact, including ordinary debugging and relevant checks. Use for work with a clear outcome that can progress independently."
-targets:
-  claude-code: true
-  codex: true
-  deepagents: true
-  cline: true
-  cursor: true
-  droid: false
-  kilo: true
-  kimi-code: true
-  qoder: true
-  qwen-code: true
-  kiro: true
-  copilot: true
-  trae: true
-  antigravity-cli: true
-  antigravity: false
-  opencode: true
-  grok-build: true
+exclude_targets:
+  - droid
 ---
 
 # Worker
