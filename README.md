@@ -72,7 +72,7 @@ ignores/     - Project ignore templates
 mcps/        - First-party MCP services (synapse, grimoire)
 src/
   cli.mjs    - CLI entrypoint (`agent-surface`)
-  compiler/  - Source readers, target adapters, renderers, installer, merge, checks, doctor
+  compiler/  - Source readers, target adapters, renderers, installer, merge, checks
   registry/  - Target, capability, asset-category, optional-service, and source-kind policy
   schemas/   - JSON schemas for registries, targets, and workflow artifacts
   hooks/     - Commit-message hook that strips AI attribution (install: CONTRIBUTING.md)
@@ -100,7 +100,6 @@ These are choices for delegation, not a required sequence. The parent handles pl
 ```bash
 node src/cli.mjs inventory        # source counts
 node src/cli.mjs check            # full validation (skills, manual commands, rules, generated, registry)
-node src/cli.mjs doctor           # repo health summary
 node src/cli.mjs skills --json    # auto-invocable skill catalog (add --phase <phase> to filter)
 node src/cli.mjs commands --json  # explicit-only command catalog
 node src/cli.mjs build --target <t> --dry-run

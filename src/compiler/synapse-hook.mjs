@@ -9,7 +9,7 @@ import path from "node:path";
 import { parseJsonc, removeJsoncValue, setJsoncPath } from "./jsonc.mjs";
 import { shimFileName } from "./mcp-shims.mjs";
 
-export const SYNAPSE_HOOK_TARGETS = new Set(["claude-code", "codex", "droid"]);
+const SYNAPSE_HOOK_TARGETS =new Set(["claude-code", "codex", "droid"]);
 const EVENT = "PostToolUse";
 // The variables that choose the store and project; the hook must see the values the server sees.
 export const SYNAPSE_ROUTING_ENV = ["SYNAPSE_DB_DIR", "SYNAPSE_PROJECT", "SYNAPSE_NAMESPACE"];
@@ -172,22 +172,4 @@ export async function planSynapseHook({ target, installRoot, configMerges, home 
     action: content === (current ?? "{}") ? "skip" : "write",
     content: content.endsWith("\n") ? content : `${content}\n`,
   };
-}
-
-/** For doctor: whether the user-scope file `target` reads hooks from runs synapse-hook after every tool. */
-export async function synapseHookStatus(target, home = os.homedir()) {
-  let shown;
-  let groups;
-  try {
-    // Droid's route itself parses settings.json, so a broken file there is reported, not thrown.
-    const route = await synapseHookRoute(target, home);
-    shown = path.join("~", route.relativeOutput);
-    const text = await readText(path.join(home, route.relativeOutput));
-    groups = text === null ? undefined : route.eventPath.reduce((node, key) => (isObject(node) ? node[key] : undefined), parseJsonc(text, shown));
-  } catch (error) {
-    return `unreadable: ${error.message}`;
-  }
-  return holdsLauncher(groups, synapseHookLauncher(home))
-    ? `registered (${shown})`
-    : `not registered in ${shown} (agent-surface install --target ${target} --category mcps)`;
 }

@@ -22,7 +22,7 @@ function planSections(stdout) {
 // - necessity: the wording flips on a fixed effective date; the real clock cannot deterministically sit before, on and after it
 // - real-option: the CLI cases below run with the real clock; they assert which notices appear, not the date wording
 // - proof-limit: proves the boundary rule of the pure wording functions, not which date the host clock reports
-// - real-proof: the install, build and doctor cases in this file run the real CLI with the real clock
+// - real-proof: the install and build cases in this file run the real CLI with the real clock
 const retirement = { code: "EXAMPLE_RETIREMENT", kind: "retirement", surface: "commands-as-workflows", effective_on: "2026-11-01" };
 assert.equal(noticeTiming(retirement, "2026-10-31"), "takes effect 2026-11-01");
 assert.equal(noticeTiming(retirement, "2026-11-01"), "in effect since 2026-11-01");
@@ -156,23 +156,10 @@ try {
   });
   assert.doesNotMatch(opencodeProject, /OPENCODE_XDG_CONFIG_HOME_SET|OPENCODE_CONFIG_DIR_SET/, "a project install is outside both notices");
 
-  // Build prints each target's notices before any write; doctor lists every stored notice.
+  // Build prints each target's notices before any write.
   const dshBuild = run(["build", "--target", "dsh", "--dry-run"]);
   assert.match(dshBuild, /^dsh notice: DSH_REQUALIFY_AFTER_SECURITY_UPDATE \(/m);
   assert.ok(dshBuild.indexOf("dsh notice:") < dshBuild.indexOf("[dry-run]"), "notices precede the planned writes");
-  const doctor = run(["doctor"], { env: { ...process.env, HOME: home } });
-  assert.match(doctor, /^notice dsh: DSH_REQUALIFY_AFTER_SECURITY_UPDATE \(/m);
-  assert.doesNotMatch(doctor, /^notice pool:/m, "the pool target has no stored notice");
-  // Host presence comes from an executable on PATH; no version string is read.
-  const hostBin = path.join(scratch, "host-bin");
-  const emptyBin = path.join(scratch, "empty-bin");
-  mkdirSync(hostBin);
-  mkdirSync(emptyBin);
-  writeFileSync(path.join(hostBin, "claude"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  const presentDoctor = run(["doctor"], { env: { ...process.env, HOME: home, PATH: hostBin } });
-  assert.match(presentDoctor, /^claude: present$/m);
-  const missingDoctor = run(["doctor"], { env: { ...process.env, HOME: home, PATH: emptyBin } });
-  assert.match(missingDoctor, /^claude: missing$/m);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

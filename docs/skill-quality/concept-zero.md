@@ -115,7 +115,7 @@ Not included: any context or token reduction, a skill-size cap, a transcript-dia
 |---|---|---|---|
 | The operator changes a skill. | Accepted by review alone; the effect is unknown. | Runs the skill's preregistered cohort and sees trigger and outcome deltas with intervals and cost before accepting. | Lab fit for purpose (`S-SQ-01`–`S-SQ-03`). |
 | A host session meets a request a skill covers. | The skill may be invisible or ignored (`P-01`–`P-03`). | The description is surfaced, the body loads, and its steps happen. | Surfacing probe and trigger cohorts per host. |
-| The operator installs or updates a host. | One custom installer for 26 targets, with ordered steps that can be skipped. | One native command where a host has one; the installer only where it adds a guarantee; `doctor` confirms parity. | Capability matrix and parity pilot. |
+| The operator installs or updates a host. | One custom installer for 26 targets, with ordered steps that can be skipped. | One native command where a host has one; the installer only where it adds a guarantee. | Capability matrix and parity pilot. |
 | A developer starts work. | Many overlapping skills and no named default. | One short default path, with alternatives listed by scenario. | The operator's research; later, optional outcome cohorts by scenario. |
 
 ## Quality Scenarios

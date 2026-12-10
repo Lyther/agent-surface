@@ -49,7 +49,7 @@ State: DSH UPGRADE DONE 2026-09-28; NATIVE REQUALIFICATION DEFERRED BEYOND THIS 
 
 The installed DSH was identified from package metadata as `@deepseek-ai/dsh@0.1.1-rc.2`, inside the CNA range for CVE-2026-82533 (`< 0.1.2-alpha.1`), without launching it. It was upgraded through the global npm install to `0.1.7-rc.2`, the current npm `latest`/`next` and a vendor prerelease, not a stable release. Afterward the installed package metadata and the new build's version output both reported `0.1.7-rc.2`; the package defines no lifecycle scripts, and no process, listener or launch job from the old build remained. The bounded skills-only native task has not run, so DSH native support remains unqualified and old proof stays historical.
 
-Files: runtime-catalog observation and capability notice/evidence only after real proof; no DSH updater in `provision.mjs` or doctor. Operational records remain in the normal private evidence location. Use the same security-first procedure for Claude/Grok when an advisory or chosen update applies; do not invent a CVE for them.
+Files: runtime-catalog observation and capability notice/evidence only after real proof; no DSH updater in `provision.mjs`. Operational records remain in the normal private evidence location. Use the same security-first procedure for Claude/Grok when an advisory or chosen update applies; do not invent a CVE for them.
 
 Exit for the deferred remainder: the requalification names the exact build and result, uses no affected client for experiments and never falls back below the security boundary. Pure build/install asset work does not wait for it. A broad security audit or active-exploitation verdict is not required.
 
@@ -686,7 +686,7 @@ Build a Claude Code plugin from the canonical sources beside the existing export
 - discovery, invocation and removal, by extending the live plugin test;
 - ownership checks on operator files.
 
-Files: `src/compiler/targets.mjs` (plugin outputs), `src/compiler/doctor.mjs` (route line), `tests/suites/live-plugin.test.mjs`.
+Files: `src/compiler/targets.mjs` (plugin outputs), `tests/suites/live-plugin.test.mjs`.
 
 Exit: parity within the contract's tolerance, plus a rollback rehearsal back to the installer route.
 

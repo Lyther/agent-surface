@@ -1,4 +1,4 @@
-// Filesystem read/parse helpers shared by install, workflow, doctor, and the CLI.
+// Filesystem read/parse helpers shared by install, workflow, and the CLI.
 // Thin wrappers over node:fs/promises that return null (not throw) on ENOENT and
 // route JSON/JSONC parse failures through fail() with a repo-relative label.
 import { readFile, rm } from "node:fs/promises";

@@ -174,9 +174,8 @@ mcps/synapse/
   package.json     - Bins `synapse-bridge` → dist/src/server.js and `synapse-hook` → dist/src/hook.js.
 
 scripts/agent-surface/
-  synapse-hook.mjs - The three hosts' hook-config locations and one idempotent JSON merge that adds or removes the Synapse PostToolUse entry and keeps every other hook. Owns the Droid file rule and doctor's per-host check. Handles no other kind of hook.
+  synapse-hook.mjs - The three hosts' hook-config locations and one idempotent JSON merge that adds or removes the Synapse PostToolUse entry and keeps every other hook. Owns the Droid file rule. Handles no other kind of hook.
   install.mjs      - Calls it wherever the mcps category installs Synapse for those targets; dry-run lists the change.
-  doctor.mjs       - Reports both bin links and each host's user-scope hook entry.
 registry/optional-services.json - The Synapse prerequisites (both launchers), validation hint and wiring notes.
 scripts/agent-surface/targets.mjs - The Codex entry approves Synapse's tools by default (`default_tools_approval_mode`), since the generated `approval_policy = "never"` refuses MCP calls that need approval, and passes the routing variables through (`env_vars`), since Codex withholds the shell's environment from MCP servers.
 ```
@@ -237,7 +236,7 @@ scripts/agent-surface/targets.mjs - The Codex entry approves Synapse's tools by 
   - Droid reads them when a session starts.
   - Codex needs its one-time trust through `/hooks` (ADR-17).
 - **Environment:** `SYNAPSE_DB_DIR`, `SYNAPSE_AGENT_ID`, `SYNAPSE_PROJECT`, `SYNAPSE_NAMESPACE`, `SYNAPSE_ROOTS`.
-- **Health:** `agent-surface doctor` reports the bin links and each host's hook entry. With no daemon, there is no health endpoint.
+- **Health:** with no daemon, there is no health endpoint. Rerunning `npm run install:synapse` and the mcps install restores the bin links and hook entries.
 - **Logs:** none on success. Hook failures show up as the host's hook-error notice, and server errors as tool errors.
 - **Cost:** one small process per host session, plus one short process per tool call on the three hook hosts (Q-04).
 

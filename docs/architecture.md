@@ -34,7 +34,7 @@ The concept's `Q-RT-01` through `Q-RT-07` are the quality scenarios. Gates below
 - `VERIFIED_EXISTING`: `support` and `generation` are already separate fields. Extend the existing capability record rather than creating parallel target catalogs.
 - `VERIFIED_EXISTING`: general installation resets previously managed opt-in content; category installs preserve unselected ownership, with an aggregate-document conflict guard. An explicit service filter does not reconcile an exact MCP allowlist.
 - `VERIFIED_EXISTING`: since `RT2.0`, ownership is read from every manifest in the install root. An existing file nobody claims blocks as `UNOWNED_DESTINATION`, identical bytes included; a co-owned file is regenerated for the selection; stale cleanup retains a file another owner still claims; every participant's pending manifest is written before the run's first mutation. Before `RT2.0`, an unowned file was overwritten or adopted and a shared file could be deleted while another manifest claimed it. Preserving unknown config siblings is a different, key-level contract.
-- `VERIFIED_EXISTING`: `--dest` is an install-root override, not a universal native config-home adapter. `doctor` is a set of current probes, not a complete runtime inventory or security scanner.
+- `VERIFIED_EXISTING`: `--dest` is an install-root override, not a universal native config-home adapter.
 - `USER_DECISION`: retain OpenHands, warn and replace Antigravity workflows, retire Cascade without a Devin target, and prioritize security-fixed releases including preview/public channels when necessary.
 - `PROPOSED`: harness-separated producers; capability metadata and notices (`RT1.1`) and installer ownership protection (`RT2.0`) are implemented. Native unknowns remain bounded spikes, detailed in [research](context/concept-zero-research.md) and [contracts](contracts/runtime-refresh.md).
 
@@ -111,7 +111,6 @@ agent-surface/
     install.mjs                        - Plans/notices/ownership/conflicts, writes and manifests; preserve selection semantics.
     notices.mjs                        - Stored and planner-derived notices and their wording; never blocks, never written into native files.
     check.mjs                          - Structural/semantic metadata and output contracts; no live client gate.
-    doctor.mjs                         - Bounded diagnostics; no unsafe client auto-launch or upgrade.
     skills.mjs                         - Directory skills and allowed UTF-8 companions; unchanged source ownership.
     commands.mjs                       - Manual command parsing; migration retains source identity.
     rules.mjs                          - Canonical rule applicability; no target-specific prose fork.
@@ -188,7 +187,7 @@ The trial's interface track is **REQUIRED**: the accepted route uses the upstrea
 
 ### Runtime-Refresh Boundary
 
-Existing CLI grammar remains. `build`, `install`, `check`, `check generated`, `doctor`, `--target`, `--scope`, `--dest`, `--category` and `--service` retain their current meanings. The one new selector is `--category everything` (ADR-RT6). No runtime updater, HTTP endpoint, JSON output mode or provider option is introduced by this design.
+Existing CLI grammar remains. `build`, `install`, `check`, `check generated`, `--target`, `--scope`, `--dest`, `--category` and `--service` retain their current meanings. The one new selector is `--category everything` (ADR-RT6). No runtime updater, HTTP endpoint, JSON output mode or provider option is introduced by this design.
 
 Proposed changes:
 
@@ -446,7 +445,6 @@ Outside the system: the hosts' own release channels, public marketplaces (`OQ-SQ
 - **Plugin route:**
   1. `build` emits a host plugin package from the canonical sources.
   2. The host's plugin manager installs it.
-  3. `doctor` reports parity with the installer route.
 - **Shared skills route:** one owned copy in `.agents/skills` for hosts that read it. The installer manifest still records ownership.
 
 ### Component View (SQ)
@@ -492,7 +490,6 @@ docs/contracts/skill-evaluation.md        - DRAFT SQ0.7: arms, metrics, detector
 skills/*/SKILL.md                         - VERIFIED_EXISTING; SQ2 moves descriptions to trigger form and adds the what-it-does paragraph to the body, per family, each through its own skill workflow.
 src/compiler/targets.mjs                  - VERIFIED_EXISTING; SQ1.2 (only if the probe shows dropped descriptions) emits host listing-budget settings; SQ5.3 adds plugin package outputs beside the existing exports.
 src/compiler/install.mjs                  - VERIFIED_EXISTING; shrinks per host only after a parity switch has held for a release (SQ5.5).
-src/compiler/doctor.mjs                   - VERIFIED_EXISTING; SQ5.3 adds the route-parity line for switched hosts.
 tests/suites/live-plugin.test.mjs         - VERIFIED_EXISTING pattern; SQ5.3 extends it to the new routes.
 .agent-surface/research/<date>-sq-<id>/   - Private receipts: preregistration and amendments, attempt ledger, scrubbed logs, analysis; not distributed.
 ```
@@ -606,7 +603,7 @@ PROPOSED.
   - first-party provisioning;
   - owned-only pruning;
   - hosts with no native route.
-- **Consequences:** two routes coexist during a switch; `doctor` reports which one is active.
+- **Consequences:** two routes coexist during a switch.
 - **Rejected:**
   - a migration before evaluation (Candidate B);
   - wholesale replacement by rulesync, `skills` or add-mcp (Candidate C, until `S-SQ-07`).

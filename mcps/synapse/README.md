@@ -75,7 +75,7 @@ Interactive sessions load the same hook files as these headless runs, per each h
 
 ## Troubleshooting
 
-- `agent-surface doctor` reports whether `synapse-bridge` and `synapse-hook` are linked and whether each of the three hosts' user-scope files holds the hook entry.
+- Missing launchers or hook entries: rerun `npm run install:synapse` and `agent-surface install --target <host> --category mcps`; both are idempotent.
 - No records after tool calls: check that another agent has written in this project (`memory_recall`), that this session has made at least two tool calls since that write (the first sets its starting point), and on Codex that the hook is trusted.
 - A hook failure exits 1 with one `[synapse-hook] <reason>` line on stderr; hosts show it and carry on, and it never blocks the tool call.
 

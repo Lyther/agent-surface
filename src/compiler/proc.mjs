@@ -1,16 +1,9 @@
-// Subprocess helpers: version probes + git queries. Thin wrappers over spawnSync so callers
+// Subprocess helpers: git queries. Thin wrappers over spawnSync so callers
 // don't repeat encoding/cwd/error handling.
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { root } from "./registry.mjs";
-
-export function commandVersion(command, args) {
-  const result = spawnSync(command, args, { encoding: "utf8" });
-  if (result.error) return "missing";
-  const output = `${result.stdout}${result.stderr}`.trim().split(/\r?\n/)[0];
-  return output || `exit ${result.status}`;
-}
 
 export function gitSubmoduleStatusMap() {
   const result = spawnSync("git", ["submodule", "status"], { encoding: "utf8", cwd: root });

@@ -12,7 +12,7 @@ import { detectPrerequisite } from "../../src/compiler/provision.mjs";
 import { reconcileExecuteBits } from "../../src/compiler/install.mjs";
 import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
 import { writeShims } from "../../src/compiler/mcp-shims.mjs";
-import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher, synapseHookStatus } from "../../src/compiler/synapse-hook.mjs";
+import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher } from "../../src/compiler/synapse-hook.mjs";
 import { targets } from "../../src/compiler/targets.mjs";
 import {
   clineIdeUserDataRoot,
@@ -1369,8 +1369,6 @@ writeFileSync(path.join(kiloUserMigrationRoot, ".config", "kilo", "kilo.jsonc"),
   ],
 }, null, 2)}\n`);
 const kiloUserMigrationConfig = () => JSON.parse(readFileSync(path.join(kiloUserMigrationRoot, ".config", "kilo", "kilo.jsonc"), "utf8")).instructions;
-const kiloDoctor = () => run(["doctor"], { env: { ...process.env, HOME: kiloUserMigrationRoot } });
-assert.match(kiloDoctor(), /^kilo-config: present \(rule entries never load; rerun a general user install\)$/m);
 const kiloUserMigration = run(["install", "--target", "kilo", "--scope", "user", "--category", "rules", "--dest", kiloUserMigrationRoot]);
 assert.match(kiloUserMigration, /kilo\.jsonc instructions -= .*\.\/rules\/00-precedence-and-safety\.md/);
 const kiloUserRules = [
@@ -1380,7 +1378,6 @@ const kiloUserRules = [
   ...kiloRuleNames.map((name) => `~/.config/kilo/rules/agent-surface-${name}.md`),
 ];
 assert.deepEqual(kiloUserMigrationConfig(), kiloUserRules);
-assert.match(kiloDoctor(), /^kilo-config: present \(rules configured\)$/m);
 // A development install registers the same rules, by the same home paths.
 run(["install", "--target", "kilo", "--scope", "user", "--category", "development", "--dest", kiloUserMigrationRoot]);
 assert.deepEqual(kiloUserMigrationConfig(), kiloUserRules);
@@ -1823,14 +1820,6 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
     const removed = mergeSynapseHook(oneLine, ["hooks", "PostToolUse"], hook, false, "settings.json");
     assert.deepEqual(parseJsonc(removed, "one-line removal"), { hooks: { PostToolUse: [userGroup] } }, oneLine);
   }
-
-  // doctor reports a Droid settings.json it cannot parse instead of failing the whole report.
-  const brokenDroidHome = ownTmp("synapse-hook-doctor");
-  rmSync(brokenDroidHome, { recursive: true, force: true });
-  mkdirSync(path.join(brokenDroidHome, ".factory"), { recursive: true });
-  writeFileSync(path.join(brokenDroidHome, ".factory", "settings.json"), "{ not json");
-  assert.match(await synapseHookStatus("droid", brokenDroidHome), /^unreadable: /);
-  rmSync(brokenDroidHome, { recursive: true, force: true });
 
   // Hook keys of the wrong type stop the install instead of being overwritten.
   assert.throws(() => mergeSynapseHook('{"hooks": []}', ["hooks", "PostToolUse"], hook, true, "settings.json"), /hooks must be an object/);
