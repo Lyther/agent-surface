@@ -15,9 +15,9 @@ Pick the lightest profile justified by the task and repository evidence:
 | Profile | Use for | Shape |
 |---|---|---|
 | `direct` | tiny, obvious, reversible edit with an obvious check | inspect -> edit -> focused check -> report |
-| `standard` (default) | ordinary bounded implementation | one owner runs the direct loop (`rules/core.md`); no BOSS, ledger, or external reviewer |
-| `reviewed` | security-sensitive changes, public/shared contracts, or high regression cost | one writer -> local verification -> one independent read-only `qa-review` (escalate if rework stops converging) |
-| `orchestrated` | >=2 independent writable workstreams or a multi-round dependency graph needing durable state | `workflow-boss` -> isolated worker sessions -> integration -> `workflow-reviewer` (`workflow.v3`) |
+| `standard` (default) | ordinary bounded implementation | one owner, the smallest in-scope change and its check (Standard in `rules/task.md`); no BOSS, ledger, or external reviewer |
+| `reviewed` | security-sensitive changes, public/shared contracts, or high regression cost | one writer -> local verification -> one independent read-only `reviewer` subagent running `qa-review` (escalate if rework stops converging) |
+| `orchestrated` | >=2 independent writable workstreams or a multi-round dependency graph that needs durable state; independent workstreams without that need use parallel worktrees (`rules/task.md`) | `workflow-boss` -> isolated worker sessions -> integration -> `workflow-reviewer` (`workflow.v3`) |
 | `release` | readiness, deployment, artifact, or formal acceptance claims | freeze candidate -> `ship-artifact` -> `verify-prove` -> `/verify-readiness` |
 | `audit` | read-only QA or analysis (`qa-review`, `qa-audit`, `qa-trace`, `ops-report`) | findings & evidence only; no implementation without a new task decision |
 | `parallel` | bounded read-only probes or isolated experiments (`ops-swarm`, `/dev-converge`) | independent packets; one owner synthesizes |
