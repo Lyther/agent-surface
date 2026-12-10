@@ -1,23 +1,76 @@
-// Manual-only command sources: load commands/*.md and parse their minimal frontmatter.
-import { readFile } from "node:fs/promises";
+// Manual-only command sources: load flat commands/*.md and directory-shaped
+// commands/<name>/SKILL.md (with optional companion resources), parsing minimal frontmatter.
+import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
-import { files } from "./fs-tree.mjs";
-import { relative } from "./registry.mjs";
+import { directDirectories } from "./fs-tree.mjs";
+import { gitIgnoredPaths } from "./proc.mjs";
+import { relative, root } from "./registry.mjs";
+import { insideRepo, readSkillResources } from "./skills.mjs";
+import { exists } from "./util.mjs";
+
+// Private operator commands are intentionally excluded from Git and npm, while a maintainer
+// checkout may still distribute its local copies to generated targets under `--category private`.
+export const localCommandOverlays = new Set(["commands/ops-server.md"]);
+
+function toRepoPosix(file) {
+  return path.relative(root, file).split(path.sep).join("/");
+}
 
 export async function readCommands() {
-  const commandFiles = await files("commands", [".md"]);
-  const commands = [];
+  const commandsRoot = path.join(root, "commands");
+  if (!(await exists(commandsRoot))) return [];
 
-  for (const file of commandFiles) {
+  const entries = await readdir(commandsRoot, { withFileTypes: true });
+  const flatFiles = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+    .map((entry) => path.join(commandsRoot, entry.name))
+    .sort();
+  const filterFlatIgnored = insideRepo(commandsRoot);
+  const ignoredFlat = filterFlatIgnored ? gitIgnoredPaths(flatFiles.map(toRepoPosix)) : new Set();
+
+  const commands = [];
+  for (const file of flatFiles) {
+    const rel = toRepoPosix(file);
+    if (filterFlatIgnored && ignoredFlat.has(rel) && !localCommandOverlays.has(rel)) continue;
     const text = await readFile(file, "utf8");
     commands.push(parseCommand(file, text));
   }
 
-  return commands;
+  const directories = await directDirectories(commandsRoot);
+  const filterDirIgnored = insideRepo(commandsRoot);
+  const ignoredDirs = filterDirIgnored && directories.length > 0
+    ? gitIgnoredPaths(directories.flatMap((dir) => [`${toRepoPosix(dir)}/`, toRepoPosix(path.join(dir, "SKILL.md"))]))
+    : new Set();
+
+  for (const directory of directories) {
+    const file = path.join(directory, "SKILL.md");
+    const relDir = `${toRepoPosix(directory)}/`;
+    const relFile = toRepoPosix(file);
+    const isLocalOverlay = localCommandOverlays.has(relFile);
+    if (filterDirIgnored && !isLocalOverlay && (ignoredDirs.has(relDir) || ignoredDirs.has(relFile))) {
+      continue;
+    }
+    let text;
+    try {
+      text = await readFile(file, "utf8");
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    const resources = await readSkillResources(directory, file, {
+      filterIgnored: insideRepo(directory) && !isLocalOverlay,
+    });
+    commands.push(parseCommand(file, text, { name: path.basename(directory), resources }));
+  }
+
+  return commands.sort(
+    (left, right) => left.name.localeCompare(right.name) || left.relativePath.localeCompare(right.relativePath),
+  );
 }
 
-export function parseCommand(file, text) {
-  const name = path.basename(file, ".md");
+export function parseCommand(file, text, options = {}) {
+  const name = options.name ?? path.basename(file, ".md");
+  const resources = options.resources ?? [];
   const metadata = {
     name,
     aliases: [],
@@ -51,6 +104,7 @@ export function parseCommand(file, text) {
     metadata,
     hasFrontmatter,
     frontmatterErrors,
+    resources,
     sourceKind: "commands",
   };
 }

@@ -38,7 +38,6 @@
       "install_supported": true,
       "renders": [
         "skills",
-        "recipes",
         "external",
         "mcps"
       ]
@@ -87,7 +86,6 @@
       "install_supported": true,
       "renders": [
         "skills",
-        "commands-as-workflows",
         "rules",
         "subagents",
         "ignores",
@@ -100,7 +98,6 @@
       "install_supported": true,
       "renders": [
         "skills",
-        "commands-as-workflows",
         "rules",
         "subagents",
         "ignores",
@@ -124,7 +121,6 @@
       "install_supported": true,
       "renders": [
         "skills",
-        "commands",
         "rules",
         "subagents",
         "external",
@@ -136,7 +132,6 @@
       "install_supported": true,
       "renders": [
         "skills",
-        "commands",
         "rules",
         "subagents",
         "external",
@@ -148,7 +143,6 @@
       "install_supported": true,
       "renders": [
         "skills",
-        "commands-as-workflows",
         "rules",
         "subagents",
         "external",
@@ -172,7 +166,6 @@
       "install_supported": true,
       "renders": [
         "skills",
-        "commands",
         "subagents",
         "rules",
         "external",
@@ -195,7 +188,6 @@
       "renders": [
         "skills",
         "rules",
-        "commands",
         "subagents",
         "ignores",
         "external",
@@ -207,7 +199,6 @@
       "install_supported": true,
       "renders": [
         "skills",
-        "commands",
         "rules",
         "subagents",
         "mcps",

@@ -467,7 +467,7 @@ try {
       assert.equal(refreshed.code, 0, refreshed.out);
       assert.equal(read(dest, newRules), rules, "the relocated document holds the same rules");
       assert.ok(!existsSync(path.join(dest, oldRules)) && !claims(dest, "cline", oldRules), "the old route is retired with its replacement");
-      for (const root of ["Documents", ""]) assert.ok(existsSync(path.join(dest, root, "Cline", "Workflows", "ops-nuke.md")), `workflows land under ${root || "the home"}`);
+      assert.ok(existsSync(path.join(dest, ".cline", "skills", "ops-nuke", "SKILL.md")), "explicit manual skill stays under .cline/skills");
     } finally {
       rmSync(userDirs, { force: true });
     }
@@ -603,7 +603,7 @@ try {
   // a command a later general install no longer plans, and it has lost its read permission.
   {
     const dest = path.join(scratch, "unreadable-stale");
-    const staleCommand = path.join(".cursor", "commands", "ship-deploy.md");
+    const staleCommand = path.join(".cursor", "skills", "ship-deploy", "SKILL.md");
     const developed = project(dest, "cursor", ["--category", "development"]);
     assert.equal(developed.code, 0, developed.out);
     const content = read(dest, staleCommand);
@@ -614,7 +614,7 @@ try {
       if (!canOpen(file)) {
         const refused = project(dest, "cursor");
         assert.equal(refused.code, 1, refused.out);
-        assert.match(refused.out, /^ {2}stale managed output \.cursor\/commands\/ship-deploy\.md cannot be read \(EACCES\)$/m);
+        assert.match(refused.out, /^ {2}stale managed output \.cursor\/skills\/ship-deploy\/SKILL\.md cannot be read \(EACCES\)$/m);
         assert.doesNotMatch(refused.out, /EACCES: permission denied/, "no bare filesystem error");
       }
     } finally {

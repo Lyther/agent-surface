@@ -3,7 +3,7 @@
 import path from "node:path";
 import process from "node:process";
 import { check, checkCommands, checkGenerated, checkRules, checkSkills, commandPhases, exportableCatalog, exportableCommands } from "./compiler/check.mjs";
-import { commandPhaseFromName } from "./compiler/commands.mjs";
+import { commandPhaseFromName, readCommands } from "./compiler/commands.mjs";
 import { directDirectories, files } from "./compiler/fs-tree.mjs";
 import { build, install } from "./compiler/install.mjs";
 import { root } from "./compiler/registry.mjs";
@@ -137,7 +137,7 @@ Usage:
 async function inventory() {
   const counts = {
     rules: (await files("rules", [".md"])).length,
-    commands: (await files("commands", [".md"])).length,
+    commands: (await readCommands()).length,
     // Skills are DIRECTORIES, counted through the same loader everything else uses. Counting .md
     // files here would report a skill's companion references as if each were another skill.
     skills: (await readSkills()).length,

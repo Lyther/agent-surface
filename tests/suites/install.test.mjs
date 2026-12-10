@@ -132,7 +132,7 @@ const clinePlan = dryRun("cline", ["--category", "development"]);
 planHas(clinePlan, [
   /^target: cline$/m,
   /\.cline\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
-  /\.clinerules\/workflows\/ops-nuke\.md <- commands\/ops-nuke\.md/,
+  /\.cline\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/,
   /\.clinerules\/agent-surface\.md <- rules\/\*\.md/,
   /\.cline\/agents\/explorer\.yaml <- subagents\/explorer\.md/,
   /\.agent-surface\/cline-manifest\.json/,
@@ -160,7 +160,7 @@ const kiloRuleNames = ["code", "core", "git", "hitl", "repository", "task", "tes
 const kiloPlan = dryRun("kilo", ["--category", "development"]);
 planHas(kiloPlan, [
   /\.kilo\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
-  /\.kilo\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/,
+  /\.kilo\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/,
   /\.kilo\/rules\/agent-surface-repository\.md <- rules\/repository\.md/,
   /\.kilo\/agents\/explorer\.md <- subagents\/explorer\.md/,
   new RegExp(`kilo\\.jsonc instructions \\+= ${kiloRuleNames.map((name) => `\\.kilo/rules/agent-surface-${name}\\.md`).join(", ")}$`, "m"),
@@ -195,7 +195,7 @@ planHas(dryRun("kimi-code", ["--scope", "user"]), [/config\.toml merge_all_avail
 const qoderDevelopmentPlan = dryRun("qoder", ["--category", "development"]);
 planHas(qoderDevelopmentPlan, [
   /\.qoder\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
-  /\.qoder\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/,
+  /\.qoder\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/,
   /\.qoder\/agents\/explorer\.md <- subagents\/explorer\.md/,
 ], "qoder development");
 const qoderPlan = dryRun("qoder");
@@ -224,16 +224,19 @@ planHas(qwenCodeExternalPlan, [
   /\.qwen\/skills\/archify\/LICENSE <- external\/archify\/archify\/LICENSE$/m,
   /\.qwen\/skills\/archify\/NOTICE <- external\/archify\/archify\/NOTICE$/m,
   /\.qwen\/skills\/archify\/explainer\/reader\.css <- external\/archify\/archify\/explainer\/reader\.css$/m,
+  /\.qwen\/skills\/book-study\/SKILL\.md <- external\/sanyuan-skills\/skills\/book-study\/SKILL\.md/,
+  /\.qwen\/skills\/skill-forge\/SKILL\.md <- external\/sanyuan-skills\/skills\/skill-forge\/SKILL\.md/,
 ], "qwen-code explicit external packs carry skill, upstream license/notices, and assets");
 planLacks(qwenCodeExternalPlan, [/archify\/LICENSE <- external\/archify\/LICENSE$/m], "a skill's own LICENSE wins over the pack license_file");
-planLacks(qwenCodeExternalPlan, [/skills\/book-study\//, /skill-forge/, /skills\/ctf-ai-ml\//], "qwen-code general external packs");
+planLacks(qwenCodeExternalPlan, [/code-review-expert/, /no-ai-slop/, /skills\/ctf-ai-ml\//], "qwen-code general external packs");
 
 const qwenCodeDevelopmentPlan = dryRun("qwen-code", ["--category", "development"]);
 planHas(qwenCodeDevelopmentPlan, [
   /\.qwen\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
   /\.qwen\/skills\/dev-pr-iterate\/SKILL\.md <- skills\/dev-pr-iterate\/SKILL\.md/,
-  /\.qwen\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/,
-  /\.qwen\/commands\/verify-readiness\.md <- commands\/verify-readiness\.md/,
+  /\.qwen\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/,
+  /\.qwen\/skills\/verify-readiness\/SKILL\.md <- commands\/verify-readiness\.md/,
+  /\.qwen\/skills\/no-ai-slop\/SKILL\.md <- external\/no-ai-slop\/skills\/no-ai-slop\/SKILL\.md/,
   /\.qwen\/agents\/explorer\.md <- subagents\/explorer\.md/,
   /\.qwen\/settings\.json MCP \+= chrome-devtools/,
 ], "qwen-code development assets");
@@ -262,7 +265,7 @@ planHas(qwenCodeEverythingPlan, [
   /\.qwen\/skills\/ops-docs\/SKILL\.md/,
   /\.qwen\/skills\/archify\//,
   /\.qwen\/skills\/dev-feature\//,
-  /\.qwen\/commands\/verify-readiness\.md/,
+  /\.qwen\/skills\/verify-readiness\/SKILL\.md/,
   /\.qwen\/settings\.json MCP \+= chrome-devtools, fenjing, grimoire, openosint, synapse/,
 ], "qwen-code everything carries the baseline, external and every asset category");
 
@@ -284,7 +287,7 @@ if (hasLocalOpsServerCommand) {
       readFileSync(path.join(dest, ".agents", "skills", "ops-server", "agents", "openai.yaml"), "utf8"),
       /^  allow_implicit_invocation: false$/m,
     );
-    assert.equal(existsSync(path.join(dest, ".cursor", "commands", "ops-server.md")), true);
+    assert.equal(existsSync(path.join(dest, ".cursor", "skills", "ops-server", "SKILL.md")), true);
     assert.equal(existsSync(path.join(dest, ".dsh", "skills", "ops-server", "SKILL.md")), false);
   } finally {
     rmSync(dest, { recursive: true, force: true });
@@ -342,7 +345,7 @@ for (const value of ["all", "all,development", "all,developmnet"]) {
 const kiroDevelopmentPlan = dryRun("kiro", ["--category", "development"]);
 planHas(kiroDevelopmentPlan, [
   /\.kiro\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
-  /\.kiro\/steering\/command-ops-nuke\.md <- commands\/ops-nuke\.md/,
+  /\.kiro\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/,
   /\.kiro\/agents\/explorer\.md <- subagents\/explorer\.md/,
 ], "kiro development");
 const kiroPlan = dryRun("kiro");
@@ -358,19 +361,19 @@ for (const retired of ["gemini-cli", "windsurf", "openhands"]) {
 
 for (const [target, patterns] of [
   ["claude-code", [/\.claude\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.claude\/agents\/explorer\.md <- subagents\/explorer\.md/]],
-  ["cursor", [/\.cursor\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.cursor\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/, /\.cursor\/agents\/explorer\.md <- subagents\/explorer\.md/]],
-  ["droid", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.factory\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/]],
+  ["cursor", [/\.cursor\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.cursor\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/, /\.cursor\/agents\/explorer\.md <- subagents\/explorer\.md/]],
+  ["droid", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.agents\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/]],
   ["codex", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/]],
   ["antigravity-cli", [/antigravity-cli\/plugins\/agent-surface\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/]],
   ["copilot", [/\.github\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.github\/agents\/explorer\.agent\.md <- subagents\/explorer\.md/]],
-  ["goose", [/\.goose\/recipes\/ship-commit\.yaml <- commands\/ship-commit\.md/]],
+  ["goose", [/\.agents\/skills\/ship-commit\/SKILL\.md <- commands\/ship-commit\.md/]],
 ]) {
   planHas(dryRun(target, ["--category", "development"]), patterns, `${target} development`);
 }
 planHas(dryRun("grok-build"), [/\.grok\/config\.toml MCP \+= grimoire, synapse/], "grok-build default");
 planHas(dryRun("grok-build", ["--category", "development"]), [/\.grok\/agents\/explorer\.md <- subagents\/explorer\.md/, /\.grok\/agents\/worker\.md <- subagents\/worker\.md/], "grok-build development");
 
-// Goose user-scope: commands use Agent Skills; project recipes never land in $HOME.
+// Goose user-scope: commands and skills share Agent Skills; recipes are not emitted.
 // SUBSTITUTE_JUSTIFICATION
 // - substitute: gooseHome temporary HOME
 // - replaces: the operator's real user-scope Goose and Agent Skills directories
@@ -833,7 +836,7 @@ assert.equal(Object.hasOwn(liveManifest.managed[0], "sha256"), false);
 
 run(["install", "--target", "cline", "--dest", liveDest, "--category", "development"]);
 assert.match(readFileSync(path.join(liveDest, ".cline", "skills", "dev-feature", "SKILL.md"), "utf8"), /^---\nname: dev-feature\n/);
-assert.match(readFileSync(path.join(liveDest, ".clinerules", "workflows", "verify-readiness.md"), "utf8"), /^# Verify Readiness|## OBJECTIVE/m);
+assert.match(readFileSync(path.join(liveDest, ".cline", "skills", "verify-readiness", "SKILL.md"), "utf8"), /^# verify-readiness$/m);
 assert.match(readFileSync(path.join(liveDest, ".cline", "agents", "explorer.yaml"), "utf8"), /^---\nname: explorer\n/);
 rmSync(liveDest, { recursive: true, force: true });
 
@@ -877,12 +880,12 @@ rmSync(kimiCodeDest, { recursive: true, force: true });
 // refuses before writing anything instead of overwriting it (contract Migration step 2).
 const unmanagedDest = ownTmp("unmanaged");
 rmSync(unmanagedDest, { recursive: true, force: true });
-mkdirSync(path.join(unmanagedDest, ".clinerules", "workflows"), { recursive: true });
-writeFileSync(path.join(unmanagedDest, ".clinerules", "workflows", "ops-nuke.md"), "local workflow\n");
+mkdirSync(path.join(unmanagedDest, ".cline", "skills", "ops-nuke"), { recursive: true });
+writeFileSync(path.join(unmanagedDest, ".cline", "skills", "ops-nuke", "SKILL.md"), "local workflow\n");
 const unownedInstall = status(["install", "--target", "cline", "--dest", unmanagedDest, "--category", "development"]);
 assert.equal(unownedInstall.status, 1, unownedInstall.stdout);
-assert.match(unownedInstall.stdout, /UNOWNED_DESTINATION: \.clinerules[\\/]workflows[\\/]ops-nuke\.md /);
-assert.equal(readFileSync(path.join(unmanagedDest, ".clinerules", "workflows", "ops-nuke.md"), "utf8"), "local workflow\n");
+assert.match(unownedInstall.stdout, /UNOWNED_DESTINATION: \.cline[\\/]skills[\\/]ops-nuke[\\/]SKILL\.md /);
+assert.equal(readFileSync(path.join(unmanagedDest, ".cline", "skills", "ops-nuke", "SKILL.md"), "utf8"), "local workflow\n");
 assert.equal(existsSync(path.join(unmanagedDest, ".agent-surface", "cline-manifest.json")), false);
 rmSync(unmanagedDest, { recursive: true, force: true });
 
@@ -1207,7 +1210,7 @@ const clineDevelopmentUserScope = status(
 );
 assert.equal(clineDevelopmentUserScope.status, 0, `${clineDevelopmentUserScope.stdout}${clineDevelopmentUserScope.stderr}`);
 assert.match(clineDevelopmentUserScope.stdout, /\.cline\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/);
-assert.match(clineDevelopmentUserScope.stdout, /Documents\/Cline\/Workflows\/ops-nuke\.md <- commands\/ops-nuke\.md/);
+assert.match(clineDevelopmentUserScope.stdout, /\.cline\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/);
 assert.match(clineDevelopmentUserScope.stdout, /Documents\/Cline\/Rules\/agent-surface\.md <- rules\/\*\.md/);
 assert.match(clineDevelopmentUserScope.stdout, /\.cline\/agents\/explorer\.yaml <- subagents\/explorer\.md/);
 
@@ -1232,7 +1235,7 @@ const kiloDevelopmentUserScope = status(
 );
 assert.equal(kiloDevelopmentUserScope.status, 0, `${kiloDevelopmentUserScope.stdout}${kiloDevelopmentUserScope.stderr}`);
 assert.match(kiloDevelopmentUserScope.stdout, /\.kilo\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/);
-assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/);
+assert.match(kiloDevelopmentUserScope.stdout, /\.kilo\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/);
 assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/rules\/agent-surface-test\.md <- rules\/test\.md/);
 assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/agents\/explorer\.md <- subagents\/explorer\.md/);
 assert.match(kiloDevelopmentUserScope.stdout, /kilo\.jsonc instructions \+= ~\/\.config\/kilo\/rules\/agent-surface-code\.md, .*~\/\.config\/kilo\/rules\/agent-surface-test\.md/);

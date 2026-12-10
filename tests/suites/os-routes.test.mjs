@@ -113,13 +113,14 @@ try {
     assert.match(out, new RegExp(`^ {2}${escapeRegExp(route("Trae CN"))}: .* does not exist yet; start the IDE once, then rerun$`, "m"));
   }
 
-  // Cline's pre-SDK extension reads user workflows and rules under the OS Documents folder, and the
+  // Cline's pre-SDK extension reads user rules under the OS Documents folder, and the
   // CLI and SDK bundle under ~/Documents/Cline. With the OS folder elsewhere in the home, a user
-  // install writes both, and rules go only to a folder the SDK also scans. Linux asks the real
+  // install writes rules there too, and rules go only to a folder the SDK also scans; skills
+  // (including explicit-only manual commands) stay under ~/.cline/skills. Linux asks the real
   // xdg-user-dir, which reads the scratch profile's user-dirs.dirs; Windows CI points the runner's
   // real per-user Documents shell folder into the scratch profile and restores it afterwards.
   {
-    const workflow = (root) => path.join(root, "Cline", "Workflows", "ops-nuke.md");
+    const manualSkill = path.join(".cline", "skills", "ops-nuke", "SKILL.md");
     const rule = (root) => path.join(root, "Cline", "Rules", "agent-surface.md");
     const clinePlan = (clineHome, extraEnv = {}) => {
       const clineEnv = { ...env, HOME: clineHome, USERPROFILE: clineHome, XDG_CONFIG_HOME: path.join(clineHome, ".config"), ...extraEnv };
@@ -135,14 +136,14 @@ try {
       mkdirSync(path.join(xdgHome, ".config"), { recursive: true });
       writeFileSync(path.join(xdgHome, ".config", "user-dirs.dirs"), "XDG_DOCUMENTS_DIR=\"$HOME/Dokumente\"\n");
       const planned = clinePlan(xdgHome);
-      for (const output of [workflow("Documents"), workflow("Dokumente"), rule("Documents"), rule("Dokumente")]) assert.ok(planned(output), `${output} is planned`);
+      for (const output of [manualSkill, rule("Documents"), rule("Dokumente")]) assert.ok(planned(output), `${output} is planned`);
       // With no DOCUMENTS entry xdg-user-dir names the home itself, so the extension reads ~/Cline,
       // whose Rules folder the SDK also scans.
       const bareHome = path.join(scratch, "cline-xdg-bare");
       writeFirstPartyLaunchers(bareHome);
       mkdirSync(path.join(bareHome, ".config"), { recursive: true });
       const bare = clinePlan(bareHome);
-      for (const output of [workflow("Documents"), workflow(""), rule("")]) assert.ok(bare(output), `${output} is planned`);
+      for (const output of [manualSkill, rule("")]) assert.ok(bare(output), `${output} is planned`);
       assert.ok(!bare(rule("Documents")), "rules the SDK reads from ~/Cline/Rules are not written twice");
     } else if (process.platform === "linux") {
       console.log("os-routes: xdg-user-dir is not installed — skipping the Cline Documents redirect case");
@@ -160,7 +161,7 @@ try {
         const oneDriveDocuments = path.join("OneDrive", "Documents");
         pointDocumentsAt(path.join(oneDriveHome, oneDriveDocuments));
         const synced = clinePlan(oneDriveHome, { OneDrive: path.join(oneDriveHome, "OneDrive") });
-        for (const output of [workflow("Documents"), workflow(oneDriveDocuments), rule(oneDriveDocuments)]) assert.ok(synced(output), `${output} is planned`);
+        for (const output of [manualSkill, rule(oneDriveDocuments)]) assert.ok(synced(output), `${output} is planned`);
         assert.ok(!synced(rule("Documents")), "rules the SDK reads from OneDrive's Documents are not written twice");
         const movedHome = path.join(scratch, "cline-moved-documents");
         writeFirstPartyLaunchers(movedHome);
@@ -168,7 +169,7 @@ try {
         const movedName = "Docs-文档-Ä";
         pointDocumentsAt(path.join(movedHome, movedName));
         const moved = clinePlan(movedHome);
-        for (const output of [workflow("Documents"), workflow(movedName), rule("Documents"), rule(movedName)]) assert.ok(moved(output), `${output} is planned`);
+        for (const output of [manualSkill, rule("Documents"), rule(movedName)]) assert.ok(moved(output), `${output} is planned`);
       } finally {
         const restore = original
           ? ["add", key, "/v", "Personal", "/t", original[1], "/d", original[2], "/f"]

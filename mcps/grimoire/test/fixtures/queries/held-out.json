@@ -318,27 +318,11 @@
   }
  },
  {
-  "id": "prose-01",
-  "query": "Rewrite stiff AI-sounding product prose to remove slop while preserving the author's voice.",
-  "class": "direct",
-  "useful": {
-   "no-ai-slop:no-ai-slop": 2
-  }
- },
- {
   "id": "ocr-01",
   "query": "Run the ocr CLI delegate to review workspace branch changes against repository rules.",
   "class": "direct",
   "useful": {
    "open-code-review:open-code-review-delegate": 2
-  }
- },
- {
-  "id": "wiki-01",
-  "query": "Compile saved technical notes and articles into a structured personal wiki knowledge base.",
-  "class": "direct",
-  "useful": {
-   "sanyuan-skills:wiki-ingest": 2
   }
  },
  {

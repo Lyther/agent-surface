@@ -514,7 +514,6 @@ function installCategoryFilter(args) {
   if (installFullProfile(args)) return null;
   const known = new Set([
     "commands",
-    "commands-as-workflows",
     "skills",
     "rules",
     "instructions",
@@ -523,7 +522,6 @@ function installCategoryFilter(args) {
     "plugins",
     "external",
     "mcps",
-    "recipes",
     ...assetCategoryNames,
   ]);
   const selected = new Set(values);

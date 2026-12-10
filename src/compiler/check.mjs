@@ -7,7 +7,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { readCommands } from "./commands.mjs";
+import { localCommandOverlays, readCommands } from "./commands.mjs";
 import { approximateTokens } from "./format.mjs";
 import { directDirectories, files } from "./fs-tree.mjs";
 import { readFileIfExists } from "./io.mjs";
@@ -27,9 +27,11 @@ export const commandPrefixes = new Set(["arch", "boot", "dev", "lint", "ops", "q
 
 export const commandPhases = new Set(["observe", "decide", "build", "verify", "review", "arbitrate", "ship", "improve", "bootstrap", "misc"]);
 
-// This private operator command is intentionally excluded from Git and npm, but a
-// maintainer checkout may still distribute its local copy to generated targets.
-export const localCommandOverlays = new Set(["commands/ops-server.md"]);
+export { localCommandOverlays };
+
+export function isLocalCommandOverlayName(id) {
+  return localCommandOverlays.has(`commands/${id}.md`) || localCommandOverlays.has(`commands/${id}/SKILL.md`);
+}
 
 export const workflowSchemaFiles = [
   "workflow.run.schema.json",
@@ -224,7 +226,7 @@ async function checkAssetCategories(commands, skills, errors) {
         owners.set(key, categoryName);
         const declaredLocalCommand = categoryName === "private"
           && kind === "commands"
-          && localCommandOverlays.has(`commands/${id}.md`);
+          && isLocalCommandOverlayName(id);
         if (!known.has(id) && !declaredLocalCommand) {
           errors.push(`${categoryName} asset category references unknown ${kind.slice(0, -1)}: ${id}`);
         }
@@ -907,7 +909,7 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".config", "poolside", "skills", "archify", "SKILL.md"), skillFrontmatter);
   } else if (target === "cline") {
     requirePath(path.join(".cline", "skills", "dev-feature", "SKILL.md"));
-    requirePath(path.join("Documents", "Cline", "Workflows", "ops-nuke.md"));
+    requireContains(path.join(".cline", "skills", "ops-nuke", "SKILL.md"), /disable-model-invocation: true/);
     requireContains(path.join("Documents", "Cline", "Rules", "agent-surface.md"), /agent-surface Cline global rules/);
     requireContains(path.join(".cline", "agents", "explorer.yaml"), /^---\nname: explorer\n/);
     const mcp = requireJson(path.join(".cline", "data", "settings", "cline_mcp_settings.json"));
@@ -920,7 +922,7 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(".clineignore", /agent-surface canonical AI-tool ignore baseline/);
   } else if (target === "kilo") {
     requirePath(path.join(".kilo", "skills", "dev-feature", "SKILL.md"));
-    requirePath(path.join(".config", "kilo", "commands", "ops-nuke.md"));
+    requireContains(path.join(".kilo", "skills", "ops-nuke", "SKILL.md"), /disable-model-invocation: true/);
     requireContains(path.join(".config", "kilo", "agents", "explorer.md"), /^---\ndescription: "/);
     requireContains(path.join(".config", "kilo", "kilo.jsonc"), new RegExp(`"~/\\.config/kilo/rules/agent-surface-${baselineRule}\\.md"`));
     requireContains(path.join(".config", "kilo", "rules", ruleFileName(baselineRule)), /Kilo custom rule/);
@@ -945,8 +947,8 @@ export function validateGeneratedTarget(target, outputs) {
     }
   } else if (target === "qoder") {
     requireContains(path.join(".qoder", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
-    requireContains(path.join(".qoder", "commands", "ops-nuke.md"), /^---\nname: ops-nuke\n/);
-    requireContains(path.join(".qoder", "commands", "ops-nuke.md"), /^disable-model-invocation: true$/m);
+    requireContains(path.join(".qoder", "skills", "ops-nuke", "SKILL.md"), /^---\nname: ops-nuke\n/);
+    requireContains(path.join(".qoder", "skills", "ops-nuke", "SKILL.md"), /^disable-model-invocation: true$/m);
     requireContains(path.join(".qoder", "AGENTS.md"), /agent-surface Qoder rules/);
     requireContains(path.join(".qoder", "agents", "explorer.md"), /^---\nname: explorer\n/);
     const settings = requireJson(path.join(".qoder", "settings.json"));
@@ -958,8 +960,8 @@ export function validateGeneratedTarget(target, outputs) {
     }
   } else if (target === "qwen-code") {
     requireContains(path.join(".qwen", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
-    requireContains(path.join(".qwen", "commands", "ops-nuke.md"), /^---\ndescription: "/);
-    requireContains(path.join(".qwen", "commands", "ops-nuke.md"), /^disable-model-invocation: true$/m);
+    requireContains(path.join(".qwen", "skills", "ops-nuke", "SKILL.md"), /^---\nname: ops-nuke\n/);
+    requireContains(path.join(".qwen", "skills", "ops-nuke", "SKILL.md"), /^disable-model-invocation: true$/m);
     requireContains(path.join(".qwen", "QWEN.md"), /agent-surface Qwen Code rules/);
     requireContains(path.join(".qwen", "agents", "explorer.md"), /^---\nname: explorer\n/);
     const settings = requireJson(path.join(".qwen", "settings.json"));
@@ -969,10 +971,10 @@ export function validateGeneratedTarget(target, outputs) {
     }
   } else if (target === "kiro") {
     requireContains(path.join(".kiro", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
-    requireContains(path.join(".kiro", "steering", "command-ops-nuke.md"), /^---\ninclusion: manual\n---/);
+    requireContains(path.join(".kiro", "skills", "ops-nuke", "SKILL.md"), /^disable-model-invocation: true$/m);
     requireContains(path.join(".kiro", "steering", ruleFileName(baselineRule)), /^---\ninclusion: always\n---/);
     requireContains(path.join(".kiro", "agents", "explorer.md"), /^---\nname: explorer\n/);
-    // Skills only: a file:// steering resource would load every steering file, manual workflows included.
+    // Skills only: a file:// steering resource would load every steering file cleanly separate from manual skills.
     requireContains(path.join(".kiro", "agents", "explorer.md"), /^resources:\n  - "skill:\/\/\.kiro\/skills\/\*\*\/SKILL\.md"\n  - "skill:\/\/~\/\.kiro\/skills\/\*\*\/SKILL\.md"\n---$/m);
     requireAbsent(path.join(".kiro", "settings", "permissions.yaml"));
     const mcp = requireJson(path.join(".kiro", "settings", "mcp.json"));
@@ -989,14 +991,13 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join("antigravity-cli", "plugins", "agent-surface", "skills", "ops-nuke", "SKILL.md"), /Use explicit invocation: `\/ops-nuke`\./);
   } else if (target === "cursor") {
     requirePath(path.join(".cursor", "skills", "dev-feature", "SKILL.md"));
-    requirePath(path.join(".cursor", "commands", "ops-nuke.md"));
+    requireContains(path.join(".cursor", "skills", "ops-nuke", "SKILL.md"), /disable-model-invocation: true/);
     requireContains(path.join(".cursor", "agents", "explorer.md"), /^---\nname: explorer\n/);
     requireContains(path.join(".cursor", "rules", ruleFileName(baselineRule, ".mdc")), /^alwaysApply: true$/m);
     requireContains(".cursorignore", /agent-surface canonical AI-tool ignore baseline/);
   } else if (target === "droid") {
     requirePath(path.join(".agents", "skills", "dev-feature", "SKILL.md"));
-    // Without a frontmatter description Droid lists the body's first line, "## OBJECTIVE".
-    requireContains(path.join(".factory", "commands", "ops-nuke.md"), /^---\ndescription: "[^"]+"\n---\n\n## OBJECTIVE\n/);
+    requireContains(path.join(".agents", "skills", "ops-nuke", "SKILL.md"), /disable-model-invocation: true/);
     requireContains(path.join(".factory", "droids", "researcher.md"), /^---\nname: researcher\n/);
     // A custom droid replaces the same-named built-in, whose explorer and worker run on Droid's light and
     // medium subagent models, with one on the parent's model.
@@ -1038,8 +1039,7 @@ export function validateGeneratedTarget(target, outputs) {
   } else if (target === "opencode") {
     requireContains(path.join(".config", "opencode", "AGENTS.md"), /agent-surface global OpenCode rules/);
     requirePath(path.join(".config", "opencode", "skills", "dev-feature", "SKILL.md"));
-    // OpenCode lists a command with its frontmatter description, and with none when it is missing.
-    requireContains(path.join(".config", "opencode", "commands", "ops-nuke.md"), /^---\ndescription: "[^"]+"\n---\n\n## OBJECTIVE\n/);
+    requireContains(path.join(".config", "opencode", "skills", "ops-nuke", "SKILL.md"), /disable-model-invocation: true/);
     requireContains(path.join(".config", "opencode", "agents", "explorer.md"), /^---\ndescription: "/);
   } else if (target === "trae") {
     requireContains(path.join(".trae", "user_rules.md"), /agent-surface Trae user rules/);

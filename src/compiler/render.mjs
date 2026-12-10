@@ -4,14 +4,6 @@ import path from "node:path";
 import { quotedScalar, tomlMultilineString } from "./format.mjs";
 import { readRules } from "./rules.mjs";
 
-export async function renderClineWorkflow(source) {
-  return source.body;
-}
-
-export async function renderKiloWorkflow(source) {
-  return source.body;
-}
-
 // No subagent renderer sets a model or permission mode or narrows the session's tools and permissions, so
 // every role runs with what the session grants. Claude Code ranks a definition's `model`, `inherit`
 // included, above CLAUDE_CODE_SUBAGENT_MODEL; every host but Kiro gives an agent that lists no tools the
@@ -89,62 +81,6 @@ export function renderCodexSubagent(source) {
   ].join("\n");
 }
 
-export async function renderCursorCommand(source) {
-  return source.body;
-}
-
-// The description a host lists beside a command: the source's own, else its first heading.
-function commandDescription(source) {
-  return quotedScalar(source.metadata.description ?? firstHeading(source.body) ?? `Run ${source.name.replaceAll("-", " ")}.`);
-}
-
-// Droid and OpenCode list a command with its frontmatter description. Without one, OpenCode lists none
-// and Droid shows the body's first line, which is "## OBJECTIVE" for every command source.
-export async function renderDroidCommand(source) {
-  return ["---", `description: "${commandDescription(source)}"`, "---", "", source.body].join("\n");
-}
-
-export async function renderOpenCodeCommand(source) {
-  return ["---", `description: "${commandDescription(source)}"`, "---", "", source.body].join("\n");
-}
-
-// Qoder and Qwen Code let the model start a custom command, as they do a skill, unless its frontmatter
-// sets disable-model-invocation. Every command source is a manual workflow, so both renderers set it.
-export async function renderNativeMarkdownCommand(source) {
-  const description = commandDescription(source);
-  return [
-    "---",
-    `name: ${source.name}`,
-    `description: "${description}"`,
-    "disable-model-invocation: true",
-    "---",
-    "",
-    source.body,
-  ].join("\n");
-}
-
-export async function renderQwenCodeCommand(source) {
-  const description = commandDescription(source);
-  return [
-    "---",
-    `description: "${description}"`,
-    "disable-model-invocation: true",
-    "---",
-    "",
-    source.body,
-  ].join("\n");
-}
-
-export async function renderKiroManualSteering(source) {
-  return [
-    "---",
-    "inclusion: manual",
-    "---",
-    "",
-    source.body,
-  ].join("\n");
-}
-
 export async function renderVanillaSkill(source) {
   return source.text;
 }
@@ -195,20 +131,6 @@ export async function renderManualSlashSkill(source) {
     frontmatter: ["disable-model-invocation: true"],
     hostInstruction: "This manual workflow must be selected explicitly.",
   });
-}
-
-export async function renderGooseRecipe(source) {
-  const description = quotedScalar(source.metadata.description ?? firstHeading(source.body) ?? `Run ${source.name.replaceAll("-", " ")}.`);
-  return [
-    'version: "1.0.0"',
-    `title: "agent-surface ${quotedScalar(source.name)}"`,
-    `description: "${description}"`,
-    "instructions: |",
-    yamlLiteralBlock(source.body.trim(), "  "),
-    "prompt: |",
-    yamlLiteralBlock(`Run the ${source.name} agent-surface recipe.`, "  "),
-    "",
-  ].join("\n");
 }
 
 // `invocationPrefix: null` asks for guidance that names no syntax. That is the right choice whenever
@@ -338,10 +260,4 @@ export function firstHeading(text) {
     if (match) return match[1];
   }
   return null;
-}
-
-export function yamlLiteralBlock(value, indent) {
-  const lines = String(value).replace(/\s+$/u, "").split(/\r?\n/);
-  if (lines.length === 0 || (lines.length === 1 && lines[0] === "")) return `${indent}`;
-  return lines.map((line) => `${indent}${line}`).join("\n");
 }

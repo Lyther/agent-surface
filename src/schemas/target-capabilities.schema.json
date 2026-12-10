@@ -59,7 +59,6 @@
             "propertyNames": {
               "enum": [
                 "commands",
-                "commands-as-workflows",
                 "rules",
                 "instructions",
                 "prompts",
@@ -75,8 +74,7 @@
                 "provider-settings",
                 "runtime-subagents",
                 "agent-teams",
-                "external",
-                "recipes"
+                "external"
               ]
             },
             "additionalProperties": {

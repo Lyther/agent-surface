@@ -50,12 +50,12 @@ const mustExist = [
   ["codex", path.join(".agents", "skills", "dev-spec", "SKILL.md")],
   ["codex", path.join(".codex", "AGENTS.md")],
   ["cline", path.join(".cline", "skills", "dev-feature", "SKILL.md")],
-  ["cline", path.join("Documents", "Cline", "Workflows", "verify-readiness.md")],
+  ["cline", path.join(".cline", "skills", "verify-readiness", "SKILL.md")],
   ["cline", path.join("Documents", "Cline", "Rules", "agent-surface.md")],
   ["cline", path.join(".cline", "agents", "explorer.yaml")],
   ["kilo", path.join(".config", "kilo", "kilo.jsonc")],
   ["kilo", path.join(".kilo", "skills", "dev-feature", "SKILL.md")],
-  ["kilo", path.join(".config", "kilo", "commands", "verify-readiness.md")],
+  ["kilo", path.join(".kilo", "skills", "verify-readiness", "SKILL.md")],
   ["kimi-code", path.join("skills", "dev-feature", "SKILL.md")],
   ["kimi-code", path.join("skills", "verify-readiness", "SKILL.md")],
   ["kimi-code", "AGENTS.md"],
@@ -142,18 +142,26 @@ for (const target of [
 ]) {
   const targetFiles = generated.filter((file) => file.includes(`${path.sep}dist${path.sep}${target}${path.sep}`));
   if (hasLocalOpsServerCommand && target !== "dsh") {
-    const opsServer = targetFiles.find(
-      (file) => file.endsWith(`${path.sep}ops-server.md`)
-        || file.endsWith(`${path.sep}command-ops-server.md`)
-        || file.endsWith(`${path.sep}ops-server${path.sep}SKILL.md`),
-    );
+    const opsServer = targetFiles.find((file) => file.endsWith(`${path.sep}ops-server${path.sep}SKILL.md`));
     assert.ok(opsServer, `${target}: private ops-server command missing`);
   }
-  for (const servedSkill of ["workflow-boss", "book-study", "api-auth-and-jwt-abuse", "diagram-design", "no-ai-slop", "open-code-review-delegate"]) {
+  for (const servedSkill of ["workflow-boss", "api-auth-and-jwt-abuse", "diagram-design", "open-code-review-delegate"]) {
     assert.equal(
       targetFiles.some((file) => file.includes(`${path.sep}${servedSkill}${path.sep}SKILL.md`)),
       false,
       `${target}: Grimoire-served skill ${servedSkill} leaked into native build`,
+    );
+  }
+  assert.equal(
+    targetFiles.some((file) => file.includes(`${path.sep}code-review-expert${path.sep}`)),
+    false,
+    `${target}: excluded sanyuan-skills code-review-expert leaked into native build`,
+  );
+  for (const explicitExternal of ["no-ai-slop", "book-study", "sigma", "skill-forge", "skill-review", "wiki-ingest"]) {
+    assert.equal(
+      targetFiles.some((file) => file.includes(`${path.sep}${explicitExternal}${path.sep}SKILL.md`)),
+      target !== "dsh",
+      `${target}: explicit external skill ${explicitExternal} distribution matches command surface`,
     );
   }
   assert.equal(
@@ -205,6 +213,21 @@ assert.match(
   readFileSync(path.join(root, "dist", "deepagents", ".deepagents", "agent", "skills", "ops-nuke", "SKILL.md"), "utf8"),
   /^disable-model-invocation: true$/m,
 );
+
+const claudeNoAiSlop = readFileSync(path.join(root, "dist", "claude-code", ".claude", "skills", "no-ai-slop", "SKILL.md"), "utf8");
+assert.match(claudeNoAiSlop, /^disable-model-invocation: true$/m);
+const kimiNoAiSlop = readFileSync(path.join(root, "dist", "kimi-code", "skills", "no-ai-slop", "SKILL.md"), "utf8");
+assert.match(kimiNoAiSlop, /^type: flow\ndisableModelInvocation: true$/m);
+const codexNoAiSlopPolicy = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "no-ai-slop", "agents", "openai.yaml"), "utf8");
+assert.match(codexNoAiSlopPolicy, /^  allow_implicit_invocation: false$/m);
+const codexBookStudyPolicy = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "book-study", "agents", "openai.yaml"), "utf8");
+assert.match(codexBookStudyPolicy, /^  allow_implicit_invocation: false$/m);
+assert.equal(
+  readFileSync(path.join(root, "dist", "droid", ".agents", "skills", "no-ai-slop", "agents", "openai.yaml"), "utf8"),
+  codexNoAiSlopPolicy,
+  "droid and codex emit byte-identical normalized openai.yaml for no-ai-slop",
+);
+assert.equal(existsSync(path.join(root, "dist", "droid", ".agents", "skills", "book-study", "agents", "openai.yaml")), false);
 
 // Claude Code gets one always-on document that CLAUDE.md imports, and Codex one AGENTS.md; each carries
 // every rule whole. Nothing lands in .claude/rules, which VS Code also reads, and no rule is a reference.

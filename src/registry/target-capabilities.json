@@ -283,17 +283,16 @@
       }
     },
     "goose": {
-      "summary": "Goose supports reusable recipe YAML files and Agent Skills; agent-surface renders canonical skills plus available manual commands as project recipes or user compatibility skills.",
+      "summary": "Goose supports Agent Skills; agent-surface renders canonical skills plus explicit-invocation manual commands under the shared .agents/skills root.",
       "generated_render_tokens": [
         "skills",
-        "recipes",
         "external",
         "mcps"
       ],
       "evidence": [
         {
-          "label": "Goose recipe reference",
-          "url": "https://goose-docs.ai/docs/guides/recipes/recipe-reference/"
+          "label": "Goose Agent Skills",
+          "url": "https://block.github.io/goose/docs/guides/context-engineering/using-skills/"
         },
         {
           "label": "Goose config files",
@@ -301,17 +300,6 @@
         }
       ],
       "surfaces": {
-        "recipes": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "project"
-          ],
-          "paths": [
-            ".goose/recipes/<command>.yaml"
-          ],
-          "notes": "Available high-impact commands render as project-oriented recipes; user-scope distribution uses explicit-invocation compatibility skills instead of writing recipes into HOME."
-        },
         "mcp": {
           "support": "native",
           "generation": "generated",
@@ -335,7 +323,7 @@
             "~/.agents/skills/<name>/SKILL.md",
             ".agents/skills/<name>/SKILL.md"
           ],
-          "notes": "Canonical skills use Goose native Agent Skills discovery. User-scope high-impact commands share this root with disable-model-invocation: true; host enforcement remains unproven."
+          "notes": "Canonical skills use Goose native Agent Skills discovery. User and project high-impact commands share this root with disable-model-invocation: true."
         },
         "external": {
           "support": "native",
@@ -670,10 +658,9 @@
       }
     },
     "cline": {
-      "summary": "Cline supports workflows, rules, Agent Skills, Configured Agents, MCP, plugins, hooks, scheduling, connectors, built-in spawn_agent delegation, and agent teams. The agent-surface subagents primitive compiles to Cline Configured Agent YAML; spawn_agent is separate runtime behavior that needs no generated artifact. agent-surface also generates workflows, rules, external skills, the ignore file, and first-party MCP wiring for the CLI plus installed VS Code/Cursor/Devin Desktop extension routes.",
+      "summary": "Cline supports rules, Agent Skills, Configured Agents, MCP, plugins, hooks, scheduling, connectors, built-in spawn_agent delegation, and agent teams. The agent-surface subagents primitive compiles to Cline Configured Agent YAML; spawn_agent is separate runtime behavior that needs no generated artifact. agent-surface generates Agent Skills (including explicit-only manual commands with disable-model-invocation: true), rules, external skills, the ignore file, and first-party MCP wiring for the CLI plus installed VS Code/Cursor/Devin Desktop extension routes.",
       "generated_render_tokens": [
         "skills",
-        "commands-as-workflows",
         "rules",
         "subagents",
         "ignores",
@@ -684,10 +671,6 @@
         {
           "label": "Cline configuration roots",
           "url": "https://docs.cline.bot/getting-started/config"
-        },
-        {
-          "label": "Cline commands",
-          "url": "https://docs.cline.bot/core-workflows/using-commands"
         },
         {
           "label": "Cline rules",
@@ -739,19 +722,6 @@
         }
       ],
       "surfaces": {
-        "commands-as-workflows": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            "~/Documents/Cline/Workflows/*.md",
-            ".clinerules/workflows/*.md"
-          ],
-          "notes": "Available high-impact commands render as manual workflows; safe reusable procedures are native skills. The pre-SDK extension reads user workflows under the OS Documents folder, so a user install also writes them there when OneDrive or an XDG entry moves that folder elsewhere in the home."
-        },
         "rules": {
           "support": "native",
           "generation": "generated",
@@ -800,7 +770,7 @@
             "~/.cline/skills/<name>/SKILL.md",
             ".cline/skills/<name>/SKILL.md"
           ],
-          "notes": "Canonical skills are emitted unchanged for model selection through Cline use_skill. Available high-impact commands remain native workflows."
+          "notes": "Canonical skills are emitted unchanged for model selection through Cline use_skill. High-impact manual commands share the same skill directory with disable-model-invocation: true."
         },
         "mcp": {
           "support": "native",
@@ -912,10 +882,9 @@
       }
     },
     "kilo": {
-      "summary": "Kilo supports workflows, instructions, subagents, skills, MCP, and ignore files; agent-surface generates workflows, AGENTS/rule files, subagents, ignore files, and a safe kilo.jsonc merge with automatic sharing disabled.",
+      "summary": "Kilo supports Agent Skills, instructions, subagents, MCP, and ignore files; agent-surface generates Agent Skills (including explicit-only manual commands with disable-model-invocation: true), AGENTS/rule files, subagents, ignore files, and a safe kilo.jsonc merge with automatic sharing disabled.",
       "generated_render_tokens": [
         "skills",
-        "commands-as-workflows",
         "rules",
         "subagents",
         "ignores",
@@ -937,19 +906,6 @@
         }
       ],
       "surfaces": {
-        "commands-as-workflows": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            "~/.config/kilo/commands/*.md",
-            ".kilo/commands/*.md"
-          ],
-          "notes": "Available high-impact commands render as manual custom commands; safe reusable procedures are native skills. Automatic session sharing remains disabled."
-        },
         "rules": {
           "support": "native",
           "generation": "generated",
@@ -1012,7 +968,7 @@
             "~/.kilo/skills/<name>/SKILL.md",
             ".kilo/skills/<name>/SKILL.md"
           ],
-          "notes": "Canonical skills are emitted unchanged for Kilo use_skill discovery. Available high-impact commands remain native custom commands."
+          "notes": "Canonical skills are emitted unchanged for Kilo use_skill discovery. High-impact manual commands share the same skill directory with disable-model-invocation: true; automatic session sharing remains disabled."
         },
         "external": {
           "support": "native",
@@ -1182,10 +1138,9 @@
       }
     },
     "qoder": {
-      "summary": "Qoder CLI natively supports Agent Skills, Markdown commands, AGENTS.md, custom subagents, JSON settings, MCP, and headless execution; agent-surface generates each stable file surface.",
+      "summary": "Qoder CLI natively supports Agent Skills, AGENTS.md, custom subagents, JSON settings, MCP, and headless execution; agent-surface generates each stable file surface.",
       "generated_render_tokens": [
         "skills",
-        "commands",
         "rules",
         "subagents",
         "external",
@@ -1199,10 +1154,6 @@
         {
           "label": "Qoder skills",
           "url": "https://docs.qoder.com/cli/Skills"
-        },
-        {
-          "label": "Qoder commands",
-          "url": "https://docs.qoder.com/cli/commands"
         },
         {
           "label": "Qoder subagents",
@@ -1221,20 +1172,7 @@
             "~/.qoder/skills/<name>/SKILL.md",
             ".qoder/skills/<name>/SKILL.md"
           ],
-          "notes": "Canonical skills are emitted unchanged and remain available for automatic or explicit invocation."
-        },
-        "commands": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            "~/.qoder/commands/<name>.md",
-            ".qoder/commands/<name>.md"
-          ],
-          "notes": "High-impact workflows remain explicit slash commands in Qoder's Markdown command format, with disable-model-invocation: true so the model cannot start them through the Skill tool."
+          "notes": "Canonical skills are emitted unchanged and remain available for automatic or explicit invocation. High-impact workflows use the same skill directory with disable-model-invocation: true."
         },
         "rules": {
           "support": "native",
@@ -1291,10 +1229,9 @@
       }
     },
     "qwen-code": {
-      "summary": "Qwen Code natively supports Agent Skills, Markdown commands, QWEN.md, custom subagents, JSON settings, MCP, and headless execution; agent-surface generates these surfaces.",
+      "summary": "Qwen Code natively supports Agent Skills, QWEN.md, custom subagents, JSON settings, MCP, and headless execution; agent-surface generates these surfaces.",
       "generated_render_tokens": [
         "skills",
-        "commands",
         "rules",
         "subagents",
         "external",
@@ -1326,20 +1263,7 @@
             "~/.qwen/skills/<name>/SKILL.md",
             ".qwen/skills/<name>/SKILL.md"
           ],
-          "notes": "Canonical skills remain model-invocable and directly slash-invocable."
-        },
-        "commands": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            "~/.qwen/commands/<name>.md",
-            ".qwen/commands/<name>.md"
-          ],
-          "notes": "High-impact workflows use the current Markdown command format, not deprecated TOML commands, with disable-model-invocation: true so they stay out of the model's invocable list."
+          "notes": "Canonical skills remain model-invocable and directly slash-invocable. High-impact workflows use the same skill directory with disable-model-invocation: true."
         },
         "rules": {
           "support": "native",
@@ -1396,10 +1320,9 @@
       }
     },
     "kiro": {
-      "summary": "Kiro IDE 1.x and Kiro CLI package 2.x on its V3 agent engine ('CLI 3.0', selected with --v3 or --agent-engine v3), which share ~/.kiro and .kiro files: agent-surface generates one V3-format target for both. The CLI's V1 and V2 engines and Kiro Web and Mobile are not targeted. Kiro documents that Kiro CLI V3 honors steering inclusion modes, and Kiro CLI 2.32.0's V3 engine adds steering by inclusion before each model call for every agent, generated ones included (read from its source).",
+      "summary": "Kiro IDE 1.x and Kiro CLI package 2.x on its V3 agent engine ('CLI 3.0', selected with --v3 or --agent-engine v3), which share ~/.kiro and .kiro files: agent-surface generates one V3-format target for both. The CLI's V1 and V2 engines and Kiro Web and Mobile are not targeted.",
       "generated_render_tokens": [
         "skills",
-        "commands-as-workflows",
         "rules",
         "subagents",
         "external",
@@ -1447,20 +1370,7 @@
             "~/.kiro/skills/<name>/SKILL.md",
             ".kiro/skills/<name>/SKILL.md"
           ],
-          "notes": "Canonical skills use current Agent Skills discovery and custom agents reference both user and project roots."
-        },
-        "commands-as-workflows": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            "~/.kiro/steering/command-<name>.md",
-            ".kiro/steering/command-<name>.md"
-          ],
-          "notes": "Manual-inclusion steering, invoked as #command-<name> or from / completion. Kiro's steering page documents manual inclusion for the IDE and Kiro CLI V3, while the CLI's V1/V2 engines load only always files automatically. Kiro CLI 2.32.0's V3 engine offers each manual file as a /command-<name> slash command and adds it to an agent's context only once invoked, generated agents included, which no longer list steering as file:// resources."
+          "notes": "Canonical skills and explicit-only manual commands (with disable-model-invocation: true) use current Agent Skills discovery and custom agents reference both user and project roots."
         },
         "rules": {
           "support": "native",
@@ -1618,10 +1528,9 @@
       }
     },
     "opencode": {
-      "summary": "OpenCode (npm opencode-ai), documented as a terminal interface, desktop app and IDE extension (the desktop app and extension are not runtime-tested here): agent-surface generates rules, commands, agents, canonical and external skills, first-party MCP wiring (Synapse + Grimoire) and disabled sharing in the default ~/.config/opencode or project roots. It does not write into OPENCODE_CONFIG_DIR, which OpenCode 1 loads after those roots and lets override them and OpenCode 2 reads instead of ~/.config/opencode, nor follow XDG_CONFIG_HOME, under which both read their user root; a user plan names either mismatch. Plugins are not generated. OpenCode 2 (npm @opencode/cli) runs as the same opencode command, reads the same roots and accepts the generated files, normalizing the version 1 permission and mcp keys.",
+      "summary": "OpenCode (npm opencode-ai), documented as a terminal interface, desktop app and IDE extension (the desktop app and extension are not runtime-tested here): agent-surface generates rules, agents, canonical and external skills (including explicit-only manual commands with disable-model-invocation: true), first-party MCP wiring (Synapse + Grimoire) and disabled sharing in the default ~/.config/opencode or project roots. It does not write into OPENCODE_CONFIG_DIR, which OpenCode 1 loads after those roots and lets override them and OpenCode 2 reads instead of ~/.config/opencode, nor follow XDG_CONFIG_HOME, under which both read their user root; a user plan names either mismatch. Plugins are not generated. OpenCode 2 (npm @opencode/cli) runs as the same opencode command, reads the same roots and accepts the generated files, normalizing the version 1 permission and mcp keys.",
       "generated_render_tokens": [
         "skills",
-        "commands",
         "subagents",
         "rules",
         "external",
@@ -1658,19 +1567,6 @@
         }
       ],
       "surfaces": {
-        "commands": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            "~/.config/opencode/commands/*.md",
-            ".opencode/commands/*.md"
-          ],
-          "notes": "Available high-impact commands remain native custom commands; safe reusable procedures are native skills. Automatic sharing remains disabled."
-        },
         "subagents": {
           "support": "native",
           "generation": "generated",
@@ -1708,7 +1604,7 @@
             "~/.config/opencode/skills/<name>/SKILL.md",
             ".opencode/skills/<name>/SKILL.md"
           ],
-          "notes": "Canonical skills are emitted unchanged for OpenCode skill-tool discovery. Available high-impact commands remain native custom commands."
+          "notes": "Canonical skills are emitted unchanged for OpenCode skill-tool discovery. High-impact manual commands share the same skill directory with disable-model-invocation: true; automatic sharing remains disabled."
         },
         "mcp": {
           "support": "native",
@@ -1831,11 +1727,10 @@
       }
     },
     "cursor": {
-      "summary": "Cursor desktop editor: agent-surface generates home-directory skills, commands, subagents and MDC rules (rule loading unverified), project .cursorignore files and first-party MCP wiring (Synapse + Grimoire). Cursor CLI documents only project .cursor/rules and mcp.json, so for the CLI only MCP and, through --dest, project rules are documented; the home-directory surfaces are unverified there. Cloud Agents are not targeted.",
+      "summary": "Cursor desktop editor: agent-surface generates home-directory skills (including explicit-only manual commands with disable-model-invocation: true), subagents and MDC rules (rule loading unverified), project .cursorignore files and first-party MCP wiring (Synapse + Grimoire). Cursor CLI documents only project .cursor/rules and mcp.json, so for the CLI only MCP and, through --dest, project rules are documented; the home-directory surfaces are unverified there. Cloud Agents are not targeted.",
       "generated_render_tokens": [
         "skills",
         "rules",
-        "commands",
         "subagents",
         "ignores",
         "external",
@@ -1870,17 +1765,6 @@
             "~/.cursor/rules/agent-surface-*.mdc"
           ],
           "notes": "MDC files under the home-only root. Cursor documents .cursor/rules as project rules and User Rules as a settings entry; loading from ~/.cursor/rules is undocumented and unverified. Existing files are retained."
-        },
-        "commands": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user"
-          ],
-          "paths": [
-            "~/.cursor/commands/*.md"
-          ],
-          "notes": "Available high-impact commands remain native Cursor commands; safe reusable procedures are native skills. Current docs cover commands only through /migrate-to-skills, which converts user-level and workspace-level commands and keeps their explicit invocation; the former commands page redirects to Skills. Documented, not runtime-tested."
         },
         "subagents": {
           "support": "native",
@@ -1926,7 +1810,7 @@
           "paths": [
             "~/.cursor/skills/<name>/SKILL.md"
           ],
-          "notes": "Canonical skills are emitted unchanged for Cursor automatic skill discovery. Available high-impact commands remain native commands."
+          "notes": "Canonical skills are emitted unchanged for Cursor automatic skill discovery. High-impact manual commands share ~/.cursor/skills with disable-model-invocation: true."
         },
         "external": {
           "support": "native",
@@ -1942,10 +1826,9 @@
       }
     },
     "droid": {
-      "summary": "Factory Droid supports .factory commands, droids, instructions, MCP, and skills; agent-surface generates the core .factory surfaces and optional external skill packs when submodules are present.",
+      "summary": "Factory Droid supports .agents/skills, droids, instructions, MCP, and external packs; agent-surface generates skills and explicit-only manual commands under .agents/skills, core .factory droids/instructions/MCP, and optional external skill packs when submodules are present.",
       "generated_render_tokens": [
         "skills",
-        "commands",
         "rules",
         "subagents",
         "mcps",
@@ -1958,18 +1841,6 @@
         }
       ],
       "surfaces": {
-        "commands": {
-          "support": "native",
-          "generation": "generated",
-          "scope": [
-            "user",
-            "project"
-          ],
-          "paths": [
-            ".factory/commands/<command>.md"
-          ],
-          "notes": "Available high-impact commands remain native commands; safe reusable procedures are native skills."
-        },
         "rules": {
           "support": "native",
           "generation": "generated",
@@ -2030,7 +1901,7 @@
             "~/.agents/skills/<name>/SKILL.md",
             ".agents/skills/<name>/SKILL.md"
           ],
-          "notes": "Canonical skills are emitted unchanged for Droid automatic skill discovery. Droid also reads .agents/skills at the same level as .factory/skills and ignores one copy of a name found in both, so skills use the shared root that other .agents/skills hosts write; a copy an earlier install wrote under .factory/skills is relocated and retired. Available high-impact commands remain native commands."
+          "notes": "Canonical skills are emitted unchanged for Droid automatic skill discovery, and high-impact manual commands share .agents/skills with disable-model-invocation: true. Droid also reads .agents/skills at the same level as .factory/skills and ignores one copy of a name found in both, so skills use the shared root that other .agents/skills hosts write; a copy an earlier install wrote under .factory/skills is relocated and retired."
         }
       }
     },

@@ -52,6 +52,13 @@
           "optional": {
             "type": "boolean"
           },
+          "invocation": {
+            "enum": [
+              "auto",
+              "explicit"
+            ],
+            "description": "Explicit packs render into native skill directories with manual invocation flags (disable-model-invocation / Kimi flow / Codex allow_implicit_invocation: false) and are omitted from commandless targets."
+          },
           "first_party": {
             "type": "boolean"
           },

@@ -236,7 +236,7 @@ sandbox.remove();
 const inventory = run(["inventory"]);
 const expectedInventory = {
   rules: countExt("rules", [".md"]),
-  commands: countExt("commands", [".md"]),
+  commands: expectedCommandCount,
   subagents: countExt("subagents", [".md"]),
   external: readdirSync(path.join(root, "external"), { withFileTypes: true }).filter((e) => e.isDirectory()).length,
   schemas: countExt(path.join("src", "schemas"), [".json"]),
@@ -244,7 +244,6 @@ const expectedInventory = {
 for (const [key, count] of Object.entries(expectedInventory)) {
   assert.match(inventory, new RegExp(`^${key}: ${count}$`, "m"));
 }
-assert.equal(expectedInventory.commands, expectedCommandCount);
 assert.match(inventory, new RegExp(`^skills: ${expectedSkillCount}$`, "m"));
 
 const skillRegistry = JSON.parse(run(["skills", "--json"]));

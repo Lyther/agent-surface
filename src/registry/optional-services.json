@@ -189,20 +189,21 @@
       "source_url": "https://github.com/sanyuan0704/sanyuan-skills",
       "path": "external/sanyuan-skills",
       "commit": "08b6572ef108f22d4e8a3ecf9182a4bbef097744",
-      "kind": "source-pack",
+      "kind": "skill-pack",
       "optional": true,
-      "served_by": [
-        "grimoire"
+      "invocation": "explicit",
+      "skill_roots": [
+        "external/sanyuan-skills/skills/*"
       ],
+      "license_file": "external/sanyuan-skills/LICENSE",
       "exclude_skills": [
         "code-review-expert"
       ],
       "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as sanyuan-skills:<name>."
+        "All command-supporting Agent Skills runtimes (--category external / everything): copy into each target's native skill directory as explicit manual workflows (disable-model-invocation: true / Kimi flow / Codex allow_implicit_invocation: false)."
       ],
       "notes": [
-        "Optional skills for tutoring, wiki ingestion, book study, skill authoring, and skill review served just-in-time via Grimoire.",
+        "Optional explicit-invocation skills for tutoring, wiki ingestion, book study, skill authoring, and skill review.",
         "code-review-expert is excluded via exclude_skills because qa-review owns that capability."
       ]
     },
@@ -273,17 +274,18 @@
       "source_url": "https://github.com/petergyang/no-ai-slop",
       "path": "external/no-ai-slop",
       "commit": "000650b156983f5159695b441477f4e63b25dc85",
-      "kind": "source-pack",
+      "kind": "skill-pack",
       "optional": true,
-      "served_by": [
-        "grimoire"
+      "invocation": "explicit",
+      "skill_roots": [
+        "external/no-ai-slop/skills/no-ai-slop"
       ],
+      "license_file": "external/no-ai-slop/LICENSE",
       "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as no-ai-slop:no-ai-slop."
+        "All command-supporting Agent Skills runtimes (--category development / everything): copy into each target's native skill directory as an explicit manual workflow (disable-model-invocation: true / Kimi flow / Codex allow_implicit_invocation: false)."
       ],
       "notes": [
-        "MIT (github.com/petergyang/no-ai-slop). Optional copy-editing skill served just-in-time via Grimoire that preserves voice and meaning and separates editing from authorship guessing.",
+        "MIT (github.com/petergyang/no-ai-slop). Optional explicit-invocation copy-editing skill that preserves voice and meaning and separates editing from authorship guessing.",
         "Do not promote its banned-word list to global rules; terms like \"harness\" are legitimate technical vocabulary."
       ]
     },

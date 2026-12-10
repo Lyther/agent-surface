@@ -47,14 +47,6 @@ export function droidConfigRoot(_context) {
   return ".factory";
 }
 
-export function flatMarkdownCommandOutputName(source) {
-  return `${source.name}.md`;
-}
-
-export function gooseRecipeOutputName(source) {
-  return `${source.name}.yaml`;
-}
-
 export function codexSkillOutputName(source) {
   return path.join(source.name, "SKILL.md");
 }
@@ -68,10 +60,6 @@ export function claudeMcpPath(context) {
 
 export function claudeSettingsPath() {
   return path.join(".claude", "settings.json");
-}
-
-export function clineWorkflowRoot(context) {
-  return context.scope === "user" ? path.join("Documents", "Cline", "Workflows") : path.join(".clinerules", "workflows");
 }
 
 export function clineSkillRoot(_context) {
@@ -138,10 +126,6 @@ export function qoderSkillRoot() {
   return path.join(qoderConfigRoot(), "skills");
 }
 
-export function qoderCommandRoot() {
-  return path.join(qoderConfigRoot(), "commands");
-}
-
 export function qoderAgentRoot() {
   return path.join(qoderConfigRoot(), "agents");
 }
@@ -160,10 +144,6 @@ export function qwenCodeConfigRoot() {
 
 export function qwenCodeSkillRoot() {
   return path.join(qwenCodeConfigRoot(), "skills");
-}
-
-export function qwenCodeCommandRoot() {
-  return path.join(qwenCodeConfigRoot(), "commands");
 }
 
 export function qwenCodeAgentRoot() {
@@ -278,10 +258,6 @@ export function gooseMcpPath(context) {
     : path.join(".config", "goose", "config.yaml");
 }
 
-export function kiloWorkflowRoot(context) {
-  return context.scope === "user" ? path.join(".config", "kilo", "commands") : path.join(".kilo", "commands");
-}
-
 export function kiloSkillRoot() {
   return path.join(".kilo", "skills");
 }
@@ -323,10 +299,6 @@ export function kimiCodeConfigPath(context) {
 
 export function kimiCodeMcpPath(context) {
   return path.join(kimiCodeConfigRoot(context), "mcp.json");
-}
-
-export function opencodeCommandRoot(context) {
-  return context.scope === "user" ? path.join(".config", "opencode", "commands") : path.join(".opencode", "commands");
 }
 
 export function opencodeSkillRoot(context) {

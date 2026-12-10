@@ -17,7 +17,7 @@ function toRepoPosix(file) {
   return path.relative(root, file).split(path.sep).join("/");
 }
 
-function insideRepo(dir) {
+export function insideRepo(dir) {
   const rel = path.relative(root, dir);
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
@@ -65,7 +65,7 @@ async function readSkillsUnder(skillRoot, { filterIgnored = false } = {}) {
   return skills.sort((left, right) => left.name.localeCompare(right.name));
 }
 
-async function readSkillResources(directory, skillFile, { filterIgnored = false } = {}) {
+export async function readSkillResources(directory, skillFile, { filterIgnored = false } = {}) {
   const candidates = await filesUnder(directory, SKILL_RESOURCE_EXTENSIONS, {
     shouldSkipDir: filterIgnored ? (dir) => gitIgnoredPaths([`${toRepoPosix(dir)}/`]).size > 0 : undefined,
   });

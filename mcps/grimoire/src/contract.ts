@@ -121,8 +121,6 @@ export const PACK_DOMAIN_LABELS: Record<string, readonly string[]> = {
   "anthropics-skills": ["frontend/testing"],
   "diagram-design": ["diagrams"],
   "open-code-review": ["code review"],
-  "no-ai-slop": ["code hygiene"],
-  "sanyuan-skills": ["web/writing"],
   "agent-surface-specialists": ["architecture", "workflow roles", "migrations", "perf/fuzz", "release/CI"],
 };
 

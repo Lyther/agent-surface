@@ -7,7 +7,7 @@ import { targetOutputs, targetProducers, targets } from "../../src/compiler/targ
 import { hasLocalOpsServerCommand, root } from "../lib/helpers.mjs";
 
 const publishableCommandPaths = new Set(
-  execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "commands/*.md"], {
+  execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "commands/*.md", "commands/*/SKILL.md"], {
     cwd: root,
     encoding: "utf8",
   }).split(/\r?\n/).filter(Boolean),

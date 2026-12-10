@@ -23,7 +23,7 @@ function planSections(stdout) {
 // - real-option: the CLI cases below run with the real clock; they assert which notices appear, not the date wording
 // - proof-limit: proves the boundary rule of the pure wording functions, not which date the host clock reports
 // - real-proof: the install and build cases in this file run the real CLI with the real clock
-const retirement = { code: "EXAMPLE_RETIREMENT", kind: "retirement", surface: "commands-as-workflows", effective_on: "2026-11-01" };
+const retirement = { code: "EXAMPLE_RETIREMENT", kind: "retirement", surface: "skills", effective_on: "2026-11-01" };
 assert.equal(noticeTiming(retirement, "2026-10-31"), "takes effect 2026-11-01");
 assert.equal(noticeTiming(retirement, "2026-11-01"), "in effect since 2026-11-01");
 assert.equal(noticeTiming({ code: "EXAMPLE_MAINTENANCE", kind: "maintenance", surface: "target" }, "2026-10-31"), null);
