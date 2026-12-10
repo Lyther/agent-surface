@@ -157,6 +157,7 @@ Notable changes to agent-surface and its first-party MCP services. Format: [Keep
 
 ### Fixed
 
+- **MCP rebuilds keep the previous build on failure** (`src/compiler/mcp-build.mjs`) - `install:synapse` deleted `dist` before compiling, so a failed compile left `synapse-bridge` and `synapse-hook` pointing at nothing until the next good build. Both first-party MCPs now compile into `dist.next` and swap it in with renames once the compile succeeds; grimoire also stops carrying output from deleted sources.
 - **`ship-cicd` templates pinned by SHA** - the pre-commit hook and the `actions/checkout`, `upload-artifact` and `download-artifact` steps in the templates named movable tags; each now names a full commit SHA with its version in a comment.
 - **`ops-monitor` commands that never return** - `tail -f`, `docker compose logs -f`, `watch`, `top` and an interactive `exec` block a shell tool until it times out. The skill now defaults to bounded forms (`--since`, `--tail`, `timeout 60 ...`, `docker stats --no-stream`, `exec -T`) and points long watches at the host's background-task facility.
 - **`lint-kernel` disclosure, routing and changelog rules** - kernel changelogs keep to the bug and the fix, the disclosure, routing and review rules are corrected, untriggered bus-error checks stay out of stable, and the stable `Cc` stays bare with dead recipients dropped.

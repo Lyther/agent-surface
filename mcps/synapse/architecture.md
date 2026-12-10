@@ -127,7 +127,7 @@ Trust boundary: one local user and cooperating agents. Nothing listens on the ne
   - It prints the context JSON or nothing, and exits 0.
   - On an internal error it exits 1 with one stderr line; on all three hosts the session goes on and the model does not see it (S0.1).
   - It never exits 2, which hosts treat as a blocking signal.
-- **`npm run install:synapse`**: cleans and rebuilds `dist`, and links `synapse-bridge` and `synapse-hook`.
+- **`npm run install:synapse`**: compiles a fresh build beside `dist` and swaps it in only once it succeeds, so a failed compile leaves the running build in place; then links `synapse-bridge` and `synapse-hook`.
   - Running host sessions keep their old server process until restarted.
 - **`agent-surface install --category mcps`** for `claude-code`, `codex` or `droid`: merges the Synapse MCP entry as today and, from S2, one PostToolUse hook entry.
 

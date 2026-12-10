@@ -6,7 +6,7 @@
 // apart. npm's console entry point is a batch shim on Windows, which Node refuses to spawn
 // directly, so every command goes through the launcher's own cmd.exe routing.
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { launchSpec } from "./mcp-env-launch.mjs";
 import { whichSync } from "./provision.mjs";
@@ -41,11 +41,40 @@ export function resolveNpm() {
   return npm;
 }
 
-/** `npm ci` when a lockfile is present (reproducible), `npm install` otherwise, then compile. */
+const STAGED_DIST = "dist.next";
+const RETIRED_DIST = "dist.prev";
+
+/**
+ * `npm ci` when a lockfile is present (reproducible), `npm install` otherwise, then compile into a
+ * fresh staging directory and publish it as `dist`. The launchers in ~/.local/bin exec `dist`
+ * directly, so a failed build leaves the previous one serving, and the fresh output carries no file
+ * that no source produces any more.
+ */
 export function installAndBuild(packageDir, { npm = resolveNpm() } = {}) {
   const locked = existsSync(path.join(packageDir, "package-lock.json"));
   run(npm, [locked ? "ci" : "install"], { cwd: packageDir, label: `npm ${locked ? "ci" : "install"}` });
-  run(npm, ["run", "build"], { cwd: packageDir, label: "npm run build" });
+  const staged = path.join(packageDir, STAGED_DIST);
+  rmSync(staged, { recursive: true, force: true });
+  run(npm, ["run", "build", "--", "--outDir", STAGED_DIST], { cwd: packageDir, label: "npm run build" });
+  publishBuild(packageDir);
+}
+
+/** Swap the staged build in for `dist`; restore the previous one if the swap fails. */
+function publishBuild(packageDir) {
+  const dist = path.join(packageDir, "dist");
+  const staged = path.join(packageDir, STAGED_DIST);
+  const retired = path.join(packageDir, RETIRED_DIST);
+  rmSync(retired, { recursive: true, force: true });
+  const hadDist = existsSync(dist);
+  if (hadDist) renameSync(dist, retired);
+  try {
+    renameSync(staged, dist);
+  } catch (error) {
+    if (hadDist) renameSync(retired, dist);
+    throw new Error(`could not publish ${staged} as ${dist}: ${error.message}`, { cause: error });
+  }
+  // The new build is already live; Windows can briefly hold a handle on the old one.
+  rmSync(retired, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
 /** The bin map from a package manifest, resolved to absolute entry paths. */

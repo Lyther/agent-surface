@@ -7,6 +7,8 @@ dist/
 .vscode/
 mcps/*/node_modules/
 mcps/*/dist/
+mcps/*/dist.next/
+mcps/*/dist.prev/
 .DS_Store
 *.log
 
