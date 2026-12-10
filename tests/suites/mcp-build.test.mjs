@@ -56,6 +56,7 @@ try {
   setVersion("broken");
   assert.throws(() => installAndBuild(pkg), /npm run build failed/, "a failing compile fails the install");
   assert.equal(read("dist/src/server.js"), "v2", "a failing compile leaves the previous build serving");
+  assert.equal(existsSync(path.join(pkg, "dist.next")), false, "a failing compile removes the partial staged build");
 } finally {
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[key];

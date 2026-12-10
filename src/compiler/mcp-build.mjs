@@ -54,8 +54,13 @@ export function installAndBuild(packageDir, { npm = resolveNpm() } = {}) {
   const locked = existsSync(path.join(packageDir, "package-lock.json"));
   run(npm, [locked ? "ci" : "install"], { cwd: packageDir, label: `npm ${locked ? "ci" : "install"}` });
   const staged = path.join(packageDir, STAGED_DIST);
-  rmSync(staged, { recursive: true, force: true });
-  run(npm, ["run", "build", "--", "--outDir", STAGED_DIST], { cwd: packageDir, label: "npm run build" });
+  rmSync(staged, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  try {
+    run(npm, ["run", "build", "--", "--outDir", STAGED_DIST], { cwd: packageDir, label: "npm run build" });
+  } catch (error) {
+    rmSync(staged, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    throw error;
+  }
   publishBuild(packageDir);
 }
 
@@ -64,7 +69,7 @@ function publishBuild(packageDir) {
   const dist = path.join(packageDir, "dist");
   const staged = path.join(packageDir, STAGED_DIST);
   const retired = path.join(packageDir, RETIRED_DIST);
-  rmSync(retired, { recursive: true, force: true });
+  rmSync(retired, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   const hadDist = existsSync(dist);
   if (hadDist) renameSync(dist, retired);
   try {

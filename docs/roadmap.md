@@ -107,7 +107,7 @@ Reproducers from review: a Droid development install followed by an OpenHands ru
 
 Files: `install.mjs` plan, apply and presentation; the shared `AGENTS.md` title in `targets.mjs`; a focused `ownership.test.mjs` suite and the affected `install.test.mjs` cases, through the real CLI and disposable roots. Existing tests that encode identical-bytes adoption or cross-owner deletion change only where this contract replaces that behavior, with the reason recorded.
 
-Exit: unowned files stay protected, identical or differing, with zero mutation; two development co-owners can each reset individually with the warning, reset jointly with identical shared bytes, and return to development without manifest edits; shared stale files survive until their last owner releases them; genuinely incompatible same-path outputs still conflict; owned, legacy-owned and nested-legacy updates, a rerun after an interrupted apply, and repeat installs behave as specified; unrelated targets' outputs and config merges are unchanged apart from the neutral shared header.
+Exit: unowned files stay protected, identical or differing, with zero mutation; two development co-owners can each reset individually with the warning, reset jointly with identical shared bytes, and return to development without manifest edits; shared stale files survive until their last owner releases them; genuinely incompatible same-path outputs still conflict; owned and nested-legacy updates, a rerun after an interrupted apply, and repeat installs behave as specified; unrelated targets' outputs and config merges are unchanged apart from the neutral shared header. (The separate pre-manifest `legacy-owned.json` seed was later removed.)
 
 ### RT2.1 Poolside Personal Route
 

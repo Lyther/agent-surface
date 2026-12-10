@@ -52,7 +52,7 @@ agent-surface workflow doctor --run <run_id>
 
 If neither `agent-surface` on `PATH` nor `src/cli.mjs` is available, do not start a formal run and never hand-edit `run.json`, `events.ndjson`, or `current.json` (fall back to `reviewed`).
 
-For `orchestrated` / `release` runs, spawn `workflow-boss` (sizing batches by coherence, isolation, and reviewability) only when >=2 writable tasks are genuinely independent/isolated or durable long-running/release state is required; otherwise downgrade to `reviewed`. Pair routed workers (`dev-feature`, `dev-fix`, or `workflow-worker`) with `workflow-worker` (Grimoire) so `worker.json` and evidence refs advance cleanly.
+For `orchestrated` / `release` runs, spawn `workflow-boss` (sizing batches by coherence, isolation, and reviewability) only when >=2 writable tasks are genuinely independent/isolated or durable long-running/release state is required; otherwise downgrade to `reviewed`. Pair routed workers (`dev-feature`, `dev-fix`, `dev-refactor`, `dev-chore`, or `workflow-worker`) with `workflow-worker` (Grimoire) so `worker.json` and evidence refs advance cleanly.
 
 ## 3. Minimum Worker Contract
 
