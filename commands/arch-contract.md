@@ -1,5 +1,6 @@
 ---
 name: arch-contract
+phase: decide
 description: "Use when designing or changing domain, API, schema, or service interfaces so public boundaries stay clean and decoupled from internal storage."
 ---
 

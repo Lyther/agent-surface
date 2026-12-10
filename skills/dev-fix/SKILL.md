@@ -1,6 +1,6 @@
 ---
 name: dev-fix
-description: "Use when diagnosing and fixing a bug, regression, test failure, or runtime error end-to-end. Do NOT use for building new features (dev-feature), spec-only RED writing without patching (/dev-spec), or structural cleanup without a bug (dev-refactor)."
+description: "Use when diagnosing and fixing a bug, regression, test failure, or runtime error end-to-end. Do NOT use for building new features (dev-feature), spec-only RED writing without patching (dev-spec Mode 1), or structural cleanup without a bug (dev-refactor)."
 ---
 
 ## Objective

@@ -178,14 +178,13 @@ test("hack-skills pack: direct retrieval and only expected skips", { skip: exist
   } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-// Multi-pack retrieval regression gate (52 cases: 41 covered [37 direct, 4 partial], 11 uncovered)
+// Multi-pack retrieval regression gate (52 cases: 41 covered [39 direct, 2 partial], 11 uncovered)
 // over every served pack. Retains 28 cases from the original 2026-10-16 blind-graded 5-pack
 // held-out study (docs/contracts/grimoire-evaluation.md: two independent raters at 91.6% exact
 // agreement / kappa 0.86; 40/42 useful@5 and 30/33 direct@5 vs 11/42 and 10/33 for the conjunctive
-// baseline) and adds 24 manually authored pack-coverage cases following pack expansion and pruning
-// (`ctf-skills`, `anthropic-cybersecurity-skills`, `tech-leads-club`). Because 24/52 cases were
-// authored with knowledge of the expanded pack catalog, this fixture serves as a cross-pack
-// regression floor rather than a pure blind held-out set; freeze a fresh set for held-out claims.
+// baseline) and adds 24 manually authored pack-coverage cases aligned to the current served packs.
+// Because those 24/52 cases were authored with knowledge of the catalog, this fixture serves as a
+// cross-pack regression floor rather than a pure blind held-out set; freeze a fresh set for held-out claims.
 interface HeldOutCase { id: string; query: string; class: "direct" | "partial" | "uncovered"; useful: Record<string, number> }
 const USEFUL5_FLOOR = 0.85;
 const DIRECT5_FLOOR = 0.80;

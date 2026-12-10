@@ -1,5 +1,6 @@
 ---
 name: boot-new
+phase: observe
 description: "Use when bootstrapping a new repository or restructuring an existing project layout with Git, conventions, and runnable baseline checks."
 ---
 

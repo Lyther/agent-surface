@@ -313,8 +313,23 @@
   "query": "Create a Wardley map, Gantt timeline, and system architecture diagram.",
   "class": "direct",
   "useful": {
-   "diagram-design:diagram-design": 2,
-   "agent-surface-specialists:arch-diagram": 1
+   "diagram-design:diagram-design": 2
+  }
+ },
+ {
+  "id": "spec-04",
+  "query": "Iterate on an open pull request by triaging review comments skeptically and reproducing failing CI runs.",
+  "class": "direct",
+  "useful": {
+   "agent-surface-specialists:dev-pr-iterate": 2
+  }
+ },
+ {
+  "id": "spec-05",
+  "query": "Execute a zero-downtime relational schema expand-and-contract database migration with lock timeouts and backfill chunks.",
+  "class": "direct",
+  "useful": {
+   "agent-surface-specialists:ops-db-migrate": 2
   }
  },
  {

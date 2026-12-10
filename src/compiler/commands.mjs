@@ -10,7 +10,7 @@ import { exists } from "./util.mjs";
 
 // Private operator commands are intentionally excluded from Git and npm, while a maintainer
 // checkout may still distribute its local copies to generated targets under `--category private`.
-export const localCommandOverlays = new Set(["commands/ops-server.md"]);
+export const localCommandOverlays = new Set(["commands/ops-server.md", "commands/ops-swarm/SKILL.md"]);
 
 function toRepoPosix(file) {
   return path.relative(root, file).split(path.sep).join("/");

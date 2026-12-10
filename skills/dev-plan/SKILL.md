@@ -1,14 +1,13 @@
 ---
 name: dev-plan
-phase: decide
-description: "Produce a grounded, file-scoped implementation plan with interfaces, ordered steps, acceptance checks, and rollback risks before editing code."
+description: "Use before editing code on non-trivial multi-module or multi-architecture changes to produce a grounded, file-scoped implementation plan with interfaces, ordered steps, acceptance checks, and rollback risks."
 ---
 
 ## Objective
 
 Deconstruct a non-trivial engineering change into a concrete, inspectable plan backed by repository files rather than guesses, before writing production code.
 
-Skip `/dev-plan` for straightforward edits where the done-check fits in one line (`dev-fix` / `dev-feature`); use it when multiple modules interact, ordering matters, or competing architectures need comparison first.
+Skip `dev-plan` for straightforward edits where the done-check fits in one line (`dev-fix` / `dev-feature`); use it when multiple modules interact, ordering matters, or competing architectures need comparison first.
 
 ## Procedure
 

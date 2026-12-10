@@ -9,9 +9,11 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 export const cli = path.join(root, "src", "cli.mjs");
 export const stripAiAttributionHook = path.join(root, "src", "hooks", "strip-ai-attribution.sh");
 const opsServerCommandPath = path.join(root, "commands", "ops-server.md");
+const opsSwarmCommandPath = path.join(root, "commands", "ops-swarm", "SKILL.md");
 export const hasLocalOpsServerCommand = existsSync(opsServerCommandPath);
-export const expectedCommandCount = 11 + Number(hasLocalOpsServerCommand);
-export const expectedSkillCount = 10;
+export const hasLocalOpsSwarmCommand = existsSync(opsSwarmCommandPath);
+export const expectedCommandCount = 20 + Number(hasLocalOpsServerCommand) + Number(hasLocalOpsSwarmCommand);
+export const expectedSkillCount = 9;
 
 export function clineIdeUserDataRoot(product) {
   if (process.platform === "darwin") return path.join("Library", "Application Support", product);

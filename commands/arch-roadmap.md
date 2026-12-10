@@ -1,5 +1,6 @@
 ---
 name: arch-roadmap
+phase: decide
 description: "Use after design exploration to turn a high-level design into concrete module architecture and an executable build roadmap."
 ---
 

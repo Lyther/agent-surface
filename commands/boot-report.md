@@ -1,5 +1,6 @@
 ---
-name: ops-report
+name: boot-report
+phase: observe
 description: "Use when asked for an evidence-backed engineering, research, or status report rather than code changes."
 ---
 
@@ -43,7 +44,7 @@ Stop once the evidence answers the requested depth. `inspect` allows reads, `rg`
 7. **Analyze**: technology (what it does, what is implemented, verified and overclaimed claims, top risks, design debt, drift, tests, operations, demo readiness, fastest path to a reliable milestone); research only when focused or evidenced (novelty, baselines, metrics, ablations, reproducibility, validity threats, ethics, venue); business only when focused or evidenced (users, value, demo narrative, differentiation, ROI proof, adoption blockers, pricing labeled as speculation). Say plainly when evidence is too thin to assess.
 8. **Synthesize**: a status and confidence for overall, technology, research, and business (green: main claims verified and runnable; amber: partial or drifting; red: central claims missing, contradicted, unsafe, or not demonstrable; or not applicable), and for the security baseline (green / amber / red / unknown), and severity (critical invalidates the main demo, safety boundary, or central claim; high blocks delivery or adoption; medium is debt or fragility; low is polish). A contradiction needs a source claim, a probe, missing or conflicting evidence, and a narrative that depends on it.
 9. **Web**: `auto` only for venue scope, artifact norms, benchmarks, comparable projects, or remediation context; `required` wherever it materially helps. Cite every external claim.
-10. **Write** only to a path the user gives: refuse absolute, `..`, or out-of-repo paths unless requested (default suggestion `docs/reports/YYYY-MM-DD-ops-report.md`); include timestamp, target, commit, options, evidence ledger, skipped evidence, failed probes, and citations.
+10. **Write** only to a path the user gives: refuse absolute, `..`, or out-of-repo paths unless requested (default suggestion `docs/reports/YYYY-MM-DD-boot-report.md`); include timestamp, target, commit, options, evidence ledger, skipped evidence, failed probes, and citations.
 
 ## Output
 
@@ -61,4 +62,4 @@ Stop once the evidence answers the requested depth. `inspect` allows reads, `rg`
 ```
 Include `## 7 / 30 / 90 Day Plan` only when planning or executive audience asks for a time-phased roadmap.
 
-Use specialist skills for deep dives (`arch-roadmap`, `qa-review`, `verify-performance`, `/ops-prune`, `ops-docs`, `ops-deps`); a document meant to travel outside the repository goes to `ops-docs`, and an authorized security engagement report to `ops-pentest-report`.
+Use specialist commands/skills for deep dives (`/arch-roadmap`, `qa-review`, `verify-performance`, `/ops-prune`, `/ops-docs`, `/ops-deps`); a document meant to travel outside the repository goes to `/ops-docs`, and an authorized security engagement report to `/ops-pentest-report`.

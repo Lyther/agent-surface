@@ -12,9 +12,11 @@ mcps/*/dist.prev/
 .DS_Store
 *.log
 
-# Private command and retired skill source; neither belongs in the package payload.
+# Private commands and retired skill sources; none belong in the package payload.
 commands/ops-server.md
+commands/ops-swarm/
 skills/ops-server/
+skills/ops-swarm/
 
 # MCP credential files must never enter the package payload.
 .env

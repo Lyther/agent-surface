@@ -35,7 +35,7 @@ audit_scratchpad:
 
 ## 2. Independent Falsification Brief
 
-Before reporting any **Critical** or **High** static `C2` candidate that lacks a deterministic runtime/test/sanitizer proof (`C3`), hand it to a fresh `verifier` subagent (and escalate to a cross-family reviewer via `ops-swarm` on contested/high-impact claims). Pass **facts and hypotheses only** — omit confidence assertions or persuasion so the falsifier inspects cold:
+Before reporting any **Critical** or **High** static `C2` candidate that lacks a deterministic runtime/test/sanitizer proof (`C3`), hand it to a fresh `verifier` subagent (and escalate to an independent cross-family runtime on contested/high-impact claims). Pass **facts and hypotheses only** — omit confidence assertions or persuasion so the falsifier inspects cold:
 
 ```markdown
 Falsify Candidate Finding: <F-N>

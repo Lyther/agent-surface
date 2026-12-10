@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
+import { readCommands } from "../../src/compiler/commands.mjs";
 import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
 import { readSkills } from "../../src/compiler/skills.mjs";
 import { subagentOutputs } from "../../src/compiler/source-primitives.mjs";
@@ -13,6 +14,7 @@ import {
   disposableCheckout,
   files,
   hasLocalOpsServerCommand,
+  hasLocalOpsSwarmCommand,
   ownTempRoot, root, run, status,
 } from "../lib/helpers.mjs";
 
@@ -145,7 +147,11 @@ for (const target of [
     const opsServer = targetFiles.find((file) => file.endsWith(`${path.sep}ops-server${path.sep}SKILL.md`));
     assert.ok(opsServer, `${target}: private ops-server command missing`);
   }
-  for (const servedSkill of ["workflow-boss", "api-auth-and-jwt-abuse", "diagram-design", "open-code-review-delegate"]) {
+  if (hasLocalOpsSwarmCommand && target !== "dsh") {
+    const opsSwarm = targetFiles.find((file) => file.endsWith(`${path.sep}ops-swarm${path.sep}SKILL.md`));
+    assert.ok(opsSwarm, `${target}: private ops-swarm command missing`);
+  }
+  for (const servedSkill of ["workflow-boss", "dev-pr-iterate", "ops-db-migrate", "api-auth-and-jwt-abuse", "diagram-design", "open-code-review-delegate"]) {
     assert.equal(
       targetFiles.some((file) => file.includes(`${path.sep}${servedSkill}${path.sep}SKILL.md`)),
       false,
@@ -196,19 +202,30 @@ for (const target of [
   );
 }
 
-const claudeOpsDocs = readFileSync(path.join(root, "dist", "claude-code", ".claude", "skills", "ops-docs", "SKILL.md"), "utf8");
+const claudeDevFeature = readFileSync(path.join(root, "dist", "claude-code", ".claude", "skills", "dev-feature", "SKILL.md"), "utf8");
 const claudeOpsNuke = readFileSync(path.join(root, "dist", "claude-code", ".claude", "skills", "ops-nuke", "SKILL.md"), "utf8");
-assert.doesNotMatch(claudeOpsDocs, /^disable-model-invocation:/m);
+assert.doesNotMatch(claudeDevFeature, /^disable-model-invocation:/m);
 assert.match(claudeOpsNuke, /^disable-model-invocation: true$/m);
+const codexDevFeaturePolicy = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "dev-feature", "agents", "openai.yaml"), "utf8");
+assert.match(codexDevFeaturePolicy, /^  allow_implicit_invocation: true$/m);
 const codexOpsDocsPolicy = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-docs", "agents", "openai.yaml"), "utf8");
-assert.match(codexOpsDocsPolicy, /^  allow_implicit_invocation: true$/m);
+assert.match(codexOpsDocsPolicy, /^  allow_implicit_invocation: false$/m);
 assert.match(readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-nuke", "SKILL.md"), "utf8"), /^---\nname: ops-nuke\n/);
 assert.match(readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-nuke", "SKILL.md"), "utf8"), /^disable-model-invocation: true$/m);
 assert.match(readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-nuke", "agents", "openai.yaml"), "utf8"), /^  allow_implicit_invocation: false$/m);
 assert.equal(existsSync(path.join(root, "dist", "codex", ".codex", "skills", "ops-nuke", "SKILL.md")), false);
-const canonicalOpsDocs = readFileSync(path.join(root, "skills", "ops-docs", "SKILL.md"), "utf8");
-assert.equal(claudeOpsDocs, canonicalOpsDocs);
-assert.equal(readFileSync(path.join(root, "dist", "kimi-code", "skills", "ops-docs", "SKILL.md"), "utf8"), canonicalOpsDocs);
+const canonicalDevFeature = readFileSync(path.join(root, "skills", "dev-feature", "SKILL.md"), "utf8");
+assert.equal(claudeDevFeature, canonicalDevFeature);
+assert.equal(readFileSync(path.join(root, "dist", "kimi-code", "skills", "dev-feature", "SKILL.md"), "utf8"), canonicalDevFeature);
+assert.match(
+  readFileSync(path.join(root, "dist", "deepagents", ".deepagents", "agent", "skills", "ops-docs", "SKILL.md"), "utf8"),
+  /^disable-model-invocation: true$/m,
+);
+assert.equal(
+  existsSync(path.join(root, "dist", "claude-code", ".claude", "skills", "arch-diagram", "references", "research-basis.md")),
+  true,
+  "directory-shaped L3 command companions ship beside SKILL.md",
+);
 assert.match(
   readFileSync(path.join(root, "dist", "deepagents", ".deepagents", "agent", "skills", "ops-nuke", "SKILL.md"), "utf8"),
   /^disable-model-invocation: true$/m,
@@ -415,17 +432,20 @@ run(["build", "--target", "all"]);
 // relative reference resolves only in the source checkout and breaks everywhere it is installed.
 {
   const skills = await readSkills();
-  const swarm = skills.find((skill) => skill.name === "ops-swarm");
-  assert.ok(swarm.resources.length > 0, "the pilot skill carries companion files");
-  for (const resource of swarm.resources) {
+  const qaTrace = skills.find((skill) => skill.name === "qa-trace");
+  assert.ok(qaTrace.resources.length > 0, "the pilot L2 skill carries companion files");
+  const commands = await readCommands();
+  const opsDocs = commands.find((command) => command.name === "ops-docs");
+  assert.ok(opsDocs.resources.length > 0, "the pilot L3 directory command carries companion files");
+  for (const resource of [...qaTrace.resources, ...opsDocs.resources]) {
     assert.ok(!resource.resourcePath.includes("\\"), `resource paths are POSIX-spelled for the body to reference: ${resource.resourcePath}`);
     assert.equal(typeof resource.text, "string");
   }
   // Every reference the body names must be a file that actually ships with it.
   // Backtick or Markdown-link spelling; the contract is that what the body points at is carried.
-  const referenced = [...new Set([...swarm.text.matchAll(/(?:\]\(|`)(references\/[^)`\s]+)(?:\)|`)/g)].map((match) => match[1]))];
+  const referenced = [...new Set([...qaTrace.text.matchAll(/(?:\]\(|`)(references\/[^)`\s]+)(?:\)|`)/g)].map((match) => match[1]))];
   assert.ok(referenced.length > 0, "the pilot body points at its companions");
-  const carried = new Set(swarm.resources.map((resource) => resource.resourcePath));
+  const carried = new Set(qaTrace.resources.map((resource) => resource.resourcePath));
   for (const reference of referenced) assert.ok(carried.has(reference), `${reference} is referenced by the body and carried with it`);
 
   // The executable bit is part of "preserve the file", and it is decided by the producer rather than

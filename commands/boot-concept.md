@@ -1,5 +1,6 @@
 ---
 name: boot-concept
+phase: bootstrap
 description: "Use at greenfield project kickoff to research constraints and write a focused high-level design before architecture or code."
 ---
 

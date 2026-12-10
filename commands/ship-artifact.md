@@ -1,5 +1,6 @@
 ---
 name: ship-artifact
+phase: ship
 description: "Use when packaging immutable release artifacts, container images, checksums, SBOMs, or provenance manifests."
 ---
 

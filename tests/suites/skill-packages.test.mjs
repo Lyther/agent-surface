@@ -37,9 +37,9 @@ const dest = path.join(checkout, "installed");
 try {
   const cli = path.join(checkout, "src", "cli.mjs");
   assert.ok(existsSync(cli), "the disposable checkout carries the installer it will run");
-  const sourceSkill = path.join(checkout, "skills", "ops-swarm");
-  const companion = path.join(sourceSkill, "references", "report-template.md");
-  assert.ok(existsSync(companion), "the pilot skill's companion exists in the disposable checkout");
+  const sourceSkill = path.join(checkout, "commands", "ops-docs");
+  const companion = path.join(sourceSkill, "references", "sop.md");
+  assert.ok(existsSync(companion), "the pilot directory command companion exists in the disposable checkout");
 
   const install = (target) => {
     const result = spawnSync(process.execPath, [cli, "install", "--target", target, "--dest", dest], { cwd: checkout, encoding: "utf8" });
@@ -48,8 +48,8 @@ try {
   };
   const installedSkillDir = (target) => {
     const manifest = JSON.parse(readFileSync(path.join(dest, ".agent-surface", `${target}-manifest.json`), "utf8"));
-    const entry = manifest.managed.find((item) => item.output.endsWith(path.join("ops-swarm", "SKILL.md")));
-    assert.ok(entry, `${target}: the pilot skill was installed`);
+    const entry = manifest.managed.find((item) => item.output.endsWith(path.join("ops-docs", "SKILL.md")));
+    assert.ok(entry, `${target}: the pilot directory command was installed`);
     return path.join(dest, path.dirname(entry.output));
   };
 
@@ -58,8 +58,8 @@ try {
   for (const target of ["codex", "copilot"]) {
     install(target);
     const skillDir = installedSkillDir(target);
-    assert.ok(existsSync(path.join(skillDir, "references", "report-template.md")), `${target}: the companion installed`);
-    assert.ok(existsSync(path.join(skillDir, "references", "runtime-catalog.md")), `${target}: so did its siblings`);
+    assert.ok(existsSync(path.join(skillDir, "references", "sop.md")), `${target}: the companion installed`);
+    assert.ok(existsSync(path.join(skillDir, "references", "tech-share.md")), `${target}: so did its siblings`);
 
     // A file the operator put inside the managed directory. It is not ours, so it must survive.
     const operatorFile = path.join(skillDir, "references", "operator-note.md");
@@ -67,17 +67,17 @@ try {
 
     rmSync(companion);
     install(target);
-    assert.ok(!existsSync(path.join(skillDir, "references", "report-template.md")), `${target}: a companion deleted at the source is removed from the install`);
-    assert.ok(existsSync(path.join(skillDir, "references", "runtime-catalog.md")), `${target}: its siblings are untouched`);
+    assert.ok(!existsSync(path.join(skillDir, "references", "sop.md")), `${target}: a companion deleted at the source is removed from the install`);
+    assert.ok(existsSync(path.join(skillDir, "references", "tech-share.md")), `${target}: its siblings are untouched`);
     assert.ok(existsSync(operatorFile), `${target}: an unmanaged file in the same directory is preserved`);
-    assert.ok(existsSync(path.join(skillDir, "SKILL.md")), `${target}: the skill itself is untouched`);
+    assert.ok(existsSync(path.join(skillDir, "SKILL.md")), `${target}: the command itself is untouched`);
 
     // Restoring it at the source brings it back: removal is reconciliation, not a one-way delete.
-    writeFileSync(companion, readFileSync(path.join(root, "skills", "ops-swarm", "references", "report-template.md")));
+    writeFileSync(companion, readFileSync(path.join(root, "commands", "ops-docs", "references", "sop.md")));
     install(target);
-    assert.ok(existsSync(path.join(skillDir, "references", "report-template.md")), `${target}: restoring the source companion reinstalls it`);
+    assert.ok(existsSync(path.join(skillDir, "references", "sop.md")), `${target}: restoring the source companion reinstalls it`);
     assert.equal(
-      readFileSync(path.join(skillDir, "references", "report-template.md"), "utf8"),
+      readFileSync(path.join(skillDir, "references", "sop.md"), "utf8"),
       readFileSync(companion, "utf8"),
       `${target}: and it arrives with its source contents`,
     );
@@ -105,8 +105,8 @@ try {
     assert.ok(!existsSync(installed), "removing it at the source removes the installed copy too");
   }
 
-  assert.equal(readFileSync(path.join(root, "skills", "ops-swarm", "references", "report-template.md"), "utf8").length > 0, true, "the real checkout was never the thing being mutated");
-  assert.ok(!existsSync(path.join(root, "skills", "ops-swarm", "references", "probe.sh")), "and the probe script never existed in it");
+  assert.equal(readFileSync(path.join(root, "commands", "ops-docs", "references", "sop.md"), "utf8").length > 0, true, "the real checkout was never the thing being mutated");
+  assert.ok(!existsSync(path.join(root, "commands", "ops-docs", "references", "probe.sh")), "and the probe script never existed in it");
 } finally {
   rmSync(checkout, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }

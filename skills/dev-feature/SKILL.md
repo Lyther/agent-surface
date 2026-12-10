@@ -1,6 +1,6 @@
 ---
 name: dev-feature
-description: "Use when implementing a planned feature, enhancement, or behavior change with tests and real verification. Do NOT use for diagnosed bug fixes (dev-fix), formal spec-only RED tests without coding (/dev-spec), or behavior-preserving restructuring (dev-refactor)."
+description: "Use when implementing a planned feature, enhancement, or behavior change with tests and real verification. Do NOT use for diagnosed bug fixes (dev-fix), spec-only RED tests without coding (dev-spec Mode 1), or behavior-preserving restructuring (dev-refactor)."
 ---
 
 ## Objective

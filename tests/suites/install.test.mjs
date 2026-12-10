@@ -205,7 +205,7 @@ planHas(qoderPlan, [
 
 const qwenCodePlan = dryRun("qwen-code");
 planHas(qwenCodePlan, [
-  /\.qwen\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/,
+  /\.qwen\/skills\/ops-docs\/SKILL\.md <- commands\/ops-docs\/SKILL\.md/,
   /\.qwen\/settings\.json MCP \+= grimoire, synapse/,
 ], "qwen-code");
 planLacks(qwenCodePlan, [
@@ -233,7 +233,8 @@ planLacks(qwenCodeExternalPlan, [/code-review-expert/, /no-ai-slop/, /skills\/ct
 const qwenCodeDevelopmentPlan = dryRun("qwen-code", ["--category", "development"]);
 planHas(qwenCodeDevelopmentPlan, [
   /\.qwen\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
-  /\.qwen\/skills\/dev-pr-iterate\/SKILL\.md <- skills\/dev-pr-iterate\/SKILL\.md/,
+  /\.qwen\/skills\/dev-plan\/SKILL\.md <- skills\/dev-plan\/SKILL\.md/,
+  /\.qwen\/skills\/dev-spec\/SKILL\.md <- skills\/dev-spec\/SKILL\.md/,
   /\.qwen\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/,
   /\.qwen\/skills\/verify-readiness\/SKILL\.md <- commands\/verify-readiness\.md/,
   /\.qwen\/skills\/no-ai-slop\/SKILL\.md <- external\/no-ai-slop\/skills\/no-ai-slop\/SKILL\.md/,
@@ -241,7 +242,8 @@ planHas(qwenCodeDevelopmentPlan, [
   /\.qwen\/settings\.json MCP \+= chrome-devtools/,
 ], "qwen-code development assets");
 planLacks(qwenCodeDevelopmentPlan, [
-  /skills\/ops-docs\//,
+  /ops-docs/,
+  /dev-pr-iterate/,
   /skills\/archify\//,
   /skills\/book-study\//,
   /skills\/ctf-ai-ml\//,
@@ -947,7 +949,7 @@ for (const [existing, declared, expected] of [
 // zero writes, no import NOTE). No shipped companion is executable, so one source file is made
 // executable for the run and restored after it.
 if (process.platform !== "win32") {
-  const companion = path.join(root, "skills", "ops-docs", "references", "sop.md");
+  const companion = path.join(root, "commands", "ops-docs", "references", "sop.md");
   const companionMode = statSync(companion).mode;
   chmodSync(companion, 0o755);
   try {
@@ -990,7 +992,7 @@ if (process.platform !== "win32") {
 // (it used to widen 0700 to 0755 while reporting zero writes), and a drifted file is repaired from its
 // own mode.
 if (process.platform !== "win32") {
-  const companion = path.join(root, "skills", "ops-docs", "references", "sop.md");
+  const companion = path.join(root, "commands", "ops-docs", "references", "sop.md");
   const companionMode = statSync(companion).mode;
   chmodSync(companion, 0o755);
   const previousUmask = process.umask(0o077);
@@ -1197,7 +1199,7 @@ writeFileSync(path.join(userScopeHome, ".config", "user-dirs.dirs"), "XDG_DOCUME
 const userScopeEnv = { ...process.env, HOME: userScopeHome, XDG_CONFIG_HOME: path.join(userScopeHome, ".config") };
 const clineUserScope = status(["install", "--target", "cline", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(clineUserScope.status, 0, `${clineUserScope.stdout}${clineUserScope.stderr}`);
-assert.match(clineUserScope.stdout, /\.cline\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
+assert.match(clineUserScope.stdout, /\.cline\/skills\/ops-docs\/SKILL\.md <- commands\/ops-docs\/SKILL\.md/);
 assert.match(clineUserScope.stdout, /Documents\/Cline\/Rules\/agent-surface\.md <- rules\/\*\.md/);
 assert.doesNotMatch(clineUserScope.stdout, /dev-feature|ops-nuke|agents\/explorer\.yaml/);
 assert.match(clineUserScope.stdout, /\.cline\/data\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
@@ -1216,7 +1218,7 @@ assert.match(clineDevelopmentUserScope.stdout, /\.cline\/agents\/explorer\.yaml 
 
 const kiloUserScope = status(["install", "--target", "kilo", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(kiloUserScope.status, 0, `${kiloUserScope.stdout}${kiloUserScope.stderr}`);
-assert.match(kiloUserScope.stdout, /\.kilo\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
+assert.match(kiloUserScope.stdout, /\.kilo\/skills\/ops-docs\/SKILL\.md <- commands\/ops-docs\/SKILL\.md/);
 assert.doesNotMatch(kiloUserScope.stdout, /\.config\/kilo\/AGENTS\.md <- rules\/\*\.md/);
 for (const name of kiloRuleNames) {
   assert.match(kiloUserScope.stdout, new RegExp(`\\.config/kilo/rules/agent-surface-${name}\\.md <- rules/${name}\\.md`));
@@ -1246,7 +1248,7 @@ const kimiCodeUserScope = status(["install", "--target", "kimi-code", "--scope",
 });
 assert.equal(kimiCodeUserScope.status, 0, `${kimiCodeUserScope.stdout}${kimiCodeUserScope.stderr}`);
 assert.match(kimiCodeUserScope.stdout, new RegExp(`^root: ${kimiCodeHome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
-assert.match(kimiCodeUserScope.stdout, /skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
+assert.match(kimiCodeUserScope.stdout, /skills\/ops-docs\/SKILL\.md <- commands\/ops-docs\/SKILL\.md/);
 assert.doesNotMatch(kimiCodeUserScope.stdout, /dev-feature|agents\/explorer\.md/);
 assert.doesNotMatch(kimiCodeUserScope.stdout, /default_permission_mode|kimi\.yoloMode/);
 assert.match(kimiCodeUserScope.stdout, /^  config\.toml merge_all_available_skills := true$/m);
@@ -1255,7 +1257,7 @@ assert.match(kimiCodeUserScope.stdout, /^  mcp\.json MCP \+= grimoire, synapse$/
 const claudeUserScope = status(["install", "--target", "claude-code", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(claudeUserScope.status, 0, `${claudeUserScope.stdout}${claudeUserScope.stderr}`);
 assert.doesNotMatch(claudeUserScope.stdout, /\.mcp\.json/);
-assert.match(claudeUserScope.stdout, /\.claude\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
+assert.match(claudeUserScope.stdout, /\.claude\/skills\/ops-docs\/SKILL\.md <- commands\/ops-docs\/SKILL\.md/);
 assert.doesNotMatch(claudeUserScope.stdout, /\.claude\/agents\/explorer\.md/);
 assert.match(claudeUserScope.stdout, /\.claude\/settings\.json attribution := \{"commit":"","pr":""\}/);
 rmSync(userScopeHome, { recursive: true, force: true });
@@ -2368,11 +2370,17 @@ if (process.platform !== "win32") {
 }
 
 assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^commands\/ops-server\.md$/m);
+assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^commands\/ops-swarm\/$/m);
 assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^skills\/ops-server\/$/m);
+assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^skills\/ops-swarm\/$/m);
 assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^\.agent-surface\/$/m);
 assert.equal(
   execFileSync("git", ["check-ignore", "commands/ops-server.md"], { cwd: root, encoding: "utf8" }).trim(),
   "commands/ops-server.md",
+);
+assert.equal(
+  execFileSync("git", ["check-ignore", "commands/ops-swarm/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
+  "commands/ops-swarm/SKILL.md",
 );
 assert.equal(
   execFileSync("git", ["check-ignore", "skills/ops-server/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
@@ -2384,7 +2392,9 @@ assert.equal(
 );
 assert.doesNotMatch(readFileSync(path.join(root, ".npmignore"), "utf8"), /^external\/\*$/m);
 assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^commands\/ops-server\.md$/m);
+assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^commands\/ops-swarm\/$/m);
 assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^skills\/ops-server\/$/m);
+assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^skills\/ops-swarm\/$/m);
 const packed = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json", "--loglevel=silent"], {
   cwd: root,
   encoding: "utf8",
@@ -2420,7 +2430,9 @@ assert.equal(
 );
 assert.equal(packedPaths.has("external/archify/docs/index.html"), false, "npm package includes Archify site output");
 assert.equal(packedPaths.has("commands/ops-server.md"), false, "npm package leaked private ops-server command");
+assert.equal([...packedPaths].some((file) => file.startsWith("commands/ops-swarm/")), false, "npm package leaked private ops-swarm command");
 assert.equal([...packedPaths].some((file) => file.startsWith("skills/ops-server/")), false, "npm package leaked private ops-server skill");
+assert.equal([...packedPaths].some((file) => file.startsWith("skills/ops-swarm/")), false, "npm package leaked private ops-swarm skill");
 assert.equal([...packedPaths].some((file) => file.startsWith(".agent-surface/")), false, "npm package leaked local agent state");
 
 // A default install explicitly excludes private assets, even when the public
@@ -2544,9 +2556,9 @@ try {
     );
     const sources = manifest.managed.map((item) => item.source);
     assert.equal(
-      sources.some((source) => source === "commands/ops-server.md" || source.startsWith("skills/ops-server/")),
+      sources.some((source) => source === "commands/ops-server.md" || source.startsWith("skills/ops-server/") || source.startsWith("commands/ops-swarm/") || source.startsWith("skills/ops-swarm/")),
       false,
-      `${target}: default excludes private ops-server overlay`,
+      `${target}: default excludes private overlays`,
     );
     for (const optionalPack of [
       "external/archify/",

@@ -1,5 +1,5 @@
 ---
-name: ops-migrate
+name: ops-db-migrate
 description: "Execute zero-downtime database schema and data migrations safely using expand-and-contract steps, lock timeouts, chunked idempotent backfills, and rollback checks. Use when modifying relational schemas, backfilling large tables, renaming or dropping columns, or changing data formats in live systems. Do NOT use for general feature coding or read-only query profiling (`verify-performance`)."
 ---
 

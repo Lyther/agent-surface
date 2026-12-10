@@ -1,5 +1,6 @@
 ---
 name: arch-diagram
+phase: decide
 description: "Use when building an evidence-backed architecture atlas with dataflow views and source-linked runtime traces."
 ---
 

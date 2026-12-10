@@ -30,7 +30,7 @@ Without a narrow focus, always run `logic` and `tests`; add `security` when chan
 
 ### Logic & Config & Quality & Perf
 - **Logic**: edge cases (empty, boundary, overflow, off-by-one), races/TOCTOU, complete state transitions, explicit error handling (`rules/code.md`), behavior when deps fail.
-- **Config**: minimal non-root Dockerfiles with `.dockerignore`; least-privilege CI without `pull_request_target` + PR checkout; locked/encrypted IaC; non-blocking reversible migrations (`ops-migrate` in Grimoire).
+- **Config**: minimal non-root Dockerfiles with `.dockerignore`; least-privilege CI without `pull_request_target` + PR checkout; locked/encrypted IaC; non-blocking reversible migrations (`ops-db-migrate` in Grimoire).
 - **Quality & Toolchain**: check against repo language conventions (`rules/code.md`); run repo format/lint/type checks if shell access exists (`SHOULD-FIX` on drift; fetch `lint-*` in Grimoire for deep toolchain baselines). Flag duplicated logic and dead/commented code.
 - **Perf & Deps**: N+1 queries, missing indexes/timeouts, unbounded collections/allocations, lock contention/blocking async, quadratic paths; pinned lockfiles and real `npm audit`/`pip audit`/`cargo audit` output when shell access exists.
 

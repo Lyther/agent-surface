@@ -87,7 +87,7 @@ Assign no long unattended work until progress, cancellation, timeout, and artifa
 
 ## Full-Autonomy Starting Points
 
-See [references/cli-recipes.md](references/cli-recipes.md) for host-specific non-interactive launch templates and flags (Codex, Claude Code, Cline, Kilo, OpenCode, Grok Build, Antigravity CLI, Factory Droid, Cursor Agent, DSH, Kimi Code, Goose, Pi, Poolside, OpenHands, Ollama). Re-read live `--help` before running any template.
+See [references/cli-recipes.md](references/cli-recipes.md) for host-specific non-interactive launch templates and flags (Codex, Claude Code, Cline, Kilo, OpenCode, Grok Build, Antigravity CLI, Factory Droid, DSH, Kimi Code, Goose, Pi, Poolside, Ollama). Re-read live `--help` before running any template.
 
 ## Result (Non-Inspect Phases)
 

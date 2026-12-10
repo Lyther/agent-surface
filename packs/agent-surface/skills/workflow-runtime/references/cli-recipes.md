@@ -76,20 +76,6 @@ droid exec --skip-permissions-unsafe \
 
 Do not substitute `--auto high`; the unsafe bypass is the CLI's actual no-check mode.
 
-## Cursor Agent
-
-```bash
-cursor_agent="$(command -v cursor-agent)"
-"$cursor_agent" --print \
-  --force --sandbox disabled --approve-mcps \
-  --workspace "$repo" \
-  --model "$model" \
-  --output-format stream-json \
-  "$prompt"
-```
-
-Never rely on the bare `agent` command, which several products claim; resolve `cursor-agent` or the editor's `cursor agent` subcommand and record the real executable.
-
 ## DSH
 
 ```bash
@@ -135,17 +121,6 @@ pool exec --unsafe-auto-allow \
   --directory "$repo" \
   --output json \
   --prompt "$prompt"
-```
-
-## OpenHands
-
-```bash
-LLM_API_KEY="$key" \
-LLM_BASE_URL="$base_url" \
-LLM_MODEL="$model" \
-openhands --headless --json --always-approve \
-  --exit-without-confirmation --override-with-envs \
-  -t "$prompt"
 ```
 
 ## Ollama

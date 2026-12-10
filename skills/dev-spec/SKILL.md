@@ -1,14 +1,14 @@
 ---
 name: dev-spec
-phase: decide
-description: "Write discriminating RED tests and interface contracts that fail for the intended behavioral reason before production implementation begins."
+description: "Use when turning requirements into discriminating failing RED tests and interface contracts before implementation: stops after RED when run spec-only (`/dev-spec` or staged spec handoff), or continues into `dev-feature`/`dev-fix` until GREEN inside full delivery tasks."
 ---
 
 ## Objective
 
-Turn a requirement into executable checks that fail on the current tree and pass only when the requested behavior is correct. Invoking `/dev-spec` explicitly defines the contract and writes failing RED tests (stopping before production code); for everyday bug fixes or features where you both write tests and implement immediately, use `dev-fix` or `dev-feature` directly.
+Turn a requirement into executable checks that fail on the current tree and pass only when the requested behavior is correct:
 
-For architecture-first work, run `/dev-spec` in a fresh session after `arch-roadmap` (Grimoire `agent-surface-specialists`), preferably with a model family different from the architect and core implementer, carrying the accepted roadmap and public contracts without hidden reasoning.
+- **Mode 1 — Spec-Only (stop after RED)**: when explicitly asked for specs/tests only (e.g., `/dev-spec`), or invoked in a staged `specifier` / architecture-first handoff (separate context after `/arch-roadmap`), lock the contract and failing RED tests, verify they fail for the intended behavioral reason, and **stop before production code**.
+- **Mode 2 — Spec-First inside full delivery (continue to GREEN)**: when triggered inside an end-to-end feature/fix, benchmark, or long autonomous task where implementation is expected, lock the contract and failing RED assertions first, verify they fail cleanly for the behavioral reason, keep those RED assertions immutable, and **hand directly into `dev-feature` or `dev-fix`** (or `dev-core` for an initial slice) until GREEN without stopping prematurely.
 
 ## Input
 
@@ -43,7 +43,9 @@ Accept the spec only when:
 4. Choose independent oracles (examples for named behavior, properties for invariants/broad domains, metamorphic relations, contract tests at public boundaries, real integration tests when behavior depends on persistence/auth/network).
 5. Write the smallest test set distinguishing the next slice. For an initial architecture-first slice, cover only the runnable core slice so `dev-core` (Grimoire) finishes cleanly without inflating future suites.
 6. Run the focused test on the current tree and capture the exact intended RED failure (plus verify a trivial constant/no-op stub would fail when risk warrants).
-7. Stop before production implementation: hand an initial architecture-first slice to `dev-core` (Grimoire), an established feature slice to `dev-feature`, or a regression to `dev-fix`.
+7. Handoff by mode:
+   - **Mode 1 (Spec-Only)**: stop before production implementation and hand the immutable contract + failing tests to `dev-core` (Grimoire), `dev-feature`, or `dev-fix`.
+   - **Mode 2 (Full Delivery)**: keep the verified RED tests immutable (never weaken, skip, or fit them to broken code) and continue immediately with `dev-core` / `dev-feature` / `dev-fix` until GREEN.
 
 Verdict: `PASS` when the focused RED run fails for the intended behavioral reason and the gate holds; `FAIL` when a test passes prematurely, fails on setup/imports, uses a circular oracle, or is trivially cheated; `BLOCKED` when real dependencies required to define behavior are unavailable.
 
@@ -66,5 +68,5 @@ Verdict: `PASS` when the focused RED run fails for the intended behavioral reaso
 - Substitutes or BLOCKED items:
 
 ## Verdict
-PASS | FAIL | BLOCKED -> Next: dev-core | dev-feature | dev-fix
+PASS (RED locked; Mode 1 stops here, Mode 2 proceeds directly to implementation) | FAIL | BLOCKED -> Next: dev-core | dev-feature | dev-fix
 ```

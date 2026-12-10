@@ -10,7 +10,7 @@ Compare candidate implementations from parallel workers, branches, worktrees, or
 
 ## Workflow Mode
 
-When invoked from `/workflow-orchestrator` or `ops-swarm`, the workflow ledger is the authority:
+When invoked from `/workflow-orchestrator` or parallel worker runs, the workflow ledger is the authority:
 
 - Read `run_id`, task IDs, filescope, verify commands, and packet evidence from the active workflow run. Swarm packet reports and worktree refs are evidence, not merge approval.
 - Preserve task IDs and artifact refs in the final handoff (`workflow-worker` in Grimoire `agent-surface-specialists`). `dev-converge` is a consolidation procedure, not a separate workflow role.

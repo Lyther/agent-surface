@@ -65,7 +65,7 @@ Batch invariants:
 When the BOSS goal, worker report, docs, release text, PR text, or chat handoff claims `stable`, `production-ready`, `release-ready`, `deployment-ready`, `E2E passed`, `100% implemented`, `all features supported`, or an equivalent, require a scoped `verify-readiness` PASS or an explicitly equivalent real-run proof artifact that:
 
 - shows no open Critical/High design or security findings in scope (prefer `qa-trace` evidence);
-- carries real acceptance / `verify-prove` evidence for shipped paths when distribution or install is claimed;
+- carries real acceptance and clean-room shipped-artifact evidence for shipped paths when distribution or install is claimed;
 - carries discrimination evidence (`verify-test`), not coverage % alone, when "tests prove it" underwrites the claim;
 - names the exact scope, support matrix, real entry points, dependencies, artifacts or installed outputs, and unsupported/deferred/blocked paths.
 

@@ -857,7 +857,7 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".claude", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\ndescription: "[^"]+"\n---\n/);
     requireNotContains(path.join(".claude", "skills", "dev-feature", "SKILL.md"), /disable-model-invocation/);
     requireContains(path.join(".claude", "skills", "ops-nuke", "SKILL.md"), /disable-model-invocation: true/);
-    requireContains(path.join(".claude", "skills", "ops-docs", "SKILL.md"), /^---\nname: ops-docs\ndescription: "[^"]+"\n---\n/);
+    requireContains(path.join(".claude", "skills", "ops-docs", "SKILL.md"), /disable-model-invocation: true/);
     const claudeSettings = requireJson(path.join(".claude", "settings.json"));
     if (claudeSettings?.attribution?.commit !== "" || claudeSettings?.attribution?.pr !== "") {
       errors.push("Claude Code settings.json must disable commit and PR attribution");
@@ -866,12 +866,13 @@ export function validateGeneratedTarget(target, outputs) {
     // The companion files must be DELIVERED with the skill, which validateSkillResourceFidelity
     // checks against their sources for every target. Here: the body still points at one, so a
     // dangling reference in the shipped body is caught rather than only a missing file.
-    requireContains(path.join(".agents", "skills", "ops-swarm", "SKILL.md"), /references\/runtime-catalog\.md/);
+    requireContains(path.join(".agents", "skills", "qa-trace", "SKILL.md"), /references\/lenses-and-tooling\.md/);
+    requireContains(path.join(".agents", "skills", "ops-docs", "SKILL.md"), /references\/sop\.md/);
     requireContains(path.join(".agents", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(path.join(".agents", "skills", "dev-feature", "agents", "openai.yaml"), /allow_implicit_invocation: true/);
     requireContains(path.join(".agents", "skills", "ops-nuke", "SKILL.md"), /^---\nname: ops-nuke\n/);
     requireContains(path.join(".agents", "skills", "ops-nuke", "agents", "openai.yaml"), /allow_implicit_invocation: false/);
-    requireContains(path.join(".agents", "skills", "ops-docs", "agents", "openai.yaml"), /allow_implicit_invocation: true/);
+    requireContains(path.join(".agents", "skills", "ops-docs", "agents", "openai.yaml"), /allow_implicit_invocation: false/);
     requireContains(path.join(".codex", "agents", "explorer.toml"), /^name = "explorer"\n/);
     requireContains(path.join(".codex", "AGENTS.md"), /agent-surface global Codex rules/);
   } else if (target === "deepagents") {

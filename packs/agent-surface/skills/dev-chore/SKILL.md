@@ -101,9 +101,9 @@ Helper output is evidence, not a different ownership or completion model.
 - `ops-deps`: dependency capability, risk, maintenance, license, advisory, and lockfile review.
 - `qa-trace`: verify a suspected wrong premise, root cause, ownership path, race, or trust boundary before changing it.
 - `lint-python`, `lint-rust`, `lint-go`, `lint-typescript`, `lint-shell`, `lint-kernel`: touched-file checks.
-- `/dev-spec`, `verify-test`, `verify-edge`, `verify-performance`, `verify-prove`: specification and proof for the accepted behavior and real user path.
+- `dev-spec`, `verify-test`, `verify-edge`, `verify-performance`, `/verify-readiness`: specification, fault discrimination, and shipped-bit proof for the accepted behavior and real user path.
 - `qa-review`: independent broad review after implementation, never a substitute for this in-development loop.
-- `ops-swarm`: parallel read-only discovery when scopes are independent and synthesis stays with the current owner.
+- Parallel read-only discovery when scopes are independent and synthesis stays with the current owner.
 
 ## Workflow Mode
 
