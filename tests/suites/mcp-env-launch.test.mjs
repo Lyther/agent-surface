@@ -81,6 +81,24 @@ try {
   assert.equal(passthrough.status, 0);
   assert.equal(passthrough.stdout, "unset", "absent env-file leaves the environment unchanged");
 
+  // ---- an env-file that exists but cannot be read stops the launch ------
+  // A directory stands in for an unreadable file on every platform and for every user, root included.
+  assert.throws(() => loadEnvFile(dir), /cannot read env-file/, "a read failure other than a missing file is reported");
+  const startedMarker = "process.stdout.write('started')";
+  const unreadable = spawnSync(process.execPath, [launcher, "--as-env-file", dir, "--", process.execPath, "-e", startedMarker], { encoding: "utf8" });
+  assert.equal(unreadable.status, 2, "an unreadable env-file fails the launch");
+  assert.match(unreadable.stderr, /^mcp-env-launch: cannot read env-file /, unreadable.stderr);
+  assert.equal(unreadable.stdout, "", "the server never starts without the selected credentials");
+
+  // ---- a flag with no path is a launch error, not an unnamed file ------
+  assert.throws(() => parseLaunchArgs(["--as-env-file"]), /--as-env-file needs a path/);
+  assert.throws(() => parseLaunchArgs(["--as-env-file", "--", "cmd"]), /--as-env-file needs a path/);
+  assert.throws(() => parseLaunchArgs(["--as-env-file", "", "cmd"]), /--as-env-file needs a path/);
+  const noPath = spawnSync(process.execPath, [launcher, "--as-env-file", "--", process.execPath, "-e", startedMarker], { encoding: "utf8" });
+  assert.equal(noPath.status, 2, "a flag missing its path fails the launch");
+  assert.match(noPath.stderr, /^mcp-env-launch: --as-env-file needs a path/, noPath.stderr);
+  assert.equal(noPath.stdout, "", "nothing is launched when the arguments are malformed");
+
   // ---- the validated Node reaches the CHILD's PATH (whole-chain launch fix) ----
   assert.deepEqual(withRuntimePath({ PATH: "/usr/bin:/bin" }, "/opt/n/bin/node"), { PATH: `/opt/n/bin${path.delimiter}/usr/bin:/bin` }, "the running Node's directory is prepended to the child PATH");
   assert.deepEqual(withRuntimePath({}, "/opt/n/bin/node"), { PATH: "/opt/n/bin" }, "an absent PATH becomes just the Node directory");

@@ -9,8 +9,9 @@
 //   - `--as-env-file <path>` names the ONLY env-file loaded — the installer bakes the absolute path
 //     it resolved and validated, so there is no implicit cwd/home search (the launched process gets
 //     exactly the installer-selected credentials regardless of working directory). When absent or
-//     the file is missing, the command runs with the ambient environment unchanged. The flag is
-//     namespaced (not Node's native `--env-file`) so Node does not intercept it during bootstrap.
+//     the file is missing, the command runs with the ambient environment unchanged; a file that
+//     exists but cannot be read stops the launch. The flag is namespaced (not Node's native
+//     `--env-file`) so Node does not intercept it during bootstrap.
 //   - Everything after `--` is the real command line, launched verbatim.
 import { spawn } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
@@ -27,20 +28,32 @@ export function parseLaunchArgs(argv) {
   const rest = [];
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === "--as-env-file") { envFile = argv[i + 1] ?? null; i += 1; continue; }
+    if (arg === "--as-env-file") {
+      envFile = argv[i + 1];
+      if (!envFile || envFile === "--") throw new Error("--as-env-file needs a path");
+      i += 1;
+      continue;
+    }
     if (arg === "--") { rest.push(...argv.slice(i + 1)); break; }
     rest.push(arg);
   }
   return { envFile, command: rest[0] ?? null, args: rest.slice(1) };
 }
 
-// A missing or malformed file yields no variables; we never guess secret contents. Parsing goes
-// through Node's built-in parseEnv, the same reader the installer uses, so values round-trip
-// exactly (no shell-eval / `$`-expansion footguns).
+// A missing file yields no variables. Any other read failure throws, so a server never starts
+// silently without the credentials the installer selected. Parsing goes through Node's built-in
+// parseEnv, the same reader the installer uses, so values round-trip exactly (no shell-eval /
+// `$`-expansion footguns).
 export function loadEnvFile(file) {
   if (!file) return {};
-  try { return parseEnv(readFileSync(file, "utf8")); }
-  catch { return {}; }
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return {};
+    throw new Error(`cannot read env-file ${file}: ${error.message}`, { cause: error });
+  }
+  return parseEnv(text);
 }
 
 // The MCP config stores the real command with a literal `~/…`, but spawn() runs no shell and will
@@ -118,19 +131,26 @@ export function launchSpec(command, args, platform = process.platform, comSpec =
 // keeps the launcher's working directory (synapse derives project isolation from it). Signals are
 // forwarded and the child's exit status is propagated so the process tree settles cleanly.
 export function runLaunch(argv, { env = process.env, spawnFn = spawn, onExit = (code) => process.exit(code) } = {}) {
-  const { envFile, command, args } = parseLaunchArgs(argv);
-  if (!command) {
-    process.stderr.write("mcp-env-launch: no command given (expected: --as-env-file <path> -- <command> [args...])\n");
-    onExit(2);
-    return null;
-  }
   // Load ONLY the explicitly-selected env-file: the installer bakes the absolute --as-env-file it
   // resolved and validated, so the launched process gets exactly those credentials regardless of the
   // working directory. No implicit cwd/home search (which would depend on where the host launches).
+  let command;
+  let args;
+  let fileValues;
+  try {
+    const parsed = parseLaunchArgs(argv);
+    ({ command, args } = parsed);
+    if (!command) throw new Error("no command given (expected: --as-env-file <path> -- <command> [args...])");
+    fileValues = loadEnvFile(parsed.envFile);
+  } catch (error) {
+    process.stderr.write(`mcp-env-launch: ${error.message}\n`);
+    onExit(2);
+    return null;
+  }
   const spec = launchSpec(expandHome(command), args);
   const child = spawnFn(spec.file, spec.args, {
     stdio: "inherit",
-    env: withRuntimePath(mergedEnv(env, loadEnvFile(envFile))),
+    env: withRuntimePath(mergedEnv(env, fileValues)),
     ...spec.options,
   });
   const forwarded = ["SIGINT", "SIGTERM", "SIGHUP"];

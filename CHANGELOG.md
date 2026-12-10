@@ -157,6 +157,7 @@ Notable changes to agent-surface and its first-party MCP services. Format: [Keep
 
 ### Fixed
 
+- **MCP launches stop on an unreadable credential file** (`src/compiler/mcp-env-launch.mjs`) - `agent-surface-mcp-env` treated any failure to read its `--as-env-file`, such as a permission error, like a missing file and started the server without the selected credentials; a flag with no path was read as a file named `--`. Both now exit 2 with one `mcp-env-launch:` line on stderr. A missing file still runs the server with the ambient environment.
 - **MCP rebuilds keep the previous build on failure** (`src/compiler/mcp-build.mjs`) - `install:synapse` deleted `dist` before compiling, so a failed compile left `synapse-bridge` and `synapse-hook` pointing at nothing until the next good build. Both first-party MCPs now compile into `dist.next` and swap it in with renames once the compile succeeds; grimoire also stops carrying output from deleted sources.
 - **`ship-cicd` templates pinned by SHA** - the pre-commit hook and the `actions/checkout`, `upload-artifact` and `download-artifact` steps in the templates named movable tags; each now names a full commit SHA with its version in a comment.
 - **`ops-monitor` commands that never return** - `tail -f`, `docker compose logs -f`, `watch`, `top` and an interactive `exec` block a shell tool until it times out. The skill now defaults to bounded forms (`--since`, `--tail`, `timeout 60 ...`, `docker stats --no-stream`, `exec -T`) and points long watches at the host's background-task facility.
