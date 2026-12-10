@@ -149,6 +149,10 @@ export async function check() {
     if (targetsConfig.in_scope[name].install_supported && !implemented) {
       errors.push(`registry target marks install_supported without CLI adapter: ${name}`);
     }
+    // install refuses a buildOnly adapter, so the registry cannot call it installable, or the reverse.
+    if (implemented && targetsConfig.in_scope[name].install_supported === (targets[name].buildOnly === true)) {
+      errors.push(`registry install_supported disagrees with the adapter's buildOnly: ${name}`);
+    }
     if (implemented) {
       // renders records emitted target surface classes (not one-to-one source
       // directories). Producers, not hand-maintained adapter prose, are the

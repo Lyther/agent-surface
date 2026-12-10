@@ -152,6 +152,14 @@ try {
   const bogusRenders = sandbox.status(["check"]);
   assert.equal(bogusRenders.status, 1);
   assert.match(bogusRenders.stderr, /renders token not emitted by producer: bogus-token/);
+  for (const [name, installable] of [["codex-plugin", true], ["codex", false]]) {
+    const flipped = JSON.parse(targetsRegistryOriginal);
+    flipped.in_scope[name].install_supported = installable;
+    writeFileSync(targetsRegistryPath, `${JSON.stringify(flipped, null, 2)}\n`);
+    const disagreement = sandbox.status(["check"]);
+    assert.equal(disagreement.status, 1, `${name}: install_supported ${installable} fails check`);
+    assert.match(disagreement.stderr, new RegExp(`install_supported disagrees with the adapter's buildOnly: ${name}$`, "m"));
+  }
 } finally {
   writeFileSync(targetsRegistryPath, targetsRegistryOriginal);
 }
