@@ -2,7 +2,7 @@
 
 Controlled 4-arm ablation (`16 tasks × 2 reps × 4 arms = 128 trials`) comparing **no surface** (`none`), **rules-only** (`rules`), **development profile without Grimoire** (`dev`), and **development profile with live Grimoire MCP** (`dev-grimoire`) on OpenAI Codex CLI `0.173.0` backed by `gpt-6-luna`.
 
-> **Key result:** Adding the development surface raises pass rate from **25.0% (`8/32`, `none`)** to **34.4% (`11/32`, `rules`)** and **50.0% (`16/32`, `dev` and `dev-grimoire`)**. Both `dev` and `dev-grimoire` clear exact McNemar significance over `none` (`p = 0.0215` and `p = 0.0078` respectively, with `8` improvements and `0` regressions on `dev-grimoire vs none`), while `dev` and `dev-grimoire` tie at `16/32` overall (`p = 1.0000`).
+> **Key result:** Adding the development surface raises pass rate from **25.0% (`8/32`, `none`)** to **34.4% (`11/32`, `rules`)** and **50.0% (`16/32`, `dev` and `dev-grimoire`)**. Both `dev` and `dev-grimoire` clear uncorrected exact McNemar significance over `none` (`p = 0.0215` and `p = 0.0078` respectively; only `dev-grimoire` survives a Holm correction over the six contrasts, see §3; with `8` improvements and `0` regressions on `dev-grimoire vs none`), while `dev` and `dev-grimoire` tie at `16/32` overall (`p = 1.0000`).
 
 ---
 
@@ -56,6 +56,12 @@ Additional activation & efficiency notes:
 | `dev-grimoire` vs `dev` | `0.0 pp` | `[-12.5, +12.5]` pp | `(14, 14)` | `(dev-grimoire: 2, dev: 2)` | `1.0000` |
 
 `dev-grimoire` achieved **zero regressions** against `none` across all `32` matched trials (`8` wins, `0` losses, `p = 0.0078`), and `dev` went `9` wins to `1` loss (`p = 0.0215`). Against `rules`, both `dev` and `dev-grimoire` went `6` wins to `1` loss (`+15.6 pp`).
+
+Limits of this table:
+
+- The `p` values are uncorrected. A Holm correction over the six contrasts at α = 0.05 keeps only `dev-grimoire` vs `none` (`0.0078 ≤ 0.05/6`). `dev` vs `none` fails at the second step (`0.0215 > 0.05/5`).
+- McNemar treats the 32 pairs as independent, but each task contributes two repetitions. The task-cluster bootstrap intervals account for that clustering, and they exclude zero for `dev` and for `dev-grimoire` against `none`.
+- The run cannot be reproduced from tracked `evals/` at `main`. `evals/arms.py` has no `dev-grimoire` profile and pins `@openai/codex` `0.171.0`. Section 1 records local edits to `rules/` and a `developer_instructions` setting that tracked code does not set.
 
 ---
 

@@ -1,6 +1,6 @@
 # Workflow default: evidence ledger
 
-What backs the default route and the optional modes in the `boot-workflow` skill. A source counts here only when its existence, authors and headline figures were checked against the published abstract or page on 2026-11-21. That check does not re-run or audit any study. Every row carries the caveat that limits how far a routing rule may lean on it.
+What backs the default route and the optional modes, now in the "Development Modes" section of `rules/task.md` (first written into the `boot-workflow` skill, removed in #156). A source counts here only when its existence, authors and headline figures were checked against the published abstract or page on 2026-11-21. That check does not re-run or audit any study. Every row carries the caveat that limits how far a routing rule may lean on it.
 
 Kinds: measured study (M), vendor benchmark (V), vendor self-report (S).
 

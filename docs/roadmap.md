@@ -1,6 +1,6 @@
 # Runtime Refresh Roadmap
 
-Status: DESIGN READY FOR SCOPED IMPLEMENTATION; RT0.1 UPGRADE DONE; RT0.2 DISCOVERY DONE; RT1.1, RT1.2, RT2.0, RT2.1, RT2.2, RT2.4 AND RT3.2 IMPLEMENTED; RT3.1 DROPPED; RT4.1 DONE FOR THIS BATCH; RT4.2 DISTRIBUTED 2026-10-08; RT0.3 AND RT2.3 DEFERRED TO THE COMPUTER-USE EFFORT; ALL OTHER TASKS NOT STARTED
+Status: DESIGN READY FOR SCOPED IMPLEMENTATION; RT0.1 UPGRADE DONE; RT0.2 DISCOVERY DONE; RT1.1, RT1.2, RT2.0, RT2.1, RT2.4 AND RT3.2 IMPLEMENTED; RT2.2 RETIRED 2026-11-26; RT3.1 DROPPED; RT4.1 DONE FOR THIS BATCH; RT4.2 DISTRIBUTED 2026-10-08; RT0.3 AND RT2.3 DEFERRED TO THE COMPUTER-USE EFFORT; ALL OTHER TASKS NOT STARTED
 Date: 2026-09-28; last revised 2026-10-08
 Baseline: `3dbdbfe9c67fa7a95cf72a25280d2aa588782956`
 Inputs: [concept](context/concept-zero.md), [research](context/concept-zero-research.md), [architecture](architecture.md), [contract](contracts/runtime-refresh.md).
@@ -469,7 +469,7 @@ State: CLOSED 2026-11-23, stopped by the operator after qualification and pilots
 - codex (gpt-5.5) used the target skill on 15/18 should-trigger requests (dev-fix 6/6, qa-review 6/6, verify-test 3/6), on 0/18 near-miss requests, and used the right sibling on 17/18. droid (a Claude model) used the target on 0/27 should-trigger requests and a sibling on 4/18 near-miss requests.
 - No outcome comparison ran, so whether `dev-fix` improves fixes is unknown.
 
-Decision: ship trigger-form descriptions ("Use when ...") for `dev-fix`, `verify-test` and `qa-review`. Shipped in #142. The lab stays in the repo for later use.
+Decision: ship trigger-form descriptions ("Use when ...") for `dev-fix`, `verify-test` and `qa-review`. Shipped in `448ecaf`. The lab stays in the repo for later use.
 
 Program conclusions (operator, 2026-11-23). Evidence: USER_DECISION 2026-11-23; no new measurement backs any of them.
 1. To raise the chance that a model picks a skill or MCP on its own, the description should give the model a reason to choose the asset over ordinary work. As an illustration only, not a change to any skill: a `verify-test` description reading "Use when reviewing whether a test change made the suite pass by weakening an assertion, skipping a case, or replacing a real dependency" gives the model a reason to prefer it over plain test execution. The trigger form was never measured in a cohort (see the SQ1 findings above); that caveat stands.
@@ -667,7 +667,7 @@ Research the hosts the ledger left out: dsh, pool, qoder, the trae family, openh
 
 Files: the ledger's capability matrix; the architecture's SQ section.
 
-Exit: a matrix row for all 28 adapters, with sources.
+Exit: a matrix row for every target in `src/registry/targets.json`, with sources.
 
 #### SQ5.2 Existing-Tool Read
 
@@ -714,7 +714,7 @@ Exit: one documented default route and a list of alternatives. No skill is remov
 
 #### SQ6.1 Scenario Research
 
-State: DONE 2026-11-21; owned by the operator. The operator's two research reports were reconciled; the verified claims, with their caveats, are in `docs/workflow/evidence.md` on `feat/workflow-default-map`. Depends on: none. Covers: `OQ-SQ-01`, `N-SQ-07`.
+State: DONE 2026-11-21; owned by the operator. The operator's two research reports were reconciled; the verified claims, with their caveats, are in [`docs/workflow/evidence.md`](workflow/evidence.md). Depends on: none. Covers: `OQ-SQ-01`, `N-SQ-07`.
 
 The operator runs the research brief in the concept.
 
@@ -722,9 +722,9 @@ Exit: the operator's scenario → path → evidence table.
 
 #### SQ6.2 Workflow Map
 
-State: IMPLEMENTED 2026-11-21 on the local branch `feat/workflow-default-map`, unpushed: the default route and the signal-tagged optional modes are in `boot-workflow`, `ops-flow` and `workflow-orchestrator` point at them, and no skill is removed. Reviewed once with its findings fixed; `npm run check`, `check generated` and the install suite pass. The optional matched-task cohort has not run. Depends on: SQ6.1. Covers: `G-SQ-07`, `ADR-SQ6`.
+State: IMPLEMENTED. First landed in `boot-workflow` (`1c51105`, 2026-11-23). `boot-workflow` and `ops-flow` were removed in the four-layer refactor (`1b950df`, #156). The default mode, **standard**, and the optional modes now live in the "Development Modes" section of `rules/task.md`, which every target loads as an always-on rule. The optional matched-task cohort has not run. Depends on: SQ6.1. Covers: `G-SQ-07`, `ADR-SQ6`.
 
-As its own skill workflow, write the default route and the scenario-tagged alternatives into the workflow map that `boot-workflow` presents. Point the affected skills at it without removing any.
+Write the default route and the scenario-tagged alternatives in one place that every agent sees.
 
 Exit: a reviewed diff, and `npm run check` and `check generated` passing. An optional later cohort compares the default with one alternative on matched tasks.
 
