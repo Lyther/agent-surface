@@ -54,9 +54,9 @@ Planned and out-of-scope hosts are listed at the end of [docs/reference/targets.
 ## Four-layer model & `ab05` milestone
 
 - **Layer 1 (`rules/`)**: 8 concise always-on rules (`2,682` approximate tokens per `check:rules`) synced to every host that accepts rules.
-- **Layer 2 (`skills/`)**: 9 core model-invocable Agent Skills for high-frequency coding, debugging, kernel patch discipline, review, and coordination workflows.
+- **Layer 2 (`skills/`)**: 10 core model-invocable Agent Skills for high-frequency coding, debugging, refactoring, kernel patch discipline, review, and coordination workflows.
 - **Layer 3 (`commands/`)**: 11 committed explicit-only manual workflows (`disable-model-invocation` / explicit `$name` or `/name`), plus optional private command overlays.
-- **Layer 4 (`packs/` + `external/` via Grimoire)**: 29 first-party specialist skills (`packs/agent-surface/skills/`) and 15 indexed external packs served just-in-time over MCP instead of crowding startup catalogs.
+- **Layer 4 (`packs/` + `external/` via Grimoire)**: 30 first-party specialist skills (`packs/agent-surface/skills/`) and 15 indexed external packs served just-in-time over MCP instead of crowding startup catalogs.
 
 In a controlled 128-trial evaluation on OpenAI Codex `0.173.0` + `gpt-6-luna` (`16` tasks × `2` reps × `4` arms), the `dev` and `dev-grimoire` arms doubled task pass rate over baseline (**25.0% `8/32` (`none`) -> 34.4% `11/32` (`rules`) -> 50.0% `16/32` (`dev`, `p = 0.0215`) and `50.0%` `16/32` (`dev-grimoire`, `p = 0.0078`, 0 regressions)**). Full writeup: [docs/evals/ab05-codex-luna.md](docs/evals/ab05-codex-luna.md).
 

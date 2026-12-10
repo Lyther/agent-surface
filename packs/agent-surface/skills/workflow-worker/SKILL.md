@@ -5,11 +5,11 @@ description: "Use as the worker ledger playbook when executing tasks inside an a
 
 # Formal Workflow Worker Ledger (v3)
 
-Execute queued tasks inside an active `/workflow-orchestrator` run alongside `dev-feature` or `dev-fix`, record structured verification and blocker evidence, and advance the workflow ledger safely.
+Execute queued tasks inside an active `/workflow-orchestrator` run alongside `dev-feature`, `dev-fix`, `dev-refactor`, or `dev-chore`, record structured verification and blocker evidence, and advance the workflow ledger safely.
 
 ## Activation
 
-Use this playbook only when `.agent-surface/workflows/<run_id>/run.json` is active and `.agent-surface/workflows/<run_id>/boss.json` has `schema_version: "workflow.v3"`. Match the `worker` and `workflow.owner` field (and `--role` flag in `workflow apply`) to `boss.workflow.next_skill` (`dev-feature`, `dev-fix`, or `workflow-worker`).
+Use this playbook only when `.agent-surface/workflows/<run_id>/run.json` is active and `.agent-surface/workflows/<run_id>/boss.json` has `schema_version: "workflow.v3"`. Match the `worker` and `workflow.owner` field (and `--role` flag in `workflow apply`) to `boss.workflow.next_skill` (`dev-feature`, `dev-fix`, `dev-refactor`, `dev-chore`, or `workflow-worker`).
 
 ## Phase 1: Load & Validate Handoff
 
@@ -25,7 +25,7 @@ Process `run_state.active_task_ids` or explicit rework task IDs, otherwise tasks
 
 For each task:
 
-1. Implement within its narrowed `FILESCOPE` using `dev-feature` or `dev-fix`. A task may narrow `boss.filescope`, never widen it; if a task requires files outside batch `FILESCOPE`, mark it blocked with `type: ambiguous_spec` and let `workflow-judger` decide whether to RESPEC.
+1. Implement within its narrowed `FILESCOPE` using the dispatched skill (`dev-feature`, `dev-fix`, `dev-refactor`, or `dev-chore`). A task may narrow `boss.filescope`, never widen it; if a task requires files outside batch `FILESCOPE`, mark it blocked with `type: ambiguous_spec` and let `workflow-judger` decide whether to RESPEC.
 2. For `fix` tasks, capture regression proof (failing before the patch -> passing after, or recorded infeasibility exception with equivalent verification) under `evidence_refs`.
 3. Run each `verify` command and record `cmd`, `class`, and `exit_code` in `verify_results`, with `cwd`, `timeout_ms`, `started_at`, and `duration_ms` where known. Save command outputs reviewer needs under `.agent-surface/workflows/<run_id>/rounds/round-<round_id>/evidence/<task_id>/` and list them in `evidence_refs`.
 4. Self-audit before completing each task: confirm no hardcoded/fake returns, no test sabotage or weakened assertions outside authorized AC changes, all imports present in manifests, sad paths handled, and time/randomness injected where tests need control. Fold audit checks into `tasks_processed[].self_audit` (no separate self-critique file).
@@ -53,7 +53,7 @@ Stop the round cleanly:
 ## Phase 5: Write Artifact & Advance Ledger
 
 1. Read [references/worker-artifact.md](references/worker-artifact.md) for the exact v3 shape (covering completed + blocked tasks).
-2. Write the canonical `.agent-surface/workflows/<run_id>/rounds/round-<round_id>/worker.json` and root compatibility copy `.agent-surface/workflows/<run_id>/worker.json` using temp-file-and-rename. Copy `boss.workflow.run_id` into `workflow.run_id`, set `worker` and `workflow.owner` to the dispatched role (`dev-feature`, `dev-fix`, or `workflow-worker`), and set `workflow.next_skill = "workflow-reviewer"`.
+2. Write the canonical `.agent-surface/workflows/<run_id>/rounds/round-<round_id>/worker.json` and root compatibility copy `.agent-surface/workflows/<run_id>/worker.json` using temp-file-and-rename. Copy `boss.workflow.run_id` into `workflow.run_id`, set `worker` and `workflow.owner` to the dispatched role (`dev-feature`, `dev-fix`, `dev-refactor`, `dev-chore`, or `workflow-worker`), and set `workflow.next_skill = "workflow-reviewer"`.
 3. Before handing off to `workflow-reviewer`, advance the ledger with:
    `agent-surface workflow apply --role <worker-role> --run <run_id> --artifact .agent-surface/workflows/<run_id>/worker.json`
    Never hand-edit `run.json`, `events.ndjson`, or `current.json`. If the `agent-surface` CLI (`/workflow-orchestrator`) is absent, write the artifacts, skip `apply`, and report the ledger as not advanced.

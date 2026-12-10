@@ -69,7 +69,7 @@ Write the canonical `.agent-surface/workflows/<run_id>/rounds/round-<round_id>/r
   "target_task_ids": ["T7"],
   "diagnosis": { "type": "<category>", "evidence": [] },
   "next": {
-    "skill": "workflow-boss|dev-feature|dev-fix|workflow-worker|workflow-reviewer|workflow-judger|null",
+    "skill": "workflow-boss|dev-feature|dev-fix|dev-refactor|dev-chore|workflow-worker|workflow-reviewer|workflow-judger|null",
     "requires_human": false,
     "why": ""
   },
@@ -88,7 +88,7 @@ Write the canonical `.agent-surface/workflows/<run_id>/rounds/round-<round_id>/r
       "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
     ],
-    "next_skill": "workflow-boss|dev-feature|dev-fix|workflow-worker|workflow-reviewer|workflow-judger|null",
+    "next_skill": "workflow-boss|dev-feature|dev-fix|dev-refactor|dev-chore|workflow-worker|workflow-reviewer|workflow-judger|null",
     "requires_human": false
   }
 }
@@ -100,6 +100,6 @@ In chat, give only this summary; never repeat the JSON:
 RESCUE file: `.agent-surface/workflows/<run_id>/rescue.json`
 Decision: RESPEC|CONTEXT|PATCH|HUMAN
 Scope: task|batch  (targets: T7)
-Next: workflow-boss|dev-feature|dev-fix|workflow-worker|workflow-reviewer|workflow-judger|HUMAN
+Next: workflow-boss|dev-feature|dev-fix|dev-refactor|dev-chore|workflow-worker|workflow-reviewer|workflow-judger|HUMAN
 Reason: <short summary>
 ```

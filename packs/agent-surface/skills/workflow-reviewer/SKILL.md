@@ -155,7 +155,7 @@ Write the canonical `.agent-surface/workflows/<run_id>/rounds/round-<round_id>/r
       "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     ],
-    "next_skill": "workflow-boss|dev-feature|dev-fix|workflow-worker|workflow-judger|workflow-close"
+    "next_skill": "workflow-boss|dev-feature|dev-fix|dev-refactor|dev-chore|workflow-worker|workflow-judger|workflow-close"
   }
 }
 ```
@@ -166,6 +166,6 @@ In chat, give only this summary; never repeat the JSON:
 REVIEWER file: `.agent-surface/workflows/<run_id>/reviewer.json`
 Aggregate: PASS|REJECT|PARTIAL  (M/N tasks PASS)
 Per-task: T1 ✓  T2 ✓  T3 ✗  T4 deferred
-Next: workflow-boss|dev-feature|dev-fix|workflow-worker|workflow-judger|workflow-close
+Next: workflow-boss|dev-feature|dev-fix|dev-refactor|dev-chore|workflow-worker|workflow-judger|workflow-close
 Top issue: <short summary or none>
 ```

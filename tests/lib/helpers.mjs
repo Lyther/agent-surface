@@ -11,7 +11,7 @@ export const stripAiAttributionHook = path.join(root, "src", "hooks", "strip-ai-
 const opsServerCommandPath = path.join(root, "commands", "ops-server.md");
 export const hasLocalOpsServerCommand = existsSync(opsServerCommandPath);
 export const expectedCommandCount = 11 + Number(hasLocalOpsServerCommand);
-export const expectedSkillCount = 9;
+export const expectedSkillCount = 10;
 
 export function clineIdeUserDataRoot(product) {
   if (process.platform === "darwin") return path.join("Library", "Application Support", product);

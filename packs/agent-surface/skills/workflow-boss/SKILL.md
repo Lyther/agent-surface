@@ -38,14 +38,15 @@ Helpers; their output is evidence for `context_capsule`, AC, risk notes, and ver
 5. Choose one route for the whole batch; split mixed-route batches into separate runs, and pair worker runs with `workflow-worker` for v3 ledger updates.
    - `feature` → `dev-feature`
    - `fix` / `security-fix` → `dev-fix` when the finding is already verified
-   - `chore` / `refactor` → `dev-feature` (or `workflow-worker` with `/ops-clean` for structural cleanup/refactoring that invents no product behavior)
+   - `chore` → `dev-chore`, for bounded maintenance or an explicit in-development quality intervention (direction, reuse, duplicate ownership, disproportionate complexity/risk controls, UX completion) that invents no product behavior
+   - `refactor` → `dev-refactor`, for behavior-preserving restructuring
    - `audit` → `qa-trace` or `qa-review`
    - `docs`, `migration`, `ship`, `research` → classify the intent, then convert to a workflow-aware worker route (`workflow-worker`) or stop with `workflow.next_skill = null`
 6. When starting a fresh handoff, you may remove stale downstream role files (`worker.json`, `reviewer.json`, `judger.json`, `rescue.json`) before writing the new `boss.json`.
 7. Write the BOSS JSON to `.agent-surface/workflows/<run_id>/boss.json` and the canonical `.agent-surface/workflows/<run_id>/rounds/round-<round_id>/boss.json` (`round-000` for a new run), with every task in a `run_state` bucket. Use temp-file-and-rename for JSON writes.
 8. Advance the ledger with `agent-surface workflow apply --role workflow-boss --run <run_id> --artifact .agent-surface/workflows/<run_id>/rounds/round-<round_id>/boss.json`; apply appends the event, sets the `run.json` task state and next skill, and writes `current.json`. Needs the `agent-surface` CLI (`/workflow-orchestrator`); if it is absent, write the artifacts, skip the call, and report the ledger as not advanced.
 
-Role-file ownership is strict. BOSS owns its artifacts and creates the run; `workflow-worker` (executed alongside `dev-feature` or `dev-fix`) owns worker artifacts plus their evidence files; `workflow-reviewer`, `workflow-judger`, and `workflow-rescue` own their artifacts; each role owns its own ledger event. A role may read other role files but never edits, repairs, truncates, or rewrites them.
+Role-file ownership is strict. BOSS owns its artifacts and creates the run; `workflow-worker` (executed alongside `dev-feature`, `dev-fix`, `dev-refactor`, or `dev-chore`) owns worker artifacts plus their evidence files; `workflow-reviewer`, `workflow-judger`, and `workflow-rescue` own their artifacts; each role owns its own ledger event. A role may read other role files but never edits, repairs, truncates, or rewrites them.
 
 ### Phase 1: Requirements
 
@@ -178,7 +179,7 @@ Write the full BOSS JSON (v3) to `.agent-surface/workflows/<run_id>/boss.json`:
     "round_id": 0,
     "parent_artifact_hashes": [],
     "route": "feature|fix|chore|refactor|docs|audit|security-fix|migration|ship|research",
-    "next_skill": "dev-feature|dev-fix|workflow-worker|qa-trace|qa-review|workflow-reviewer|workflow-close|null"
+    "next_skill": "dev-feature|dev-fix|dev-refactor|dev-chore|workflow-worker|qa-trace|qa-review|workflow-reviewer|workflow-close|null"
   }
 }
 ```
@@ -189,6 +190,6 @@ In chat, give only this handoff; never repeat the JSON:
 BOSS file: `.agent-surface/workflows/<run_id>/boss.json`
 Route: feature|fix|chore|refactor|docs|audit|security-fix|migration|ship|research
 Tasks queued: N (T1..TN)
-Next: dev-feature|dev-fix|workflow-worker|qa-trace|qa-review|workflow-reviewer|workflow-close|null
+Next: dev-feature|dev-fix|dev-refactor|dev-chore|workflow-worker|qa-trace|qa-review|workflow-reviewer|workflow-close|null
 Goal: <1-line summary>
 ```
