@@ -13,31 +13,12 @@
         "type": "object",
         "required": [
           "source_dir",
-          "load_mode",
-          "scope",
           "install_scopes"
         ],
         "properties": {
           "source_dir": {
             "type": "string",
             "minLength": 1
-          },
-          "load_mode": {
-            "enum": [
-              "always_on",
-              "mixed_policy",
-              "catalog",
-              "on_demand",
-              "isolated_session",
-              "external_tool"
-            ]
-          },
-          "scope": {
-            "enum": [
-              "user",
-              "project",
-              "both"
-            ]
           },
           "install_scopes": {
             "type": "array",

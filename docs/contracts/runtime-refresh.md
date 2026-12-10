@@ -14,7 +14,7 @@ The optional `notices` extension is defined in `src/schemas/target-capabilities.
 
 Current owners remain:
 
-- `src/registry/targets.json` / `src/schemas/targets.schema.json`: public target ID, implementation/selection state, build/install availability and render tokens.
+- `src/registry/targets.json` / `src/schemas/targets.schema.json`: public target ID, the `planned` and `out_of_scope` lists, build/install availability and render tokens.
 - `src/registry/target-capabilities.json` / its existing schema: support, generation, scopes, evidence; the optional `notices` extend each existing record.
 - `src/registry/*-assets.json`, `rules.mjs`, `targets.mjs`: domain membership and selected producers. No reclassification in this batch.
 - `roots.mjs`, `render.mjs`, `targets.mjs`: actual paths and serialization. Metadata describes them but does not dynamically implement a path.
@@ -26,7 +26,7 @@ Current owners remain:
 
 A target key is a selector and manifest owner, not an editor brand. It has zero or more notices. A missing notice or native result means **unrecorded**, never active, safe, tested or unsupported by default.
 
-The target `status` enum is `implemented | planned`. Availability booleans and actual adapters must agree; planned entries without an adapter cannot be selected. Retired targets cannot be selected ([Selection](#selection-and-compatibility)).
+Availability booleans and actual adapters must agree; targets listed under `planned` have no adapter and cannot be selected. Retired targets cannot be selected ([Selection](#selection-and-compatibility)).
 
 A target key covers one set of native roots. Products, editions or generations that read the same roots share a key: the Kiro IDE and CLI share `~/.kiro`, Kimi Code's CLI and editor extension share `KIMI_CODE_HOME`, and Kilo's CLI and editor extensions read the same files. Ones that read different roots get separate keys, each writing only the roots its product reads. Trae therefore splits into `trae` (the international IDE: `~/.trae`, the documented `~/.trae-cn/agents`, and the per-OS `Trae` user-data directory for MCP), `trae-cn` (the CN IDE: `~/.trae-cn` and the `Trae CN` user-data directory) and `trae-cli` (Trae CLI 2.0: `~/.trae/traecli.toml`, `~/.trae/agents`, `~/.trae/rules`, and the `~/.trae/skills` and `~/.trae/references/rules` roots it shares with the international IDE). Keys whose products share a path co-own it under [Migration](#migration-consistency-and-recovery) step 2, and the split hands the former key's paths to their successors under step 3.
 

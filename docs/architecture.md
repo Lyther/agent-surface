@@ -155,7 +155,7 @@ The trial's domain/data track is **REQUIRED, satisfied by existing ownership**, 
 
 Domain/data: **REQUIRED**, because registry facts and install manifests persist identity/ownership. Interfaces: **REQUIRED**, because CLI selection, generated host formats and shared configuration cross boundaries. New database, network API, event transport and storage migration: **NOT_APPLICABLE**; this batch adds none.
 
-- **Target** identity is its existing registry key. `status`, build/install availability and rendered tokens remain owned by `targets.json`. An implemented legacy client is still `implemented`.
+- **Target** identity is its existing registry key. Build/install availability and rendered tokens remain owned by `targets.json`.
 - **Runtime metadata extension** belongs to that target's existing capability record. It names the actual component, upstream lifecycle and recommendation. No copy of `renders`, default service sets or native path functions is added.
 - **Lifecycle notice** is a stable code, source and scoped applicability record. It is documentation-backed state, not proof of exploitation, a timer-driven migration or a client-version comparator.
 - **Qualification** is a dated result tied to one surface, component/version, platform, scope and scenario. Not-run/blocked results are not empty successes; source-contract evidence does not inherit a task's authority.

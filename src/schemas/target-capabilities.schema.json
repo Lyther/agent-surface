@@ -3,14 +3,9 @@
   "title": "agent-surface target capability registry",
   "type": "object",
   "required": [
-    "reviewed_at",
     "targets"
   ],
   "properties": {
-    "reviewed_at": {
-      "type": "string",
-      "format": "date"
-    },
     "targets": {
       "type": "object",
       "minProperties": 1,

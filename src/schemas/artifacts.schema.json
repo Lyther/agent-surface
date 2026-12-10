@@ -3,8 +3,7 @@
   "title": "agent-surface artifacts registry",
   "type": "object",
   "required": [
-    "source_types",
-    "canonical_skill_rule"
+    "source_types"
   ],
   "properties": {
     "source_types": {
@@ -25,10 +24,6 @@
           "schemas"
         ]
       }
-    },
-    "canonical_skill_rule": {
-      "type": "string",
-      "minLength": 1
     }
   },
   "additionalProperties": false

@@ -10,6 +10,5 @@
     "plugins",
     "external",
     "schemas"
-  ],
-  "canonical_skill_rule": "A safe reusable procedure is a vanilla Agent Skill and is model-invocable by default. Only explicitly manual, high-impact workflows remain commands."
+  ]
 }

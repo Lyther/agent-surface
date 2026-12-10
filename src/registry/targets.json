@@ -1,7 +1,6 @@
 {
   "in_scope": {
     "claude-code": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -13,7 +12,6 @@
       ]
     },
     "codex": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -25,7 +23,6 @@
       ]
     },
     "deepagents": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -37,7 +34,6 @@
       ]
     },
     "goose": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -48,7 +44,6 @@
       ]
     },
     "grok-build": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -60,7 +55,6 @@
       ]
     },
     "dsh": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -69,7 +63,6 @@
       ]
     },
     "pi": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -80,7 +73,6 @@
       ]
     },
     "pool": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -91,7 +83,6 @@
       ]
     },
     "cline": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -105,7 +96,6 @@
       ]
     },
     "kilo": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -119,7 +109,6 @@
       ]
     },
     "kimi-code": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -131,7 +120,6 @@
       ]
     },
     "qoder": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -144,7 +132,6 @@
       ]
     },
     "qwen-code": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -157,7 +144,6 @@
       ]
     },
     "kiro": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -170,7 +156,6 @@
       ]
     },
     "antigravity": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -180,7 +165,6 @@
       ]
     },
     "antigravity-cli": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -193,7 +177,6 @@
       ]
     },
     "opencode": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -206,7 +189,6 @@
       ]
     },
     "vscode": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -217,7 +199,6 @@
       ]
     },
     "cursor": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -231,7 +212,6 @@
       ]
     },
     "droid": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -244,7 +224,6 @@
       ]
     },
     "copilot": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -256,7 +235,6 @@
       ]
     },
     "trae": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -268,7 +246,6 @@
       ]
     },
     "trae-cn": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -280,7 +257,6 @@
       ]
     },
     "trae-cli": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -292,7 +268,6 @@
       ]
     },
     "zed": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -303,7 +278,6 @@
       ]
     },
     "codex-plugin": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": false,
       "renders": [

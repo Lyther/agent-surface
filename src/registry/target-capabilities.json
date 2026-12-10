@@ -1,5 +1,4 @@
 {
-  "reviewed_at": "2026-08-31",
   "targets": {
     "claude-code": {
       "summary": "Claude Code supports Agent Skills, imported instruction files, subagents, and MCP; agent-surface generates canonical auto-invocable skills plus explicit-only high-impact workflows, an always-on rules document that CLAUDE.md imports, subagents, first-party MCP wiring (Synapse + Grimoire), and external skills.",

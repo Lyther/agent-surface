@@ -573,9 +573,6 @@ export function checkSourceKinds(sourceKindsConfig, artifactsConfig, errors) {
     if (!Array.isArray(policy.install_scopes) || policy.install_scopes.length === 0) {
       errors.push(`source kind ${name} must declare at least one install scope`);
     }
-    if (policy.scope === "project" && policy.install_scopes.includes("user")) {
-      errors.push(`source kind ${name} is project scope but declares user install scope`);
-    }
   }
 
   for (const [targetName, adapter] of Object.entries(targets)) {
