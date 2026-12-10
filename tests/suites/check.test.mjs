@@ -157,27 +157,6 @@ try {
 }
 assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 
-// SUBSTITUTE_JUSTIFICATION
-// - substitute: one malformed legacy-owned registry value in the disposable checkout
-// - replaces: a historical ownership typo that would otherwise require corrupting a real release registry
-// - necessity: schema rejection requires a deterministic invalid value, which the disposable checkout keeps out of the shared one
-// - real-option: the production check command and real registry loader are used; only the invalid input is controlled
-// - proof-limit: proves structural validation, not the later filesystem cleanup operation
-// - real-proof: tests/suites/install.test.mjs exercises real retired-target cleanup on a disposable filesystem
-const legacyOwnedPath = path.join(sandbox.root, "src", "registry", "legacy-owned.json");
-const legacyOwnedOriginal = readFileSync(legacyOwnedPath, "utf8");
-try {
-  const malformedLegacyOwned = JSON.parse(legacyOwnedOriginal);
-  malformedLegacyOwned.files[0].output = 17;
-  writeFileSync(legacyOwnedPath, `${JSON.stringify(malformedLegacyOwned, null, 2)}\n`);
-  const malformedLegacy = sandbox.status(["check"]);
-  assert.equal(malformedLegacy.status, 1);
-  assert.match(`${malformedLegacy.stdout}${malformedLegacy.stderr}`, /src\/registry\/legacy-owned\.json/);
-} finally {
-  writeFileSync(legacyOwnedPath, legacyOwnedOriginal);
-}
-assert.equal(sandbox.run(["check"]).trim(), "check: ok");
-
 const optionalServicesPath = path.join(sandbox.root, "src", "registry", "optional-services.json");
 const optionalServicesOriginal = readFileSync(optionalServicesPath, "utf8");
 try {

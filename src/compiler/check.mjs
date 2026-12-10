@@ -52,7 +52,6 @@ export const registrySchemaFiles = [
   { schema: "asset-category.schema.json", file: "src/registry/development-assets.json" },
   { schema: "asset-category.schema.json", file: "src/registry/cybersecurity-assets.json" },
   { schema: "asset-category.schema.json", file: "src/registry/private-secret.json" },
-  { schema: "legacy-owned.schema.json", file: "src/registry/legacy-owned.json" },
 ];
 
 export const workflowFixtureFiles = [

@@ -73,7 +73,7 @@ mcps/        - First-party MCP services (synapse, grimoire)
 src/
   cli.mjs    - CLI entrypoint (`agent-surface`)
   compiler/  - Source readers, target adapters, renderers, installer, merge, checks, doctor
-  registry/  - Target, capability, asset-category, optional-service, legacy-owned, and source-kind policy
+  registry/  - Target, capability, asset-category, optional-service, and source-kind policy
   schemas/   - JSON schemas for registries, targets, and workflow artifacts
   hooks/     - Commit-message hook that strips AI attribution (install: CONTRIBUTING.md)
 docs/        - Documentation index (`docs/README.md`), architecture, roadmap, evals, references, runbooks, and `docs/adapters/`

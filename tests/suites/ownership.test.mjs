@@ -258,57 +258,6 @@ try {
     assert.doesNotMatch(broken.out, /UNOWNED_DESTINATION/, "an incomplete claim set reports no unowned files");
   }
 
-  // Claim sources: a legacy-listed nested manifest (Copilot's pre-146d8e8 user root) records what
-  // that release wrote, rebased to the nested manifest's root, and cleaning the nested manifest up
-  // never removes what it recorded. The moved document's old path goes only because
-  // src/registry/legacy-owned.json lists it; the path nothing else claims survives.
-  // SUBSTITUTE_JUSTIFICATION
-  // - substitute: a hand-written nested manifest in the pre-146d8e8 layout and the files it records
-  // - replaces: a profile last installed by an agent-surface release older than 146d8e8
-  // - necessity: running that release needs a separate checkout and install
-  // - real-option: the shipped legacy-owned.json entries and the real planner and apply run unchanged
-  // - proof-limit: proves handling of that layout, not every historical manifest variant
-  // - real-proof: the RT2.0 review upgraded a home installed by the pre-146d8e8 release cleanly
-  {
-    const dest = path.join(scratch, "copilot-legacy");
-    const plan = install(["--target", "copilot", "--scope", "user", "--dest", dest, "--dry-run"]);
-    const planned = plan.out.split("\n").map((line) => line.trim())
-      .find((line) => line.endsWith(`prompts${path.sep}agent-surface.instructions.md <- rules/*.md`))
-      ?.split(" <- ")[0];
-    assert.ok(planned, plan.out);
-    const nestedRoot = path.dirname(path.dirname(planned));
-    const nestedManifest = path.join(nestedRoot, ".agent-surface", "copilot-manifest.json");
-    // The paths that release actually wrote: its instruction document under Code/User/instructions,
-    // and one more that only its nested manifest records.
-    const historicalRecord = path.join("instructions", "agent-surface-copilot.instructions.md");
-    const historicalReference = path.join("instructions", "references", "rules", "10-python.md");
-    const retiredRecord = path.join("instructions", "retired-copilot.instructions.md");
-    mkdirSync(path.join(dest, nestedRoot, path.dirname(historicalReference)), { recursive: true });
-    mkdirSync(path.join(dest, path.dirname(nestedManifest)), { recursive: true });
-    writeFileSync(path.join(dest, nestedManifest), `${JSON.stringify({
-      target: "copilot",
-      managed: [
-        { target: "copilot", source: "rules/*.mdc", output: historicalRecord },
-        { target: "copilot", source: "rules/10-python.mdc", output: historicalReference },
-        { target: "copilot", source: "rules/*.mdc", output: retiredRecord },
-      ],
-    })}\n`);
-    writeFileSync(path.join(dest, nestedRoot, historicalRecord), "instructions from an older copilot install\n");
-    writeFileSync(path.join(dest, nestedRoot, historicalReference), "a scoped reference from an older copilot install\n");
-    writeFileSync(path.join(dest, nestedRoot, retiredRecord), "retired by an older copilot install\n");
-    const live = install(["--target", "copilot", "--scope", "user", "--dest", dest]);
-    assert.equal(live.code, 0, live.out);
-    assert.match(read(dest, planned), /^applyTo: "\*\*"$/m, "the upgrade writes the document in the folder VS Code reads");
-    for (const [record, label] of [[historicalRecord, "document"], [historicalReference, "scoped reference"]]) {
-      assert.ok(
-        !existsSync(path.join(dest, nestedRoot, record)),
-        `the old instruction ${label} is listed in legacy ownership, so the upgrade removes it`,
-      );
-    }
-    assert.ok(!existsSync(path.join(dest, nestedManifest)), "the legacy nested manifest itself is cleaned up");
-    assert.equal(read(dest, path.join(nestedRoot, retiredRecord)), "retired by an older copilot install\n", "a nested claim never authorizes a removal");
-  }
-
   // Step 3, key split: the pre-split trae target also wrote the CN IDE's ~/.trae-cn/user_rules and the
   // CLI's ~/.trae/traecli.toml. trae keeps each path and server claimed and untouched until trae-cn's
   // or trae-cli's own manifest claims it, then lets go of it without removing or pruning it.
@@ -676,19 +625,15 @@ try {
     assert.ok(!existsSync(path.join(dest, ".cursor", "skills", "ops-docs")), "the refused run wrote no general skill");
   }
 
-  // A manifest directory that cannot be listed or searched, or a legacy nested manifest whose
-  // directory cannot be searched, blocks the plan with MANIFEST_UNREADABLE instead of a bare
-  // filesystem error. A directory that lists but cannot be searched blocks even with no manifest in
-  // it, since the run could not write its own there.
+  // A manifest directory that cannot be listed or searched blocks the plan with MANIFEST_UNREADABLE
+  // instead of a bare filesystem error. A directory that lists but cannot be searched blocks even
+  // with no manifest in it, since the run could not write its own there.
   {
     const dest = path.join(scratch, "unreadable-claims");
-    const nested = path.join(dest, ".config", "Code", "User");
     mkdirSync(path.join(dest, ".agent-surface"), { recursive: true });
-    mkdirSync(path.join(nested, ".agent-surface"), { recursive: true });
     const locked = [
       [path.join(dest, ".agent-surface"), 0o000, /^install blocked: .*: MANIFEST_UNREADABLE: \.agent-surface cannot be listed \(EACCES\); /m],
       [path.join(dest, ".agent-surface"), 0o444, /^install blocked: .*: MANIFEST_UNREADABLE: \.agent-surface cannot be searched \(EACCES\); /m],
-      [nested, 0o000, /^install blocked: .*: MANIFEST_UNREADABLE: \.config\/Code\/User\/\.agent-surface\/vscode-manifest\.json cannot be checked \(EACCES\); /m],
     ];
     for (const [directory, mode, line] of locked) {
       chmodSync(directory, mode);
