@@ -24,7 +24,7 @@ import { assertJsonPropertyType, isMcpLauncherCommand, MCP_ENV_LAUNCH_SCRIPT, mc
 import { pinnedNodePath } from "./mcp-shims.mjs";
 import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
-import { assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
+import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin } from "./roots.mjs";
 import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
 import { argValue, fail, isPathInside, isSafeRelativePath, isSafeTargetName, splitArgValues, uniqueStrings } from "./util.mjs";
@@ -151,6 +151,7 @@ export async function install(args) {
   // category-filtered run wires (an `--category external` skills install writes no MCP config at
   // all), and provisioning a server nobody is wiring would block the run over an irrelevant gap.
   const provisioning = resolveProvisioning({ serviceEntries: wiredServiceEntries(plans, credentials.serviceEntries), args });
+  const packProvisioning = await selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps });
 
   // The apply phase plans against resolved launcher paths; a plan built without them reads as a
   // config merge on an unchanged profile (the preview counted 22 merges where apply wrote none).
@@ -199,6 +200,7 @@ export async function install(args) {
   for (const item of rootBlocks(plans)) console.log(`install blocked: ${item}`);
   printCredentialPlan(credentials);
   printProvisioningPlan(provisioning);
+  printOptionalPackWarnings(packProvisioning);
   if (runBlocker) console.log(`install blocked: ${runBlocker}`);
   if (credentialBlocker) console.log(`install blocked: ${credentialBlocker}`);
   if (dryRun && applyDecision.kind === "block") {
@@ -594,6 +596,35 @@ function printProvisioningPlan(provisioning) {
   if (provisioning.status.length === 0) return; // no provisioned MCP service selected
   console.log("mcp prerequisites:");
   for (const line of formatProvisioningPlan(provisioning.status)) console.log(line);
+}
+
+async function selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps }) {
+  if (noMcps) return [];
+  if (categoryFilter && !fullProfile && !categoryFilter.has("external") && selectedAssetCategories(categoryFilter).size === 0) {
+    return [];
+  }
+  const registry = await readOptionalServices();
+  const categories = await readAssetCategories();
+  const selection = { mode: "install", categoryFilter, fullProfile };
+  return Object.entries(registry.services)
+    .filter(([, service]) => service.kind === "source-pack" && service.provisioning)
+    .filter(([id]) => assetCategoryAllowed(selection, assetCategoryFor(categories, "services", id)));
+}
+
+function printOptionalPackWarnings(packEntries) {
+  if (packEntries.length === 0) return;
+  const status = provisioningStatus(packEntries);
+  for (const service of status) {
+    const entry = packEntries.find(([id]) => id === service.id)?.[1];
+    const declared = entry?.provisioning?.prerequisites ?? [];
+    for (const prereq of service.prerequisites) {
+      if (prereq.satisfied) continue;
+      const spec = declared.find((item) => item.id === prereq.id);
+      const cli = spec?.detect?.command ?? prereq.id;
+      const where = entry?.path ? ` (build from ${entry.path})` : "";
+      console.log(`warning: ${service.id}: optional CLI \`${cli}\` not found on PATH${where}`);
+    }
+  }
 }
 
 // Ask once (interactive only) before running any recipe. Names sources + elevation; never a secret.

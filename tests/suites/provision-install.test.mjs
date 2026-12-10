@@ -367,6 +367,44 @@ try {
     assert.equal(path.basename(launched), "openosint-mcp", "the resolved launch binary is openosint-mcp");
     assert.ok(existsSync(launched), "the resolved launch path exists on disk");
   }
+
+  // ---- open-code-review optional `ocr` CLI: warn without blocking or auto-installing ----
+  {
+    const ocrHome = path.join(dir, "ocr-home");
+    const ocrDest = path.join(dir, "ocr-proj");
+    mkdirSync(ocrHome, { recursive: true });
+    mkdirSync(ocrDest, { recursive: true });
+    const runDsh = (extraArgs, extraEnv = {}) => spawnSync(
+      process.execPath,
+      [cli, "install", "--target", "dsh", "--dest", ocrDest, ...extraArgs],
+      { encoding: "utf8", env: { PATH: "/usr/bin:/bin", HOME: ocrHome, USERPROFILE: ocrHome, ...extraEnv } },
+    );
+
+    const externalOnly = runDsh(["--category", "external", "--dry-run"]);
+    assert.equal(externalOnly.status, 0, externalOnly.stderr);
+    assert.doesNotMatch(externalOnly.stdout, /open-code-review.*ocr/, "non-development external install does not select open-code-review");
+
+    const noMcpsDev = runDsh(["--category", "development", "--no-mcps", "--dry-run"]);
+    assert.equal(noMcpsDev.status, 0, noMcpsDev.stderr);
+    assert.doesNotMatch(noMcpsDev.stdout, /open-code-review.*ocr/, "--no-mcps skips PATH detection");
+
+    const missingOcr = runDsh(["--category", "development", "--dry-run"]);
+    assert.equal(missingOcr.status, 0, `missing optional ocr must stay non-blocking: ${missingOcr.stderr}`);
+    assert.match(missingOcr.stdout, /^warning: open-code-review: optional CLI `ocr` not found on PATH \(build from external\/open-code-review\)$/m);
+    assert.doesNotMatch(missingOcr.stdout, /provisioning: (ok|FAILED)/, "missing ocr never triggers provisioning execution");
+
+    const everythingMissingOcr = runDsh(["--category", "everything", "--dry-run"]);
+    assert.equal(everythingMissingOcr.status, 0, `everything profile missing ocr stays non-blocking: ${everythingMissingOcr.stderr}`);
+    assert.match(everythingMissingOcr.stdout, /^warning: open-code-review: optional CLI `ocr` not found on PATH \(build from external\/open-code-review\)$/m);
+
+    const stubBin = path.join(dir, "ocr-bin");
+    mkdirSync(stubBin, { recursive: true });
+    const stubName = process.platform === "win32" ? "ocr.cmd" : "ocr";
+    writeFileSync(path.join(stubBin, stubName), process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\n", { mode: 0o755 });
+    const withOcr = runDsh(["--category", "development", "--dry-run"], { PATH: `${stubBin}${path.delimiter}/usr/bin:/bin` });
+    assert.equal(withOcr.status, 0, withOcr.stderr);
+    assert.doesNotMatch(withOcr.stdout, /open-code-review.*ocr/, "present ocr suppresses the missing-CLI warning");
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

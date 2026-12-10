@@ -260,13 +260,25 @@
       "include_skills": [
         "open-code-review-delegate"
       ],
+      "provisioning": {
+        "prerequisites": [
+          {
+            "id": "ocr",
+            "kind": "tool",
+            "optional": true,
+            "detect": {
+              "command": "ocr"
+            }
+          }
+        ]
+      },
       "local_wiring": [
         "Not emitted to runtime skill roots by default.",
         "Served just-in-time by Grimoire as open-code-review:open-code-review-delegate."
       ],
       "notes": [
         "Apache-2.0 (github.com/alibaba/open-code-review). Only open-code-review-delegate is indexed via include_skills; qa-review stays the native review skill.",
-        "The delegate drives the `ocr` CLI (build it from the pinned revision; it is not an MCP service) for deterministic file selection and rule resolution. `ocr delegate` needs no model backend or API key; its preview and rule commands were qualified against the pinned revision."
+        "The delegate drives the `ocr` CLI (build it from the pinned revision; it is not an MCP service) for deterministic file selection and rule resolution. `ocr delegate` needs no model backend or API key; its preview and rule commands were qualified against the pinned revision. `install` checks for `ocr` on PATH when development assets are selected and prints a non-blocking warning without auto-installing it."
       ]
     },
     "no-ai-slop": {
