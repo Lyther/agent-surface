@@ -152,8 +152,8 @@ planHas(clineUserMcpPlan, [
 ], "cline user mcps");
 planLacks(clineUserMcpPlan, [
   /\.cline\/mcp\.json/,
-  /(Cursor|Windsurf)\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP/,
-], "cline user mcps without Cline in Cursor or Windsurf");
+  /Cursor\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP/,
+], "cline user mcps without Cline in Cursor");
 rmSync(clineUserMcpDest, { recursive: true, force: true });
 
 const kiloRuleNames = ["code", "core", "git", "hitl", "repository", "task", "test", "tool"];
@@ -1200,7 +1200,6 @@ assert.doesNotMatch(clineUserScope.stdout, /dev-feature|ops-nuke|agents\/explore
 assert.match(clineUserScope.stdout, /\.cline\/data\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
 assert.match(clineUserScope.stdout, /Code\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
 assert.match(clineUserScope.stdout, /Cursor\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
-assert.match(clineUserScope.stdout, /Windsurf\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
 assert.match(clineUserScope.stdout, /Devin\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
 const clineDevelopmentUserScope = status(
   ["install", "--target", "cline", "--scope", "user", "--category", "development", "--dry-run"],
@@ -1631,11 +1630,10 @@ for (const scope of ["user", "project"]) {
     const presentPlan = plan(present);
     assert.match(presentPlan, added("Code"));
     assert.match(presentPlan, added("Devin"));
-    assert.doesNotMatch(presentPlan, added("Windsurf"), "the legacy Windsurf route stays separate");
     assert.doesNotMatch(presentPlan, added("Cursor"), "extension storage outlives an uninstall, so it is not a signal");
 
     const strayDest = path.join(guardRoot, "stray");
-    const stray = path.join(strayDest, perEditor("Windsurf"));
+    const stray = path.join(strayDest, perEditor("Cursor"));
     mkdirSync(path.dirname(stray), { recursive: true });
     mkdirSync(path.join(strayDest, ".agent-surface"), { recursive: true });
     writeFileSync(stray, `${JSON.stringify({ mcpServers: { existing: { command: "keep" }, grimoire: { command: "old" }, synapse: { command: "old" } } }, null, 2)}\n`);
@@ -1643,14 +1641,14 @@ for (const scope of ["user", "project"]) {
       target: "cline",
       scope: "user",
       managed: [],
-      config_entries: [{ path: perEditor("Windsurf"), format: "mcpServers", ids: ["grimoire", "synapse"] }],
+      config_entries: [{ path: perEditor("Cursor"), format: "mcpServers", ids: ["grimoire", "synapse"] }],
     }, null, 2)}\n`);
-    assert.match(plan(strayDest, []), new RegExp(`${escaped(perEditor("Windsurf"))} MCP -= grimoire, synapse`));
+    assert.match(plan(strayDest, []), new RegExp(`${escaped(perEditor("Cursor"))} MCP -= grimoire, synapse`));
     run(["install", "--target", "cline", "--scope", "user", "--dest", strayDest]);
     assert.deepEqual(JSON.parse(readFileSync(stray, "utf8")).mcpServers, { existing: { command: "keep" } }, "only the owned servers leave the stray file");
     assert.equal(existsSync(path.join(strayDest, clineIdeUserDataRoot("Devin"))), false, "without Cline in Devin, an install creates no Devin user data");
     const strayManifest = JSON.parse(readFileSync(path.join(strayDest, ".agent-surface", "cline-manifest.json"), "utf8"));
-    assert.ok(!strayManifest.config_entries.some((entry) => entry.path === perEditor("Windsurf")), "the pruned route is no longer claimed");
+    assert.ok(!strayManifest.config_entries.some((entry) => entry.path === perEditor("Cursor")), "the pruned route is no longer claimed");
   } finally {
     rmSync(guardRoot, { recursive: true, force: true });
   }
@@ -2503,7 +2501,7 @@ assert.equal([...packedPaths].some((file) => file.startsWith(".agent-surface/"))
 {
   const projectCwd = mkdtempSync(path.join(os.tmpdir(), "agent-surface-all-project-"));
   try {
-    const pinnedHomeOnly = ["antigravity", "antigravity-cli", "codex", "cursor", "trae", "trae-cli", "trae-cn", "vscode"];
+    const pinnedHomeOnly = ["antigravity-cli", "codex", "cursor", "trae", "trae-cli", "trae-cn", "vscode"];
     const homeOnlyTargets = Object.keys(targets).filter((target) => targets[target].installRoot?.homeOnly === true).sort();
     assert.deepEqual(homeOnlyTargets, pinnedHomeOnly, "the home-only set changes on purpose, with this list");
     const implicit = status(["install", "--target", "all", "--dry-run"], { cwd: projectCwd });

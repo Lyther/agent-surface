@@ -475,26 +475,6 @@
         "Apache-2.0 (github.com/docker/skills). Container builds, Compose patterns, Sandboxes, destructive guardrails, and Docker agent packaging served on demand."
       ]
     },
-    "codex-redteam-mode": {
-      "status": "required",
-      "source_url": "https://github.com/chAng-L19/codex-redteam-mode",
-      "path": "external/codex-redteam-mode",
-      "commit": "cd8db548fd379d67fe6ec74e382ce7c101ca603f",
-      "kind": "source-pack",
-      "optional": false,
-      "index_root": "agents/skills",
-      "served_by": [
-        "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as codex-redteam-mode:redteam-boundary-policy."
-      ],
-      "notes": [
-        "Required compact operational-boundary skill for durable red-team workflows, served just-in-time by Grimoire.",
-        "The upstream project removed its former routing and detail-pack cards; HackSkills remains the just-in-time source for detailed offensive methods."
-      ]
-    },
     "hack-skills": {
       "status": "required",
       "source_url": "https://github.com/yaklang/hack-skills",

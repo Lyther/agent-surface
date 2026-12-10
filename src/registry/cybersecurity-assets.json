@@ -4,7 +4,6 @@
   "commands": [],
   "subagents": [],
   "services": [
-    "codex-redteam-mode",
     "fenjing",
     "hack-skills",
     "openosint",

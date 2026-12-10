@@ -155,15 +155,6 @@
         "mcps"
       ]
     },
-    "antigravity": {
-      "build_supported": true,
-      "install_supported": true,
-      "renders": [
-        "skills",
-        "commands-as-workflows",
-        "external"
-      ]
-    },
     "antigravity-cli": {
       "build_supported": true,
       "install_supported": true,
@@ -276,14 +267,6 @@
         "external",
         "mcps"
       ]
-    },
-    "codex-plugin": {
-      "build_supported": true,
-      "install_supported": false,
-      "renders": [
-        "plugins",
-        "skills"
-      ]
     }
   },
   "planned": [
@@ -293,6 +276,7 @@
     "warp"
   ],
   "out_of_scope": [
+    "antigravity",
     "gemini-cli",
     "iflow-cli",
     "roo-code",

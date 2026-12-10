@@ -110,7 +110,6 @@ const FALLBACK_DOMAINS: readonly string[] = [
 // installations advertise their domain within Codex's 250-character summary cap.
 export const PACK_DOMAIN_LABELS: Record<string, readonly string[]> = {
   "hack-skills": ["security"],
-  "codex-redteam-mode": ["security"],
   "rev-skills": ["reverse engineering"],
   "docker-skills": ["Docker"],
   "supabase-agent-skills": ["Postgres/Supabase"],

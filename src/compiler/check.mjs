@@ -17,7 +17,7 @@ import { vsCodeUserRoot, zedInstructionPath } from "./roots.mjs";
 import { readRules } from "./rules.mjs";
 import { readPackSkills, readSkills } from "./skills.mjs";
 import { readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
-import { CODEX_PLUGIN_NAME, CODEX_PLUGIN_SCHEMA, generatedOutputMinimums, producerEmitsFor, ruleFileName, sourceKindPolicy, targetOutputs, targetProducers, targets } from "./targets.mjs";
+import { generatedOutputMinimums, producerEmitsFor, ruleFileName, sourceKindPolicy, targetOutputs, targetProducers, targets } from "./targets.mjs";
 import { argValue, exists, fail, isSafeTargetName } from "./util.mjs";
 
 export const commandMetadataFields = new Set(["name", "aliases", "phase", "description"]);
@@ -25,7 +25,7 @@ export const skillMetadataFields = new Set(["name", "description", "license", "c
 
 export const commandPrefixes = new Set(["arch", "boot", "dev", "lint", "ops", "qa", "ship", "verify", "workflow"]);
 
-export const commandPhases = new Set(["observe", "decide", "build", "verify", "review", "arbitrate", "ship", "improve", "bootstrap", "game", "misc"]);
+export const commandPhases = new Set(["observe", "decide", "build", "verify", "review", "arbitrate", "ship", "improve", "bootstrap", "misc"]);
 
 // This private operator command is intentionally excluded from Git and npm, but a
 // maintainer checkout may still distribute its local copy to generated targets.
@@ -979,9 +979,6 @@ export function validateGeneratedTarget(target, outputs) {
     if (mcp?.mcpServers?.synapse && Object.hasOwn(mcp.mcpServers.synapse, "type")) {
       errors.push("Kiro stdio MCP entries must omit type");
     }
-  } else if (target === "antigravity") {
-    requireContains(path.join("config", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
-    requireContains(path.join("antigravity", "global_workflows", "ops-nuke.md"), /^---\ndescription: "/);
   } else if (target === "antigravity-cli") {
     const plugin = requireJson(path.join("antigravity-cli", "plugins", "agent-surface", "plugin.json"));
     if (plugin && plugin.name !== "agent-surface") errors.push("Antigravity CLI plugin name must be agent-surface");
@@ -1063,22 +1060,6 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".agents", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
     requireContains(zedInstructionPath({ scope: "user" }), /agent-surface Zed rules/);
     requireContains(path.join(".agents", "skills", "archify", "SKILL.md"), skillFrontmatter);
-  } else if (target === "codex-plugin") {
-    // An exported package is only portable if its manifest is VALID. `$schema` is a required const
-    // in the published manifest schema, and a host that validates on install rejects a manifest
-    // without it — the defect this check exists to keep from recurring. Emitting a host-specific
-    // manifest copy instead of a valid portable one is how that mistake gets papered over, so the
-    // retired overlay path is asserted absent rather than merely left unwritten.
-    const manifest = requireJson(path.join("plugins", CODEX_PLUGIN_NAME, "plugin.json"));
-    if (manifest && manifest.$schema !== CODEX_PLUGIN_SCHEMA) {
-      errors.push(`portable plugin manifest must declare ${CODEX_PLUGIN_SCHEMA}`);
-    }
-    if (manifest && manifest.name !== CODEX_PLUGIN_NAME) errors.push(`portable plugin manifest name must be ${CODEX_PLUGIN_NAME}`);
-    requireAbsent(path.join("plugins", CODEX_PLUGIN_NAME, ".codex-plugin", "plugin.json"));
-    const marketplace = requireJson(path.join(".agents", "plugins", "marketplace.json"));
-    if (marketplace && marketplace.plugins?.[0]?.source !== `./plugins/${CODEX_PLUGIN_NAME}`) {
-      errors.push("marketplace manifest must point at the packaged plugin directory, relative to the marketplace root");
-    }
   }
 
   return errors;

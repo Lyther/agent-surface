@@ -152,7 +152,7 @@ try {
   const bogusRenders = sandbox.status(["check"]);
   assert.equal(bogusRenders.status, 1);
   assert.match(bogusRenders.stderr, /renders token not emitted by producer: bogus-token/);
-  for (const [name, installable] of [["codex-plugin", true], ["codex", false]]) {
+  for (const [name, installable] of [["codex", false]]) {
     const flipped = JSON.parse(targetsRegistryOriginal);
     flipped.in_scope[name].install_supported = installable;
     writeFileSync(targetsRegistryPath, `${JSON.stringify(flipped, null, 2)}\n`);
@@ -222,11 +222,11 @@ try {
 }
 try {
   const mutated = JSON.parse(optionalServicesOriginal);
-  mutated.services["hack-skills"].served_by = ["codex-redteam-mode"];
+  mutated.services["hack-skills"].served_by = ["rev-skills"];
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutated, null, 2)}\n`);
   const r = sandbox.status(["check"]);
   assert.equal(r.status, 1, "served_by must reference a first-party mcp service");
-  assert.match(`${r.stdout}${r.stderr}`, /server "codex-redteam-mode" must be a first-party mcp service/);
+  assert.match(`${r.stdout}${r.stderr}`, /server "rev-skills" must be a first-party mcp service/);
 } finally {
   writeFileSync(optionalServicesPath, optionalServicesOriginal);
 }

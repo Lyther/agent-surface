@@ -29,12 +29,6 @@ external/**
 !external/archify/archify/
 !external/archify/archify/**
 
-!external/codex-redteam-mode/
-!external/codex-redteam-mode/LICENSE
-!external/codex-redteam-mode/agents/
-!external/codex-redteam-mode/agents/skills/
-!external/codex-redteam-mode/agents/skills/**
-
 !external/diagram-design/
 !external/diagram-design/LICENSE
 !external/diagram-design/THIRD_PARTY_LICENSES.md

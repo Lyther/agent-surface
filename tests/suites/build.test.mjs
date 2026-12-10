@@ -115,7 +115,6 @@ assert.equal(generated.some((file) => file.includes(`${path.sep}arch-api${path.s
 assert.equal(generated.some((file) => file.includes(`${path.sep}arch-model${path.sep}`) || file.endsWith(`${path.sep}arch-model.md`)), false);
 assert.equal(generated.some((file) => file.includes(`${path.sep}.claude${path.sep}commands${path.sep}`)), false);
 for (const target of [
-  "antigravity",
   "antigravity-cli",
   "claude-code",
   "cline",
@@ -150,7 +149,7 @@ for (const target of [
     );
     assert.ok(opsServer, `${target}: private ops-server command missing`);
   }
-  for (const servedSkill of ["workflow-boss", "book-study", "api-auth-and-jwt-abuse", "diagram-design", "no-ai-slop", "open-code-review-delegate", "redteam-boundary-policy"]) {
+  for (const servedSkill of ["workflow-boss", "book-study", "api-auth-and-jwt-abuse", "diagram-design", "no-ai-slop", "open-code-review-delegate"]) {
     assert.equal(
       targetFiles.some((file) => file.includes(`${path.sep}${servedSkill}${path.sep}SKILL.md`)),
       false,

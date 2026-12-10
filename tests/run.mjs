@@ -45,7 +45,6 @@ const suites = [
   "live-provision.test.mjs",
   "live-rea.test.mjs",
   "live-first-party.test.mjs",
-  "live-plugin.test.mjs",
 ];
 
 wipeDist();

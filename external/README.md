@@ -2,7 +2,7 @@
 
 This directory contains git submodules wired into local agents and IDEs around `agent-surface`. Run `git submodule update --init --recursive` before `build` or a category install: both fail on an uninitialized registered pack.
 
-Source-packs with `status: required` and `served_by: ["grimoire"]` in the registry (currently `codex-redteam-mode`, `hack-skills`, and `rev-skills`) must be initialized for `npm run install:grimoire`. Optional Grimoire-served source-packs are indexed the same way when their submodules are present and skipped without error when absent. Other externals remain optional.
+Source-packs with `status: required` and `served_by: ["grimoire"]` in the registry (currently `hack-skills` and `rev-skills`) must be initialized for `npm run install:grimoire`. Optional Grimoire-served source-packs are indexed the same way when their submodules are present and skipped without error when absent. Other externals remain optional.
 
 The authoritative optional-service inventory is `src/registry/optional-services.json`.
 
@@ -15,7 +15,6 @@ Every submodule backs an entry in `src/registry/optional-services.json` and foll
 | `external/anthropics-skills` | <https://github.com/anthropics/skills> | `anthropics-skills`: source-pack (opt-in), 4 skills selected by `include_skills`, indexed by Grimoire |
 | `external/archify` | <https://github.com/tt-a1i/archify.git> | `archify`: skill-pack (opt-in) |
 | `external/cloudflare-skills` | <https://github.com/cloudflare/skills> | `cloudflare-skills`: source-pack (opt-in), indexed by Grimoire |
-| `external/codex-redteam-mode` | <https://github.com/chAng-L19/codex-redteam-mode.git> | `codex-redteam-mode`: source-pack, indexed by Grimoire |
 | `external/diagram-design` | <https://github.com/cathrynlavery/diagram-design.git> | `diagram-design`: source-pack (opt-in), Wardley/Sankey/Gantt diagrams complementing archify, indexed by Grimoire |
 | `external/docker-skills` | <https://github.com/docker/skills> | `docker-skills`: source-pack (opt-in), indexed by Grimoire |
 | `external/getsentry-skills` | <https://github.com/getsentry/skills> | `getsentry-skills`: source-pack (opt-in), 7 skills selected by `include_skills`, indexed by Grimoire |

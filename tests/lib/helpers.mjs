@@ -28,7 +28,7 @@ export function clineIdeUserDataRoot(product) {
 // - proof-limit: proves which per-editor routes are planned, not that the editor loads Cline
 // - real-proof: a read-only `install --target cline --scope user --dry-run` against the operator's
 //   profile planned the VS Code and Cursor routes
-const clineExtensionDirs = { Code: ".vscode", Cursor: ".cursor", Windsurf: ".windsurf", Devin: ".devin" };
+const clineExtensionDirs = { Code: ".vscode", Cursor: ".cursor", Devin: ".devin" };
 export function installClineExtension(installRoot, editors = Object.keys(clineExtensionDirs)) {
   for (const editor of editors) {
     mkdirSync(path.join(installRoot, clineExtensionDirs[editor], "extensions", "saoudrizwan.claude-dev-3.86.2"), { recursive: true });
@@ -37,7 +37,7 @@ export function installClineExtension(installRoot, editors = Object.keys(clineEx
 
 export const clineUserMcpRoutes = [
   path.join(".cline", "data", "settings", "cline_mcp_settings.json"),
-  ...["Code", "Cursor", "Windsurf", "Devin"].map((product) => path.join(
+  ...["Code", "Cursor", "Devin"].map((product) => path.join(
     clineIdeUserDataRoot(product),
     "User",
     "globalStorage",

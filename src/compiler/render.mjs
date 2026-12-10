@@ -243,22 +243,6 @@ export function renderSkillMarkdown(source, options = {}) {
   ].join("\n");
 }
 
-export async function renderAntigravityWorkflow(source) {
-  const body = source.body;
-  const description = quotedScalar(source.metadata.description ?? firstHeading(body) ?? `Run ${source.name.replaceAll("-", " ")}.`);
-
-  if (body.startsWith("---\n")) {
-    const frontmatterEnd = body.indexOf("\n---\n", 4);
-    if (frontmatterEnd !== -1) {
-      const frontmatter = body.slice(4, frontmatterEnd);
-      if (/^description:/m.test(frontmatter)) return body;
-      return body.replace(/^---\n/, `---\ndescription: "${description}"\n`);
-    }
-  }
-
-  return `---\ndescription: "${description}"\n---\n\n${body}`;
-}
-
 // Antigravity silently discards a rules/*.md file whose frontmatter declares no valid trigger, so
 // every generated rule declares the always-on trigger.
 export function renderAntigravityCliRuleDocument(rule) {

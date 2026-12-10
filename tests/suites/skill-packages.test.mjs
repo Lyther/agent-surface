@@ -83,11 +83,8 @@ try {
     );
   }
 
-  // An executable companion, delivered by BOTH writers. `install` and `build` materialize outputs
-  // independently, and an export target is buildOnly — so for that target dist/ is not a preview,
-  // it is the artifact handed to a plugin manager. A script that arrives there unrunnable is broken
-  // at the only point it ever gets written. Running it is the assertion; a mode bit could be right
-  // while the file is not actually executable by the OS.
+  // An executable companion keeps its execute bit through install, and mode changes reconcile.
+  // Skipped on win32, which has no POSIX mode bits.
   if (process.platform !== "win32") {
     const script = path.join(sourceSkill, "references", "probe.sh");
     writeFileSync(script, "#!/bin/sh\necho companion-ran\n");
@@ -97,20 +94,11 @@ try {
     const installed = path.join(installedSkillDir("codex"), "references", "probe.sh");
     assert.equal(spawnSync(installed, { encoding: "utf8" }).stdout.trim(), "companion-ran", "an executable companion runs from where install put it");
 
-    const built = spawnSync(process.execPath, [cli, "build", "--target", "codex-plugin"], { cwd: checkout, encoding: "utf8" });
-    assert.equal(built.status, 0, `export build failed: ${built.stderr || built.stdout}`);
-    const exported = path.join(checkout, "dist", "codex-plugin", "plugins", "agent-surface", "skills", "ops-swarm", "references", "probe.sh");
-    assert.ok(existsSync(exported), "the export package carries the executable companion");
-    assert.equal(spawnSync(exported, { encoding: "utf8" }).stdout.trim(), "companion-ran", "and it runs straight out of the exported package");
-
     // The mode is state to reconcile, not only to set: a source that loses its execute bit must stop
-    // being executable in an existing install and a rebuilt package, as it is in a fresh one.
+    // being executable in an existing install, as it is in a fresh one.
     chmodSync(script, 0o644);
     install("codex");
     assert.equal(statSync(installed).mode & 0o777, 0o644, "a companion that lost its execute bit loses it in an existing install");
-    const rebuilt = spawnSync(process.execPath, [cli, "build", "--target", "codex-plugin"], { cwd: checkout, encoding: "utf8" });
-    assert.equal(rebuilt.status, 0, `export rebuild failed: ${rebuilt.stderr || rebuilt.stdout}`);
-    assert.equal(statSync(exported).mode & 0o777, 0o644, "and in a rebuilt export package");
 
     rmSync(script);
     install("codex");

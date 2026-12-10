@@ -98,8 +98,8 @@ try {
   const home = path.join(scratch, "home");
 
   // Stored notices stay with their target: one run, two plans.
-  const combined = planSections(run(["install", "--target", "antigravity,cursor", "--scope", "project", "--dest", path.join(scratch, "combined"), "--dry-run"]));
-  assert.match(combined.antigravity, /^ {2}ANTIGRAVITY_WORKFLOW_RETIREMENT \(retirement; commands-as-workflows; /m);
+  const combined = planSections(run(["install", "--target", "dsh,cursor", "--scope", "user", "--dest", path.join(scratch, "combined"), "--dry-run"]));
+  assert.match(combined.dsh, /^ {2}DSH_REQUALIFY_AFTER_SECURITY_UPDATE \(security; target\)$/m);
   assert.doesNotMatch(combined.cursor, /^notices:$/m);
 
   // The shared-root notice follows the resolved root, not --scope: a user-scope --dest workspace gets
@@ -113,13 +113,13 @@ try {
 
   // A live install prints notices before its first write and writes none into native files.
   const liveRoot = path.join(scratch, "live");
-  const live = run(["install", "--target", "antigravity,dsh", "--scope", "user", "--dest", liveRoot, "--category", "development"], {
+  const live = run(["install", "--target", "dsh", "--scope", "user", "--dest", liveRoot, "--category", "development"], {
     env: { ...process.env, HOME: home },
   });
-  assert.match(live, /ANTIGRAVITY_WORKFLOW_RETIREMENT \(retirement; commands-as-workflows; /);
+  assert.match(live, /DSH_REQUALIFY_AFTER_SECURITY_UPDATE \(security; target\)/);
   assert.ok(live.indexOf("DSH_REQUALIFY_AFTER_SECURITY_UPDATE") < live.indexOf("installed:"), "notices print before the apply phase");
   for (const file of files(liveRoot)) {
-    assert.doesNotMatch(readFileSync(file, "utf8"), /ANTIGRAVITY_WORKFLOW_RETIREMENT|DSH_REQUALIFY_AFTER_SECURITY_UPDATE/, file);
+    assert.doesNotMatch(readFileSync(file, "utf8"), /DSH_REQUALIFY_AFTER_SECURITY_UPDATE/, file);
   }
 
   // The Goose notice follows the environment the install runs in, not the scope. POSIX only: the

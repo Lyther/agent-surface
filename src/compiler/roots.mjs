@@ -28,7 +28,6 @@ export function installRootKimiCode(scope) {
   return path.resolve(process.env.KIMI_CODE_HOME ?? path.join(os.homedir(), ".kimi-code"));
 }
 
-export const installRootAntigravity = homeOnlyInstallRoot("antigravity install supports --scope user only unless --dest is supplied", ".gemini");
 export const installRootAntigravityCli = homeOnlyInstallRoot("antigravity-cli install supports --scope user only unless --dest is supplied", ".gemini");
 // Where install stages the plugin, under the install root; `agy plugin install` imports it from there.
 export const antigravityCliStagedPlugin = path.join("antigravity-cli", "plugins", "agent-surface");
@@ -249,7 +248,6 @@ function clineExtensionMcpPath(product) {
 
 export const clineVsCodeExtensionMcpPath = clineExtensionMcpPath("Code");
 export const clineCursorExtensionMcpPath = clineExtensionMcpPath("Cursor");
-export const clineWindsurfExtensionMcpPath = clineExtensionMcpPath("Windsurf");
 // Devin Desktop, the renamed Windsurf, keeps its own user data under Devin/ and extensions under ~/.devin.
 export const clineDevinExtensionMcpPath = clineExtensionMcpPath("Devin");
 
@@ -354,14 +352,6 @@ export function opencodeMcpPath(context) {
 }
 
 export const gooseSkillRoot = sharedAgentSkillRoot;
-
-export function antigravitySkillRoot(context) {
-  return context.scope === "user" ? path.join("config", "skills") : path.join(".agents", "skills");
-}
-
-export function antigravityWorkflowRoot() {
-  return path.join("antigravity", "global_workflows");
-}
 
 export function cursorSkillRoot() {
   return path.join(".cursor", "skills");

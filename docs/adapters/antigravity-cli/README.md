@@ -1,6 +1,6 @@
-# Antigravity CLI plugin adapter
+# Antigravity plugin adapter
 
-Packages canonical skills, explicit high-impact workflow skills, rules, subagents, external skills, and first-party MCP wiring under Antigravity CLI's active staged-plugin root:
+Packages canonical skills, explicit high-impact workflow skills, rules, subagents, external skills, and first-party MCP wiring under Antigravity's active staged-plugin root (shared by Antigravity 2.0 Desktop, IDE, and CLI via `~/.gemini/config/plugins/agent-surface/` once imported):
 
 - `~/.gemini/antigravity-cli/plugins/agent-surface/plugin.json`
 - `~/.gemini/antigravity-cli/plugins/agent-surface/skills/<name>/SKILL.md`

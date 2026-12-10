@@ -11,8 +11,8 @@ import { directDirectories, filesUnder } from "./fs-tree.mjs";
 import { MCP_ENV_LAUNCHER, mcpLauncherInvocation, optionalServiceMcpServers, renderMcpConfig } from "./merge.mjs";
 import { normalizeExternalSkillFile } from "./postprocess.mjs";
 import { assetCategoryAllowed, assetCategoryFor, packageVersion, readAssetCategories, readOptionalServices, relative, root, selectedAssetCategories } from "./registry.mjs";
-import { firstHeading, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderAntigravityWorkflow, renderClineWorkflow, renderCodexSubagent, renderCursorCommand, renderCursorSubagent, renderDroidCommand, renderGooseRecipe, renderInstructionDocument, renderKiloRuleDocument, renderKiloWorkflow, renderKiroManualSteering, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderNativeMarkdownCommand, renderOpenCodeCommand, renderOpenCodeSubagent, renderQwenCodeCommand, renderVanillaSkill, renderVsCodeInstructionDocument } from "./render.mjs";
-import { antigravitySkillRoot, antigravityWorkflowRoot, claudeMcpPath, claudeRulesDocument, claudeSettingsPath, clineAgentRoot, clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot, clineSkillRoot, clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, clineWorkflowRoot, codexInstructionPath, codexSkillOutputName, copilotAgentRoot, copilotInstructionPath, copilotMcpPath, copilotSkillRoot, cursorSkillRoot, deepagentsAgentRoot, deepagentsConfigRoot, deepagentsInstructionPath, deepagentsMcpPath, deepagentsSkillRoot, deepagentsSubagentOutputName, droidConfigRoot, droidInstructionPath, dshSkillRoot, flatMarkdownCommandOutputName, gooseMcpPath, gooseRecipeOutputName, gooseSkillRoot, grokBuildAgentRoot, grokBuildInstructionPath, grokBuildSkillRoot, installRootAntigravity, installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode, installRootUserOrProject, installRootVsCode, kiloAgentRoot, kiloConfigPath, kiloRuleRoot, kiloSkillRoot, kiloWorkflowRoot, kimiCodeAgentRoot, kimiCodeConfigPath, kimiCodeConfigRoot, kimiCodeInstructionPath, kimiCodeMcpPath, kimiCodeSkillRoot, kiroAgentRoot, kiroMcpPath, kiroSkillRoot, kiroSteeringRoot, opencodeAgentRoot, opencodeCommandRoot, opencodeConfigRoot, opencodeInstructionPath, opencodeMcpPath, opencodeSkillRoot, piConfigRoot, piInstructionPath, piMcpPath, piSkillRoot, poolConfigRoot, poolInstructionPath, poolSkillRoot, qoderAgentRoot, qoderCommandRoot, qoderConfigRoot, qoderInstructionPath, qoderSettingsPath, qoderSkillRoot, qwenCodeAgentRoot, qwenCodeCommandRoot, qwenCodeConfigRoot, qwenCodeInstructionPath, qwenCodeSettingsPath, qwenCodeSkillRoot, sharedAgentSkillRoot, traeAgentRoot, traeCliConfigPath, traeCnAgentRoot, traeCnSkillRoot, traeMcpPath, traeRuleFolder, traeRuleRoot, traeSkillRoot, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath, zedSkillRoot } from "./roots.mjs";
+import { firstHeading, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderClineWorkflow, renderCodexSubagent, renderCursorCommand, renderCursorSubagent, renderDroidCommand, renderGooseRecipe, renderInstructionDocument, renderKiloRuleDocument, renderKiloWorkflow, renderKiroManualSteering, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderNativeMarkdownCommand, renderOpenCodeCommand, renderOpenCodeSubagent, renderQwenCodeCommand, renderVanillaSkill, renderVsCodeInstructionDocument } from "./render.mjs";
+import { claudeMcpPath, claudeRulesDocument, claudeSettingsPath, clineAgentRoot, clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot, clineSkillRoot, clineVsCodeExtensionMcpPath, clineWorkflowRoot, codexInstructionPath, codexSkillOutputName, copilotAgentRoot, copilotInstructionPath, copilotMcpPath, copilotSkillRoot, cursorSkillRoot, deepagentsAgentRoot, deepagentsConfigRoot, deepagentsInstructionPath, deepagentsMcpPath, deepagentsSkillRoot, deepagentsSubagentOutputName, droidConfigRoot, droidInstructionPath, dshSkillRoot, flatMarkdownCommandOutputName, gooseMcpPath, gooseRecipeOutputName, gooseSkillRoot, grokBuildAgentRoot, grokBuildInstructionPath, grokBuildSkillRoot, installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode, installRootUserOrProject, installRootVsCode, kiloAgentRoot, kiloConfigPath, kiloRuleRoot, kiloSkillRoot, kiloWorkflowRoot, kimiCodeAgentRoot, kimiCodeConfigPath, kimiCodeConfigRoot, kimiCodeInstructionPath, kimiCodeMcpPath, kimiCodeSkillRoot, kiroAgentRoot, kiroMcpPath, kiroSkillRoot, kiroSteeringRoot, opencodeAgentRoot, opencodeCommandRoot, opencodeConfigRoot, opencodeInstructionPath, opencodeMcpPath, opencodeSkillRoot, piConfigRoot, piInstructionPath, piMcpPath, piSkillRoot, poolConfigRoot, poolInstructionPath, poolSkillRoot, qoderAgentRoot, qoderCommandRoot, qoderConfigRoot, qoderInstructionPath, qoderSettingsPath, qoderSkillRoot, qwenCodeAgentRoot, qwenCodeCommandRoot, qwenCodeConfigRoot, qwenCodeInstructionPath, qwenCodeSettingsPath, qwenCodeSkillRoot, sharedAgentSkillRoot, traeAgentRoot, traeCliConfigPath, traeCnAgentRoot, traeCnSkillRoot, traeMcpPath, traeRuleFolder, traeRuleRoot, traeSkillRoot, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath, zedSkillRoot } from "./roots.mjs";
 import { readRules } from "./rules.mjs";
 import { SKILL_RESOURCE_EXTENSIONS } from "./skills.mjs";
 import { ignoreOutputs, subagentOutputs } from "./source-primitives.mjs";
@@ -287,15 +287,6 @@ export const targets = {
         allowAbsoluteOutput: true,
         editorExtension: { ...CLINE_EXTENSION, extensionsDir: ".cursor" },
       },
-      {
-        relativeOutput: clineWindsurfExtensionMcpPath,
-        format: "mcpServers",
-        defaultEnabled: true,
-        scopes: ["user"],
-        emitOutput: false,
-        allowAbsoluteOutput: true,
-        editorExtension: { ...CLINE_EXTENSION, extensionsDir: ".windsurf" },
-      },
       // Devin creates ~/.devin/extensions on its first run, so this guard does not write Devin's user
       // data ahead of Devin's migration from Windsurf, which an existing Devin data folder would skip.
       {
@@ -457,17 +448,6 @@ export const targets = {
         defaultEnabled: true,
       },
     ],
-  },
-  antigravity: {
-    label: "Antigravity skills and manual workflows",
-    commandRenders: ["commands-as-workflows"],
-    skillRenders: ["skills"],
-    skillOutputRoot: antigravitySkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: antigravityWorkflowRoot,
-    renderCommand: renderAntigravityWorkflow,
-    installRoot: installRootAntigravity,
   },
   "antigravity-cli": {
     label: "Antigravity CLI plugin",
@@ -761,24 +741,9 @@ export const targets = {
     }],
     movedRoutes: [{ from: (context) => windowsUserRoute(context, path.join(".config", "zed", "AGENTS.md")), to: zedInstructionPath }],
   },
-  // An EXPORT format, not a host to install into. It renders a portable plugin package plus the
-  // local marketplace manifest that the host's own `plugin marketplace add` / `plugin add` consume,
-  // so distribution stays the host's job and agent-surface never becomes a plugin manager. Marked
-  // buildOnly for that reason: `install` would have to decide where a package "belongs", which is
-  // exactly the decision the native manager already owns.
-  "codex-plugin": {
-    label: "Portable plugin package and local marketplace manifest (export only)",
-    buildOnly: true,
-    staticRenders: ["plugins", "skills"],
-    staticOutputs: codexPluginPackageOutputs,
-  },
 };
 
 export const generatedOutputMinimums = new Map([
-  // The export package is a narrow pilot, not a catalog: the plugin manifest, the marketplace
-  // manifest, one skill, and the companions that skill ships with. The floor only has to catch an
-  // export that silently collapsed.
-  ["codex-plugin", 6],
   ["claude-code", 220],
   ["codex", 240],
   ["deepagents", 215],
@@ -793,7 +758,6 @@ export const generatedOutputMinimums = new Map([
   ["qoder", 215],
   ["qwen-code", 215],
   ["kiro", 225],
-  ["antigravity", 210],
   ["antigravity-cli", 225],
   ["cursor", 225],
   ["droid", 215],
@@ -1419,77 +1383,6 @@ export function mcpConfigRootProperties(mcpConfig) {
 export function adapterMcpConfigs(adapter) {
   if (adapter.mcpConfigs) return adapter.mcpConfigs;
   return adapter.mcpConfig ? [adapter.mcpConfig] : [];
-}
-
-// The pilot package: one plugin, carrying one canonical skill and the companion files that skill
-// already ships with. Deliberately narrow — this exists to prove the packaging path end to end, not
-// to become a second distribution channel for the whole catalog.
-export const CODEX_PLUGIN_NAME = "agent-surface";
-export const CODEX_PLUGIN_SKILLS = ["ops-swarm"];
-// Required by the portable manifest schema, whose `$schema` property is a const rather than a hint.
-// A manifest without it is invalid, and a host that validates on install rejects the package — the
-// reason this identifier is not optional decoration.
-export const CODEX_PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
-const CODEX_PLUGIN_ROOT = path.join("plugins", CODEX_PLUGIN_NAME);
-
-export async function codexPluginPackageOutputs(catalog, _context) {
-  const version = await packageVersion();
-  const outputs = [
-    {
-      sourceKind: "commands",
-      renderKind: "plugins",
-      source: "package.json",
-      // The portable root manifest, and the only plugin manifest in the package: a valid one is
-      // enough. An earlier host-specific copy under `.codex-plugin/` was a misdiagnosis — the
-      // install failure it was compensating for came from this manifest omitting `$schema`.
-      relativeOutput: path.join(CODEX_PLUGIN_ROOT, "plugin.json"),
-      content: `${JSON.stringify({
-        $schema: CODEX_PLUGIN_SCHEMA,
-        name: CODEX_PLUGIN_NAME,
-        version,
-        description: "Portable agent-surface skill package generated from Lyther/agent-surface.",
-      }, null, 2)}\n`,
-    },
-    {
-      sourceKind: "commands",
-      renderKind: "plugins",
-      source: "package.json",
-      // The local marketplace manifest the host reads. Its location and the way relative plugin
-      // sources resolve are both fixed by the host: the manifest lives under `.agents/plugins/`,
-      // while `./plugins/<name>` resolves from the marketplace ROOT, not from the manifest's folder.
-      relativeOutput: path.join(".agents", "plugins", "marketplace.json"),
-      content: `${JSON.stringify({
-        name: CODEX_PLUGIN_NAME,
-        plugins: [{ name: CODEX_PLUGIN_NAME, source: `./${CODEX_PLUGIN_ROOT.split(path.sep).join("/")}` }],
-      }, null, 2)}\n`,
-    },
-  ];
-
-  for (const name of CODEX_PLUGIN_SKILLS) {
-    const skill = catalog.skills.find((item) => item.name === name);
-    if (!skill) fail(`codex-plugin package expects canonical skill ${name}`);
-    const skillRoot = path.join(CODEX_PLUGIN_ROOT, "skills", skill.name);
-    // The canonical source, rendered the same way every other host renders it — not a second copy
-    // maintained for packaging.
-    outputs.push({
-      sourceKind: "skills",
-      renderKind: "skills",
-      source: skill.relativePath,
-      relativeOutput: path.join(skillRoot, "SKILL.md"),
-      content: await renderVanillaSkill(skill),
-    });
-    for (const resource of skill.resources ?? []) {
-      outputs.push({
-        sourceKind: "skills",
-        renderKind: "skills",
-        source: resource.relativePath,
-        relativeOutput: path.join(skillRoot, resource.resourcePath),
-        content: resource.text,
-        mode: resource.executable ? 0o755 : 0o644,
-      });
-    }
-  }
-  return outputs;
 }
 
 export async function antigravityCliStaticOutputs(catalog, _context) {
