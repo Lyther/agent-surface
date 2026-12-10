@@ -231,8 +231,8 @@ async function validateSubagents(subagents) {
       errors.push(`${prefix}: filename stem must equal name (${subagent.name} != ${metadata.name})`);
     }
     if (metadata.description === undefined) errors.push(`${prefix}: missing required field description`);
-    if (typeof metadata.description === "string" && metadata.description.trim().length < 30) {
-      errors.push(`${prefix}: description must be specific, not terse`);
+    if (typeof metadata.description === "string" && metadata.description.trim() === "") {
+      errors.push(`${prefix}: description must not be empty`);
     }
     if (!metadata.targets || typeof metadata.targets !== "object" || Array.isArray(metadata.targets)) {
       errors.push(`${prefix}: missing required map targets`);
@@ -244,8 +244,8 @@ async function validateSubagents(subagents) {
         if (!subagentTargets.includes(target)) errors.push(`${prefix}: unknown target ${target}`);
       }
     }
-    if (!subagent.body || subagent.body.trim().length < 200) {
-      errors.push(`${prefix}: body must be non-empty and operationally useful`);
+    if (!subagent.body || subagent.body.trim() === "") {
+      errors.push(`${prefix}: body must not be empty`);
     }
 
     if (typeof metadata.name === "string") {

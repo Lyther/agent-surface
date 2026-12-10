@@ -366,6 +366,16 @@ try {
   const invalidSubagent = subagentSandbox.status(["check", "subagents"]);
   assert.equal(invalidSubagent.status, 1);
   assert.match(`${invalidSubagent.stdout}${invalidSubagent.stderr}`, /missing required field description/);
+
+  // A short description and a one-line body are valid; only an empty body is not.
+  const [, frontmatter] = subagentSourceOriginal.match(/^(---\n[\s\S]*?\n---\n)/);
+  const terse = frontmatter.replace(/^description:.*$/m, "description: Find code paths.");
+  writeFileSync(subagentSourcePath, `${terse}Answer with file:line evidence.\n`);
+  assert.match(subagentSandbox.run(["check", "subagents"]), /subagents check: ok/, "a terse subagent passes");
+  writeFileSync(subagentSourcePath, terse);
+  const emptyBody = subagentSandbox.status(["check", "subagents"]);
+  assert.equal(emptyBody.status, 1);
+  assert.match(`${emptyBody.stdout}${emptyBody.stderr}`, /body must not be empty/);
 } finally {
   writeFileSync(subagentSourcePath, subagentSourceOriginal);
 }

@@ -14,7 +14,7 @@
     },
     "description": {
       "type": "string",
-      "minLength": 30
+      "minLength": 1
     },
     "targets": {
       "type": "object",
