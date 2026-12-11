@@ -20,12 +20,12 @@ Every submodule backs an entry in `src/registry/optional-services.json` and foll
 | `external/getsentry-skills` | <https://github.com/getsentry/skills> | `getsentry-skills`: source-pack (opt-in), 7 skills selected by `include_skills`, indexed by Grimoire |
 | `external/hack-skills` | <https://github.com/yaklang/hack-skills> | `hack-skills`: source-pack, indexed by Grimoire |
 | `external/impeccable` | <https://github.com/pbakaus/impeccable> | `impeccable`: source-pack (opt-in), indexed from `plugin/skills` by Grimoire |
-| `external/no-ai-slop` | <https://github.com/petergyang/no-ai-slop.git> | `no-ai-slop`: source-pack (opt-in), copy-editing that preserves voice/meaning, indexed by Grimoire |
-| `external/open-code-review` | <https://github.com/alibaba/open-code-review.git> | `open-code-review`: source-pack (opt-in), only open-code-review-delegate distributed; delegate needs the `ocr` CLI |
+| `external/no-ai-slop` | <https://github.com/petergyang/no-ai-slop.git> | `no-ai-slop`: skill-pack (opt-in, development), copy-editing that preserves voice/meaning |
+| `external/open-code-review` | <https://github.com/alibaba/open-code-review.git> | `open-code-review`: source-pack (opt-in), indexed by Grimoire; `open-code-review-delegate` uses the optional `ocr` CLI (warns non-blockingly when absent) |
 | `external/playwright-cli` | <https://github.com/microsoft/playwright-cli> | `playwright-cli`: source-pack (opt-in), indexed by Grimoire |
 | `external/rea` | <https://github.com/morluto/rea.git> | `rea`: opt-in MCP; build the pinned source using the [REA setup guide](../docs/runbooks/rea.md) |
 | `external/rev-skills` | <https://github.com/Lyther/rev-skills.git> | `rev-skills`: source-pack, indexed by Grimoire |
-| `external/sanyuan-skills` | <https://github.com/sanyuan0704/sanyuan-skills.git> | `sanyuan-skills`: source-pack (opt-in), indexed by Grimoire |
+| `external/sanyuan-skills` | <https://github.com/sanyuan0704/sanyuan-skills.git> | `sanyuan-skills`: skill-pack (opt-in, external; excludes `code-review-expert`) |
 | `external/supabase-agent-skills` | <https://github.com/supabase/agent-skills> | `supabase-agent-skills`: source-pack (opt-in), indexed by Grimoire |
 | `external/vercel-agent-skills` | <https://github.com/vercel-labs/agent-skills> | `vercel-agent-skills`: source-pack (opt-in), 4 skills selected by `include_skills`, indexed by Grimoire |
 
