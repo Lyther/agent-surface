@@ -17,13 +17,21 @@ import { root } from "../lib/helpers.mjs";
 // minus the external submodules, which are large and read-only here and so are linked instead.
 function disposableCheckout() {
   const checkout = mkdtempSync(path.join(os.tmpdir(), "as-skill-pkg-"));
-  const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
-    .split("\0")
-    .filter((file) => file.length > 0 && !file.startsWith("external/"));
-  for (const file of tracked) {
+  const files = new Set(
+    execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    })
+      .split("\0")
+      .filter((file) => file.length > 0 && !file.startsWith("external/")),
+  );
+  for (const file of files) {
+    const source = path.join(root, file);
+    if (!existsSync(source)) continue;
     const destination = path.join(checkout, file);
     mkdirSync(path.dirname(destination), { recursive: true });
-    cpSync(path.join(root, file), destination);
+    cpSync(source, destination);
   }
   for (const linked of ["node_modules", "external"]) {
     const source = path.join(root, linked);

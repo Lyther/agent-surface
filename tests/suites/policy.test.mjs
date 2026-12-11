@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { root } from "../lib/helpers.mjs";
 
-const workflowRuntime = readFileSync(path.join(root, "packs", "agent-surface", "skills", "workflow-runtime", "SKILL.md"), "utf8");
+const workflowRuntime = readFileSync(path.join(root, "mcps", "grimoire", "skills", "workflow-runtime", "SKILL.md"), "utf8");
 const workflowRuntimeCliRecipes = readFileSync(
-  path.join(root, "packs", "agent-surface", "skills", "workflow-runtime", "references", "cli-recipes.md"),
+  path.join(root, "mcps", "grimoire", "skills", "workflow-runtime", "references", "cli-recipes.md"),
   "utf8",
 );
 const opsNukeCommand = readFileSync(path.join(root, "commands", "ops-nuke.md"), "utf8");

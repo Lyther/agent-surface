@@ -26,7 +26,7 @@ export async function readSkills() {
   return readSkillsUnder(path.join(root, "skills"), { filterIgnored: true });
 }
 
-export async function readPackSkills(packSkillRoot = path.join(root, "packs", "agent-surface", "skills")) {
+export async function readPackSkills(packSkillRoot = path.join(root, "mcps", "grimoire", "skills")) {
   return readSkillsUnder(packSkillRoot, { filterIgnored: insideRepo(packSkillRoot) });
 }
 

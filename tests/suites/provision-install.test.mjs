@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MCP_ENV_LAUNCHER, mcpLaunchScriptCopy } from "../../src/compiler/merge.mjs";
+import { optionalPackWarningLines } from "../../src/compiler/install.mjs";
 import { dedupeActions } from "../../src/compiler/provision-exec.mjs";
 import { provisioningStatus, selectRecipe } from "../../src/compiler/provision.mjs";
 import { selectedMcpServiceEntries } from "../../src/compiler/targets.mjs";
@@ -368,7 +369,7 @@ try {
     assert.ok(existsSync(launched), "the resolved launch path exists on disk");
   }
 
-  // ---- open-code-review optional `ocr` CLI: warn without blocking or auto-installing ----
+  // ---- open-code-review `ocr`, playwright-cli, and archify optional prerequisites: warn without blocking ----
   {
     const ocrHome = path.join(dir, "ocr-home");
     const ocrDest = path.join(dir, "ocr-proj");
@@ -383,27 +384,84 @@ try {
     const externalOnly = runDsh(["--category", "external", "--dry-run"]);
     assert.equal(externalOnly.status, 0, externalOnly.stderr);
     assert.doesNotMatch(externalOnly.stdout, /open-code-review.*ocr/, "non-development external install does not select open-code-review");
+    assert.doesNotMatch(externalOnly.stdout, /playwright-cli.*playwright-cli/, "non-development external install does not select playwright-cli");
 
     const noMcpsDev = runDsh(["--category", "development", "--no-mcps", "--dry-run"]);
     assert.equal(noMcpsDev.status, 0, noMcpsDev.stderr);
-    assert.doesNotMatch(noMcpsDev.stdout, /open-code-review.*ocr/, "--no-mcps skips PATH detection");
+    assert.doesNotMatch(noMcpsDev.stdout, /open-code-review.*ocr/, "--no-mcps skips source-pack PATH detection for ocr");
+    assert.doesNotMatch(noMcpsDev.stdout, /playwright-cli.*playwright-cli/, "--no-mcps skips source-pack PATH detection for playwright-cli");
 
-    const missingOcr = runDsh(["--category", "development", "--dry-run"]);
-    assert.equal(missingOcr.status, 0, `missing optional ocr must stay non-blocking: ${missingOcr.stderr}`);
-    assert.match(missingOcr.stdout, /^warning: open-code-review: optional CLI `ocr` not found on PATH \(build from external\/open-code-review\)$/m);
-    assert.doesNotMatch(missingOcr.stdout, /provisioning: (ok|FAILED)/, "missing ocr never triggers provisioning execution");
+    const missingDevCli = runDsh(["--category", "development", "--dry-run"]);
+    assert.equal(missingDevCli.status, 0, `missing optional dev CLIs stay non-blocking: ${missingDevCli.stderr}`);
+    assert.match(missingDevCli.stdout, /^warning: open-code-review: optional CLI `ocr` not found on PATH \(build from external\/open-code-review\)$/m);
+    assert.match(missingDevCli.stdout, /^warning: playwright-cli: optional CLI `playwright-cli` not found on PATH \(build from external\/playwright-cli\)$/m);
+    assert.doesNotMatch(missingDevCli.stdout, /provisioning: (ok|FAILED)/, "missing optional CLIs never trigger provisioning execution");
 
-    const everythingMissingOcr = runDsh(["--category", "everything", "--dry-run"]);
-    assert.equal(everythingMissingOcr.status, 0, `everything profile missing ocr stays non-blocking: ${everythingMissingOcr.stderr}`);
-    assert.match(everythingMissingOcr.stdout, /^warning: open-code-review: optional CLI `ocr` not found on PATH \(build from external\/open-code-review\)$/m);
+    const everythingMissingCli = runDsh(["--category", "everything", "--dry-run"]);
+    assert.equal(everythingMissingCli.status, 0, `everything profile missing optional CLIs stays non-blocking: ${everythingMissingCli.stderr}`);
+    assert.match(everythingMissingCli.stdout, /^warning: open-code-review: optional CLI `ocr` not found on PATH \(build from external\/open-code-review\)$/m);
+    assert.match(everythingMissingCli.stdout, /^warning: playwright-cli: optional CLI `playwright-cli` not found on PATH \(build from external\/playwright-cli\)$/m);
 
     const stubBin = path.join(dir, "ocr-bin");
     mkdirSync(stubBin, { recursive: true });
-    const stubName = process.platform === "win32" ? "ocr.cmd" : "ocr";
-    writeFileSync(path.join(stubBin, stubName), process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\n", { mode: 0o755 });
-    const withOcr = runDsh(["--category", "development", "--dry-run"], { PATH: `${stubBin}${path.delimiter}/usr/bin:/bin` });
-    assert.equal(withOcr.status, 0, withOcr.stderr);
-    assert.doesNotMatch(withOcr.stdout, /open-code-review.*ocr/, "present ocr suppresses the missing-CLI warning");
+    for (const toolName of ["ocr", "playwright-cli"]) {
+      const stubName = process.platform === "win32" ? `${toolName}.cmd` : toolName;
+      writeFileSync(path.join(stubBin, stubName), process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\n", { mode: 0o755 });
+    }
+    const withDevClis = runDsh(["--category", "development", "--dry-run"], { PATH: `${stubBin}${path.delimiter}/usr/bin:/bin` });
+    assert.equal(withDevClis.status, 0, withDevClis.stderr);
+    assert.doesNotMatch(withDevClis.stdout, /open-code-review.*ocr/, "present ocr suppresses the missing-CLI warning");
+    assert.doesNotMatch(withDevClis.stdout, /playwright-cli.*playwright-cli/, "present playwright-cli suppresses the missing-CLI warning");
+
+    const archifyEntry = registry.archify;
+    const archifyBrowserPrereq = archifyEntry.provisioning.prerequisites.find((p) => p.id === "google-chrome");
+    assert.equal(archifyBrowserPrereq.kind, "browser");
+    assert.equal(archifyBrowserPrereq.optional, true);
+    const hasHostBrowser = provisioningStatus([["archify", archifyEntry]], { env: { PATH: "/usr/bin:/bin" } })[0]
+      .prerequisites.every((p) => p.satisfied);
+
+    for (const args of [
+      ["--category", "external", "--dry-run"],
+      ["--category", "external", "--no-mcps", "--dry-run"],
+      ["--category", "everything", "--no-mcps", "--dry-run"],
+    ]) {
+      const res = runDsh(args);
+      assert.equal(res.status, 0, `${args.join(" ")} exits 0: ${res.stderr}`);
+      if (hasHostBrowser) {
+        assert.doesNotMatch(res.stdout, /warning: archify: optional browser/, `${args.join(" ")} stays quiet when host browser exists`);
+      } else {
+        assert.match(res.stdout, /^warning: archify: optional browser `google-chrome` not found \(install Chrome or Chromium for browser\/visual checks\)$/m);
+        const resWithStub = runDsh(args, { PATH: `${stubBin}${path.delimiter}/usr/bin:/bin` });
+        // Only check stub suppression if we add a google-chrome stub below when no host browser exists
+        assert.equal(resWithStub.status, 0, resWithStub.stderr);
+      }
+    }
+
+    if (!hasHostBrowser) {
+      const browserStubName = process.platform === "win32" ? "google-chrome.cmd" : "google-chrome";
+      writeFileSync(path.join(stubBin, browserStubName), process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\n", { mode: 0o755 });
+      const resWithBrowser = runDsh(["--category", "everything", "--no-mcps", "--dry-run"], { PATH: `${stubBin}${path.delimiter}/usr/bin:/bin` });
+      assert.equal(resWithBrowser.status, 0, resWithBrowser.stderr);
+      assert.doesNotMatch(resWithBrowser.stdout, /warning: archify: optional browser/, "present google-chrome suppresses the missing-browser warning");
+    }
+
+    // Also verify missing-browser & runtime warning formatting directly even on desktops with system Chrome installed.
+    const emptyBin = path.join(dir, "empty-pack-bin");
+    mkdirSync(emptyBin, { recursive: true });
+    const simulatedMissing = {
+      ...archifyEntry,
+      provisioning: {
+        prerequisites: [
+          { ...archifyEntry.provisioning.prerequisites[0], detect: { command: "node-missing", node: ">=20.12.0" } },
+          { ...archifyBrowserPrereq, detect: { command: "google-chrome", paths: [path.join(dir, "no-such-chrome")] } },
+        ],
+      },
+    };
+    const formattedWarnings = optionalPackWarningLines([["archify", simulatedMissing]], { env: { PATH: emptyBin } });
+    assert.deepEqual(formattedWarnings, [
+      "warning: archify: optional runtime `node-missing` (>=20.12.0) not found or below version floor",
+      "warning: archify: optional browser `google-chrome` not found (install Chrome or Chromium for browser/visual checks)",
+    ]);
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });

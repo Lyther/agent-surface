@@ -4,7 +4,7 @@ Write your coding-agent setup **once**, render it into **every** agent host.
 
 Reusable rules, workflows, skills, subagents, external skill packs, ignore files, and first-party MCP services live once in this repo's source tree. `agent-surface` compiles them into native formats for 24 implemented hosts - Claude Code, Codex, Cursor, Droid, Kilo, Kimi Code, Qoder, Qwen Code, Kiro, DSH, Zed, OpenCode, and more - so you maintain one source instead of editing each host's config by hand.
 
-The compiler, registries, schemas, and git hooks live under [`src/`](src/) (`src/cli.mjs` + `src/compiler/`), structured around four prompt/retrieval layers: always-on `rules/`, model-invocable core `skills/`, explicit-only `commands/`, and on-demand specialist `packs/` indexed by Grimoire.
+The compiler, registries, schemas, and git hooks live under [`src/`](src/) (`src/cli.mjs` + `src/compiler/`), structured around four prompt/retrieval layers: always-on `rules/`, model-invocable core `skills/`, explicit-only `commands/`, and on-demand specialist `mcps/grimoire/skills/` indexed by Grimoire.
 
 ## Quick start
 
@@ -43,7 +43,7 @@ The `install` step wires each host's MCP *config* to point at `~/.local/bin/syna
 
 ## Supported targets
 
-Twenty-four implemented host targets, ranked 1–5 by how much of the source model maps to native surfaces. The general sync delivers `ops-docs` (with `references/` templates) and the first-party MCP wiring; `--category external` adds the native `archify` and `sanyuan-skills` (excluding `code-review-expert`) skill packs; with `--category development` (see [Install behavior](#install-behavior)) full adapters receive the core engineering skills, explicit manual development workflows, subagents, and `no-ai-slop`; the intentionally limited DSH adapter receives skills only. Specialist skills (`packs/agent-surface/skills/`) and larger external packs are served on demand via Grimoire instead of crowding startup catalogs. Every command-capable host receives Layer 3 commands as native directory-form explicit-invocation Agent Skills (`disable-model-invocation: true`, Codex `agents/openai.yaml` with `allow_implicit_invocation: false`, or Kimi Code `type: flow`).
+Twenty-four implemented host targets, ranked 1–5 by how much of the source model maps to native surfaces. The general sync delivers `ops-docs` (with `references/` templates) and the first-party MCP wiring; `--category external` adds the native `archify` and `sanyuan-skills` (excluding `code-review-expert`) skill packs; with `--category development` (see [Install behavior](#install-behavior)) full adapters receive the core engineering skills, explicit manual development workflows, subagents, and `no-ai-slop`; the intentionally limited DSH adapter receives skills only. Specialist skills (`mcps/grimoire/skills/`) and larger external packs are served on demand via Grimoire instead of crowding startup catalogs. Every command-capable host receives Layer 3 commands as native directory-form explicit-invocation Agent Skills (`disable-model-invocation: true`, Codex `agents/openai.yaml` with `allow_implicit_invocation: false`, or Kimi Code `type: flow`).
 
 **Full matrix - per-target surfaces and MCP wiring: [docs/reference/targets.md](docs/reference/targets.md).**
 
@@ -54,7 +54,7 @@ Planned and out-of-scope hosts are listed at the end of [docs/reference/targets.
 - **Layer 1 (`rules/`)**: 8 concise always-on rules (`2,682` approximate tokens per `check:rules`) synced to every host that accepts rules.
 - **Layer 2 (`skills/`)**: 9 core model-invocable Agent Skills for high-frequency planning, specification, coding, debugging, refactoring, kernel patch discipline, review, and test-verification workflows.
 - **Layer 3 (`commands/`)**: 20 committed explicit-only manual workflows (1 general baseline `ops-docs`, 18 `development`, and 1 `cybersecurity`: `ops-pentest-report`) delivered in native explicit skill-directory form (`disable-model-invocation: true` / explicit `$name` or `/name`), plus optional private command overlays (`ops-server`, `ops-swarm`).
-- **Layer 4 (`packs/` + `external/` via Grimoire)**: 20 first-party specialist skills (`packs/agent-surface/skills/`) and 12 indexed external packs served just-in-time over MCP instead of crowding startup catalogs.
+- **Layer 4 (`mcps/grimoire/skills/` + `external/` via Grimoire)**: 20 first-party specialist skills (`mcps/grimoire/skills/`) and 12 indexed external packs served just-in-time over MCP instead of crowding startup catalogs.
 
 In a controlled 128-trial evaluation on OpenAI Codex `0.173.0` + `gpt-6-luna` (`16` tasks × `2` reps × `4` arms), the `dev` and `dev-grimoire` arms doubled task pass rate over baseline (**25.0% `8/32` (`none`) -> 34.4% `11/32` (`rules`) -> 50.0% `16/32` (`dev`, `p = 0.0215`) and `50.0%` `16/32` (`dev-grimoire`, `p = 0.0078`, 0 regressions)**). Full writeup: [docs/evals/ab05-codex-luna.md](docs/evals/ab05-codex-luna.md).
 
@@ -64,10 +64,9 @@ In a controlled 128-trial evaluation on OpenAI Codex `0.173.0` + `gpt-6-luna` (`
 rules/       - Always-on behavior policy (8 plain-Markdown files)
 skills/      - Core model-invocable Agent Skills; a skill is a directory and may carry reference material
 commands/    - Manual workflows that require explicit user invocation
-packs/       - First-party specialist skills (20) indexed on demand via Grimoire
 subagents/   - Normalized subagent definitions
 ignores/     - Project ignore templates
-mcps/        - First-party MCP services (synapse, grimoire)
+mcps/        - First-party MCP services (synapse, grimoire; includes the 20 first-party specialist skills under mcps/grimoire/skills/)
 src/
   cli.mjs    - CLI entrypoint (`agent-surface`)
   compiler/  - Source readers, target adapters, renderers, installer, merge, checks
@@ -127,7 +126,7 @@ For all assets with only the two primary MCPs, run the three steps instead of `e
 Built from `mcps/`, installed once, then auto-wired (non-destructive merge) into all 23 MCP-capable hosts across JSON/TOML/YAML config families - see [docs/reference/targets.md](docs/reference/targets.md):
 
 - **Synapse** — shared multi-agent memory + file-lock coordination.
-- **Grimoire** — read-only, just-in-time retrieval over first-party `agent-surface-specialists` (`packs/agent-surface/skills/`) and registered external Skill packs so the model searches instead of loading large catalogs at startup.
+- **Grimoire** — read-only, just-in-time retrieval over first-party `agent-surface-specialists` (`mcps/grimoire/skills/`) and registered external Skill packs so the model searches instead of loading large catalogs at startup.
 
 `install` provisions both before it wires anything: a missing binary is built and linked into `~/.local/bin` by the same run that merges each server into every host's MCP config, so one command is enough. (Synapse needs no service: its bridge autostarts the shared sidecar on first use.) `npm run install:mcps` still builds them directly, and `npm run install:synapse` / `install:grimoire` build just one. Details: [mcps/synapse/README.md](mcps/synapse/README.md), [mcps/grimoire/README.md](mcps/grimoire/README.md).
 

@@ -35,7 +35,7 @@
           },
           "path": {
             "type": "string",
-            "pattern": "^(?:external|packs)/[A-Za-z0-9._-]+$"
+            "pattern": "^(?:external|mcps)/[A-Za-z0-9._-]+$"
           },
           "commit": {
             "type": "string",
