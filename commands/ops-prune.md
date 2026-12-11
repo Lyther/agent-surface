@@ -21,6 +21,7 @@ Treat unstructured agent-facing text as a liability by default: audit in-scope p
 ## 1. Inventory
 
 List every in-scope doc, skill, command, and reference file, its byte size (and approx `bytes / 4` tokens), and classify each non-trivial claim into:
+
 - **Restates code or types** — delete. Canonical truth belongs in code, types, schemas, linters, and CLI help.
 - **Mechanically enforceable** — convert into a linter, compiler check, typed API, hook, or test first, then delete the prose.
 - **Irreducible judgment call** — candidate to keep ONLY if concise, non-obvious, and genuinely uncheckable by tooling. Invert the burden of proof: verbose templates, repeated rules, workflow ceremony, and textbook software-engineering advice fail by default and rely on Step 3 ablation to prove any cut was load-bearing.
@@ -34,6 +35,7 @@ List every in-scope doc, skill, command, and reference file, its byte size (and 
 ## 3. Blinded Ablation Eval (`apply`)
 
 Before keeping any remaining instructions/skills or shipping uncertain cuts:
+
 1. Pick 1–2+ representative real tasks that actually exercise the text under test, with an objective rubric and stress tests.
 2. Pre-register a prune rule before running (e.g., drop the larger text set unless its median/pass rate beats or clears a threshold over the smaller set without regressing key checks).
 3. Run `>=3` fresh isolated replicates per condition on clean commits differing ONLY in the text under test:
