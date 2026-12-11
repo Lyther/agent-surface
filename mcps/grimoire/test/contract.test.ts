@@ -95,7 +95,7 @@ test("buildServerInstructions reflects indexed packs while enforcing line-1 and 
   }
 
   const baseLine = buildServerInstructions(["agent-surface-specialists"]).split("\n")[0]!;
-  assert.match(baseLine, /architecture/);
+  assert.match(baseLine, /workflow roles/);
   assert.doesNotMatch(baseLine, /\bDocker\b|\bCloudflare\b/);
 
   const dockerLine = buildServerInstructions(["agent-surface-specialists", "docker-skills"]).split("\n")[0]!;

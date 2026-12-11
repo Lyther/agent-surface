@@ -3,8 +3,7 @@
 import path from "node:path";
 import process from "node:process";
 import { check, checkCommands, checkGenerated, checkRules, checkSkills, commandPhases, exportableCatalog, exportableCommands } from "./compiler/check.mjs";
-import { commandPhaseFromName } from "./compiler/commands.mjs";
-import { doctor } from "./compiler/doctor.mjs";
+import { commandPhaseFromName, readCommands } from "./compiler/commands.mjs";
 import { directDirectories, files } from "./compiler/fs-tree.mjs";
 import { build, install } from "./compiler/install.mjs";
 import { root } from "./compiler/registry.mjs";
@@ -39,7 +38,6 @@ const COMMAND_FLAGS = {
   "workflow doctor": { values: ["--run"] },
   "workflow apply": { values: ["--role", "--run", "--artifact"] },
   "workflow close": { values: ["--run", "--state"] },
-  doctor: {},
 };
 
 async function main() {
@@ -110,11 +108,6 @@ async function main() {
     return;
   }
 
-  if (command === "doctor") {
-    await doctor();
-    return;
-  }
-
   fail(`unknown command: ${command}`);
 }
 
@@ -134,7 +127,6 @@ Usage:
   agent-surface check subagents
   agent-surface build --target <target|all> [--dry-run]
   agent-surface install --target <target>[,<target>...] [--runtime <runtime>[,<runtime>...]] [--category <category>[,<category>...]] [--scope project|user] [--dest <path>] [--allow-scope-root] [--dry-run]
-  agent-surface doctor
   agent-surface workflow init --run <run_id>
   agent-surface workflow doctor --run <run_id>
   agent-surface workflow apply --role <role> --run <run_id> --artifact <path>
@@ -145,7 +137,7 @@ Usage:
 async function inventory() {
   const counts = {
     rules: (await files("rules", [".md"])).length,
-    commands: (await files("commands", [".md"])).length,
+    commands: (await readCommands()).length,
     // Skills are DIRECTORIES, counted through the same loader everything else uses. Counting .md
     // files here would report a skill's companion references as if each were another skill.
     skills: (await readSkills()).length,

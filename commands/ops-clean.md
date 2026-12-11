@@ -1,12 +1,12 @@
 ---
 name: ops-clean
 phase: improve
-description: "Audit and prune accumulated repository debt (dead code, duplicate ownership, redundant wrappers, stale docs/scripts, and safe structural refactoring), with optional aggressive deletion and 10x-100x stretch performance modes."
+description: "Audit and prune accumulated repository-wide debt (dead code, duplicate ownership, redundant wrappers, stale docs/scripts, and structural consolidation), with optional aggressive deletion and 10x-100x stretch performance modes."
 ---
 
 ## Objective
 
-Reduce accumulated complexity and maintenance cost while preserving observable behavior and public contracts. Use `/ops-clean` for structural debt pruning and behavior-preserving refactoring; route behavior changes or bug fixes to `dev-feature` or `dev-fix`.
+Reduce accumulated complexity and maintenance cost while preserving observable behavior and public contracts. Use `/ops-clean` for repository-wide debt audits and pruning; restructure a named module or function with `dev-refactor`, and route behavior changes or bug fixes to `dev-feature` or `dev-fix`.
 
 ## Input
 

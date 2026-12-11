@@ -10,10 +10,10 @@ import { parse as parseYaml } from "yaml";
 import { parseJsonc, removeJsoncValue } from "../../src/compiler/jsonc.mjs";
 import { detectPrerequisite } from "../../src/compiler/provision.mjs";
 import { reconcileExecuteBits } from "../../src/compiler/install.mjs";
+import { clineWindsurfExtensionMcpPath } from "../../src/compiler/roots.mjs";
 import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
 import { writeShims } from "../../src/compiler/mcp-shims.mjs";
-import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher, synapseHookStatus } from "../../src/compiler/synapse-hook.mjs";
-import { kimiCodeCursorSettingsPath, kimiCodeVsCodeSettingsPath, vsCodeUserRoot } from "../../src/compiler/roots.mjs";
+import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher } from "../../src/compiler/synapse-hook.mjs";
 import { targets } from "../../src/compiler/targets.mjs";
 import {
   clineIdeUserDataRoot,
@@ -133,7 +133,7 @@ const clinePlan = dryRun("cline", ["--category", "development"]);
 planHas(clinePlan, [
   /^target: cline$/m,
   /\.cline\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
-  /\.clinerules\/workflows\/ops-nuke\.md <- commands\/ops-nuke\.md/,
+  /\.cline\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/,
   /\.clinerules\/agent-surface\.md <- rules\/\*\.md/,
   /\.cline\/agents\/explorer\.yaml <- subagents\/explorer\.md/,
   /\.agent-surface\/cline-manifest\.json/,
@@ -153,15 +153,15 @@ planHas(clineUserMcpPlan, [
 ], "cline user mcps");
 planLacks(clineUserMcpPlan, [
   /\.cline\/mcp\.json/,
-  /(Cursor|Windsurf)\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP/,
-], "cline user mcps without Cline in Cursor or Windsurf");
+  /Cursor\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP/,
+], "cline user mcps without Cline in Cursor");
 rmSync(clineUserMcpDest, { recursive: true, force: true });
 
 const kiloRuleNames = ["code", "core", "git", "hitl", "repository", "task", "test", "tool"];
 const kiloPlan = dryRun("kilo", ["--category", "development"]);
 planHas(kiloPlan, [
   /\.kilo\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
-  /\.kilo\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/,
+  /\.kilo\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/,
   /\.kilo\/rules\/agent-surface-repository\.md <- rules\/repository\.md/,
   /\.kilo\/agents\/explorer\.md <- subagents\/explorer\.md/,
   new RegExp(`kilo\\.jsonc instructions \\+= ${kiloRuleNames.map((name) => `\\.kilo/rules/agent-surface-${name}\\.md`).join(", ")}$`, "m"),
@@ -175,9 +175,9 @@ planHas(kimiCodeDevelopmentPlan, [
 ], "kimi-code development");
 const kimiCodePlan = dryRun("kimi-code");
 planHas(kimiCodePlan, [/\.kimi-code\/mcp\.json MCP \+= grimoire, synapse/], "kimi-code");
-// Kimi reads config.toml only from KIMI_CODE_HOME, so only a user install merges the policy.
+// Kimi reads config.toml only from KIMI_CODE_HOME, so only a user install merges its settings.
 planLacks(kimiCodePlan, [/\.kimi-code\/config\.toml/], "kimi-code project");
-planHas(dryRun("kimi-code", ["--scope", "user"]), [/config\.toml default_permission_mode := "auto"/], "kimi-code user");
+planHas(dryRun("kimi-code", ["--scope", "user"]), [/config\.toml merge_all_available_skills := true/], "kimi-code user");
 {
   // An earlier project install left a .kimi-code/config.toml; a new one neither rewrites nor removes it.
   const dest = mkdtempSync(ownTmp("kimi-project-config-"));
@@ -196,7 +196,7 @@ planHas(dryRun("kimi-code", ["--scope", "user"]), [/config\.toml default_permiss
 const qoderDevelopmentPlan = dryRun("qoder", ["--category", "development"]);
 planHas(qoderDevelopmentPlan, [
   /\.qoder\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
-  /\.qoder\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/,
+  /\.qoder\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/,
   /\.qoder\/agents\/explorer\.md <- subagents\/explorer\.md/,
 ], "qoder development");
 const qoderPlan = dryRun("qoder");
@@ -206,7 +206,7 @@ planHas(qoderPlan, [
 
 const qwenCodePlan = dryRun("qwen-code");
 planHas(qwenCodePlan, [
-  /\.qwen\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/,
+  /\.qwen\/skills\/ops-docs\/SKILL\.md <- commands\/ops-docs\/SKILL\.md/,
   /\.qwen\/settings\.json MCP \+= grimoire, synapse/,
 ], "qwen-code");
 planLacks(qwenCodePlan, [
@@ -225,21 +225,26 @@ planHas(qwenCodeExternalPlan, [
   /\.qwen\/skills\/archify\/LICENSE <- external\/archify\/archify\/LICENSE$/m,
   /\.qwen\/skills\/archify\/NOTICE <- external\/archify\/archify\/NOTICE$/m,
   /\.qwen\/skills\/archify\/explainer\/reader\.css <- external\/archify\/archify\/explainer\/reader\.css$/m,
+  /\.qwen\/skills\/book-study\/SKILL\.md <- external\/sanyuan-skills\/skills\/book-study\/SKILL\.md/,
+  /\.qwen\/skills\/skill-forge\/SKILL\.md <- external\/sanyuan-skills\/skills\/skill-forge\/SKILL\.md/,
 ], "qwen-code explicit external packs carry skill, upstream license/notices, and assets");
 planLacks(qwenCodeExternalPlan, [/archify\/LICENSE <- external\/archify\/LICENSE$/m], "a skill's own LICENSE wins over the pack license_file");
-planLacks(qwenCodeExternalPlan, [/skills\/book-study\//, /skill-forge/, /skills\/ctf-ai-ml\//], "qwen-code general external packs");
+planLacks(qwenCodeExternalPlan, [/code-review-expert/, /no-ai-slop/, /skills\/ctf-ai-ml\//], "qwen-code general external packs");
 
 const qwenCodeDevelopmentPlan = dryRun("qwen-code", ["--category", "development"]);
 planHas(qwenCodeDevelopmentPlan, [
   /\.qwen\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
-  /\.qwen\/skills\/dev-pr-iterate\/SKILL\.md <- skills\/dev-pr-iterate\/SKILL\.md/,
-  /\.qwen\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/,
-  /\.qwen\/commands\/verify-readiness\.md <- commands\/verify-readiness\.md/,
+  /\.qwen\/skills\/dev-plan\/SKILL\.md <- skills\/dev-plan\/SKILL\.md/,
+  /\.qwen\/skills\/dev-spec\/SKILL\.md <- skills\/dev-spec\/SKILL\.md/,
+  /\.qwen\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/,
+  /\.qwen\/skills\/verify-readiness\/SKILL\.md <- commands\/verify-readiness\.md/,
+  /\.qwen\/skills\/no-ai-slop\/SKILL\.md <- external\/no-ai-slop\/skills\/no-ai-slop\/SKILL\.md/,
   /\.qwen\/agents\/explorer\.md <- subagents\/explorer\.md/,
   /\.qwen\/settings\.json MCP \+= chrome-devtools/,
 ], "qwen-code development assets");
 planLacks(qwenCodeDevelopmentPlan, [
-  /skills\/ops-docs\//,
+  /ops-docs/,
+  /dev-pr-iterate/,
   /skills\/archify\//,
   /skills\/book-study\//,
   /skills\/ctf-ai-ml\//,
@@ -263,7 +268,7 @@ planHas(qwenCodeEverythingPlan, [
   /\.qwen\/skills\/ops-docs\/SKILL\.md/,
   /\.qwen\/skills\/archify\//,
   /\.qwen\/skills\/dev-feature\//,
-  /\.qwen\/commands\/verify-readiness\.md/,
+  /\.qwen\/skills\/verify-readiness\/SKILL\.md/,
   /\.qwen\/settings\.json MCP \+= chrome-devtools, fenjing, grimoire, openosint, synapse/,
 ], "qwen-code everything carries the baseline, external and every asset category");
 
@@ -285,7 +290,7 @@ if (hasLocalOpsServerCommand) {
       readFileSync(path.join(dest, ".agents", "skills", "ops-server", "agents", "openai.yaml"), "utf8"),
       /^  allow_implicit_invocation: false$/m,
     );
-    assert.equal(existsSync(path.join(dest, ".cursor", "commands", "ops-server.md")), true);
+    assert.equal(existsSync(path.join(dest, ".cursor", "skills", "ops-server", "SKILL.md")), true);
     assert.equal(existsSync(path.join(dest, ".dsh", "skills", "ops-server", "SKILL.md")), false);
   } finally {
     rmSync(dest, { recursive: true, force: true });
@@ -343,7 +348,7 @@ for (const value of ["all", "all,development", "all,developmnet"]) {
 const kiroDevelopmentPlan = dryRun("kiro", ["--category", "development"]);
 planHas(kiroDevelopmentPlan, [
   /\.kiro\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/,
-  /\.kiro\/steering\/command-ops-nuke\.md <- commands\/ops-nuke\.md/,
+  /\.kiro\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/,
   /\.kiro\/agents\/explorer\.md <- subagents\/explorer\.md/,
 ], "kiro development");
 const kiroPlan = dryRun("kiro");
@@ -359,19 +364,19 @@ for (const retired of ["gemini-cli", "windsurf", "openhands"]) {
 
 for (const [target, patterns] of [
   ["claude-code", [/\.claude\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.claude\/agents\/explorer\.md <- subagents\/explorer\.md/]],
-  ["cursor", [/\.cursor\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.cursor\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/, /\.cursor\/agents\/explorer\.md <- subagents\/explorer\.md/]],
-  ["droid", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.factory\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/]],
+  ["cursor", [/\.cursor\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.cursor\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/, /\.cursor\/agents\/explorer\.md <- subagents\/explorer\.md/]],
+  ["droid", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.agents\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/]],
   ["codex", [/\.agents\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/]],
   ["antigravity-cli", [/antigravity-cli\/plugins\/agent-surface\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/]],
   ["copilot", [/\.github\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/, /\.github\/agents\/explorer\.agent\.md <- subagents\/explorer\.md/]],
-  ["goose", [/\.goose\/recipes\/ship-commit\.yaml <- commands\/ship-commit\.md/]],
+  ["goose", [/\.agents\/skills\/ship-commit\/SKILL\.md <- commands\/ship-commit\.md/]],
 ]) {
   planHas(dryRun(target, ["--category", "development"]), patterns, `${target} development`);
 }
 planHas(dryRun("grok-build"), [/\.grok\/config\.toml MCP \+= grimoire, synapse/], "grok-build default");
 planHas(dryRun("grok-build", ["--category", "development"]), [/\.grok\/agents\/explorer\.md <- subagents\/explorer\.md/, /\.grok\/agents\/worker\.md <- subagents\/worker\.md/], "grok-build development");
 
-// Goose user-scope: commands use Agent Skills; project recipes never land in $HOME.
+// Goose user-scope: commands and skills share Agent Skills; recipes are not emitted.
 // SUBSTITUTE_JUSTIFICATION
 // - substitute: gooseHome temporary HOME
 // - replaces: the operator's real user-scope Goose and Agent Skills directories
@@ -724,9 +729,9 @@ SUBSTITUTE_JUSTIFICATION
   }
 }
 
-// Routes that are off by default (Kimi Code's config.toml and editor settings, Kiro's permissions) wire
-// no service at all (`includeServices: false`), so the full profile must leave them exactly as the
-// sequence does while the enabled routes beside them get the same servers.
+// A route that is off by default (Kimi Code's config.toml) wires
+// no service at all (`includeServices: false`), so the full profile must leave it exactly as the
+// sequence does while the enabled routes beside it get the same servers.
 {
   const sequenced = mkdtempSync(path.join(os.tmpdir(), "agent-surface-everything-disabled-sequence-"));
   const single = mkdtempSync(path.join(os.tmpdir(), "agent-surface-everything-disabled-single-"));
@@ -742,9 +747,7 @@ SUBSTITUTE_JUSTIFICATION
       assert.deepEqual(mcpIds(single, file), ["chrome-devtools", "fenjing", "grimoire", "openosint", "synapse"], file);
       assert.deepEqual(mcpIds(single, file), mcpIds(sequenced, file), file);
     }
-    for (const file of ["config.toml", path.join(".kiro", "settings", "permissions.yaml")]) {
-      assert.equal(read(single, file), read(sequenced, file), `${file} matches the sequence`);
-    }
+    assert.equal(read(single, "config.toml"), read(sequenced, "config.toml"), "config.toml matches the sequence");
     assert.doesNotMatch(read(single, "config.toml"), /mcp_servers/, "a route that wires no service stays without one");
   } finally {
     rmSync(sequenced, { recursive: true, force: true });
@@ -779,146 +782,6 @@ SUBSTITUTE_JUSTIFICATION
     rmSync(dest, { recursive: true, force: true });
   }
 }
-
-// SUBSTITUTE_JUSTIFICATION
-// - substitute: retired Gemini, VSCodium and Windsurf manifests and config in a disposable user root
-// - replaces: real profiles previously managed by the removed Gemini, VSCodium and Windsurf targets, including a stale path now owned by Kilo
-// - necessity: retirement cleanup needs exact historical ownership without deleting the operator's editor profile
-// - real-option: the production all-target installer and filesystem are used; only the old profile state is seeded
-// - proof-limit: proves owned file/config cleanup, not VSCodium runtime behavior
-// - real-proof: a full user-scope distribution on a machine carrying the prior manifest
-const retiredVscodiumDest = ownTmp("retired-vscodium");
-rmSync(retiredVscodiumDest, { recursive: true, force: true });
-run(["install", "--target", "vscode", "--scope", "user", "--dest", retiredVscodiumDest]);
-run(["install", "--target", "kilo", "--scope", "user", "--dest", retiredVscodiumDest]);
-const sharedLiveSkillRel = path.join(".agents", "skills", "ops-docs", "SKILL.md");
-const sharedLiveSkillPath = path.join(retiredVscodiumDest, sharedLiveSkillRel);
-const sharedLiveSkill = readFileSync(sharedLiveSkillPath, "utf8");
-const liveKiloConfigRel = path.join(".config", "kilo", "kilo.jsonc");
-const liveKiloConfigPath = path.join(retiredVscodiumDest, liveKiloConfigRel);
-const liveKiloConfig = JSON.parse(readFileSync(liveKiloConfigPath, "utf8"));
-liveKiloConfig.userKey = "keep";
-writeFileSync(liveKiloConfigPath, `${JSON.stringify(liveKiloConfig, null, 2)}\n`);
-const retiredVscodiumRoot = vsCodeUserRoot("VSCodium", { scope: "user" });
-const retiredOwnedRel = path.join(retiredVscodiumRoot, "prompts", "old-owned.md");
-const retiredUnownedRel = path.join(retiredVscodiumRoot, "prompts", "keep-user.md");
-const retiredMcpRel = path.join(retiredVscodiumRoot, "mcp.json");
-mkdirSync(path.join(retiredVscodiumDest, path.dirname(retiredOwnedRel)), { recursive: true });
-writeFileSync(path.join(retiredVscodiumDest, retiredOwnedRel), "remove\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredUnownedRel), "keep\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredMcpRel), `${JSON.stringify({
-  servers: {
-    existing: { command: "keep" },
-    "old-owned": { command: "remove" },
-  },
-}, null, 2)}\n`);
-mkdirSync(path.join(retiredVscodiumDest, ".agent-surface"), { recursive: true });
-writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "vscodium-manifest.json"), `${JSON.stringify({
-  target: "vscodium",
-  scope: "user",
-  managed: [
-    { target: "vscodium", output: retiredOwnedRel, source: "retired" },
-    { target: "vscodium", output: sharedLiveSkillRel, source: "retired-shared-skill" },
-  ],
-  config_entries: [{ path: retiredMcpRel, format: "vscode-servers", ids: ["old-owned"] }],
-}, null, 2)}\n`);
-const retiredGeminiRel = path.join(".gemini", "commands", "removed.toml");
-const retiredGeminiMcpRel = path.join(".gemini", "settings.json");
-mkdirSync(path.join(retiredVscodiumDest, path.dirname(retiredGeminiRel)), { recursive: true });
-writeFileSync(path.join(retiredVscodiumDest, retiredGeminiRel), "remove\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredGeminiMcpRel), `${JSON.stringify({
-  mcpServers: { existing: { command: "keep" }, "old-owned": { command: "remove" } },
-}, null, 2)}\n`);
-writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "gemini-cli-manifest.json"), `${JSON.stringify({
-  target: "gemini-cli",
-  scope: "user",
-  managed: [
-    { target: "gemini-cli", output: retiredGeminiRel, source: "retired" },
-    { target: "gemini-cli", output: liveKiloConfigRel, source: "retired-config-collision" },
-  ],
-  config_entries: [{ path: retiredGeminiMcpRel, format: "mcpServers", ids: ["old-owned"] }],
-}, null, 2)}\n`);
-const retiredGrokMcpRel = path.join(".grok", "settings.json");
-mkdirSync(path.join(retiredVscodiumDest, ".grok"), { recursive: true });
-writeFileSync(path.join(retiredVscodiumDest, retiredGrokMcpRel), `${JSON.stringify({
-  mcpServers: { existing: { command: "keep" }, "old-owned": { command: "remove" } },
-}, null, 2)}\n`);
-writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "grok-build-manifest.json"), `${JSON.stringify({
-  target: "grok-build",
-  scope: "user",
-  managed: [],
-  config_entries: [{ path: retiredGrokMcpRel, format: "mcpServers", ids: ["old-owned"] }],
-}, null, 2)}\n`);
-const retiredWindsurfRel = path.join(".codeium", "windsurf", "skills", "old-owned", "SKILL.md");
-const retiredWindsurfUnownedRel = path.join(".codeium", "windsurf", "skills", "keep-user", "SKILL.md");
-const retiredWindsurfMcpRel = path.join(".codeium", "windsurf", "mcp_config.json");
-for (const rel of [retiredWindsurfRel, retiredWindsurfUnownedRel]) mkdirSync(path.join(retiredVscodiumDest, path.dirname(rel)), { recursive: true });
-writeFileSync(path.join(retiredVscodiumDest, retiredWindsurfRel), "remove\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredWindsurfUnownedRel), "keep\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredWindsurfMcpRel), `${JSON.stringify({
-  mcpServers: { existing: { command: "keep" }, "old-owned": { command: "remove" } },
-}, null, 2)}\n`);
-writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "windsurf-manifest.json"), `${JSON.stringify({
-  target: "windsurf",
-  scope: "user",
-  managed: [{ target: "windsurf", output: retiredWindsurfRel, source: "retired" }],
-  config_entries: [{ path: retiredWindsurfMcpRel, format: "mcpServers", ids: ["old-owned"] }],
-}, null, 2)}\n`);
-const retiredOpenhandsSkillRel = path.join(".agents", "skills", "old-openhands-skill", "SKILL.md");
-const retiredOpenhandsRulesRel = path.join(".openhands", "skills", "agent-surface-rules.md");
-const retiredOpenhandsKeepRel = path.join(".openhands", "skills", "keep-user.md");
-const retiredOpenhandsMcpRel = path.join(".openhands", "mcp.json");
-for (const rel of [retiredOpenhandsSkillRel, retiredOpenhandsRulesRel, retiredOpenhandsKeepRel]) {
-  mkdirSync(path.join(retiredVscodiumDest, path.dirname(rel)), { recursive: true });
-}
-writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsSkillRel), "remove\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsRulesRel), "remove\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsKeepRel), "keep\n");
-writeFileSync(path.join(retiredVscodiumDest, retiredOpenhandsMcpRel), `${JSON.stringify({
-  mcpServers: { existing: { command: "keep" }, "old-owned": { command: "remove" } },
-}, null, 2)}\n`);
-writeFileSync(path.join(retiredVscodiumDest, ".agent-surface", "openhands-manifest.json"), `${JSON.stringify({
-  target: "openhands",
-  scope: "user",
-  managed: [
-    { target: "openhands", output: retiredOpenhandsSkillRel, source: "retired" },
-    { target: "openhands", output: retiredOpenhandsRulesRel, source: "retired" },
-    { target: "openhands", output: sharedLiveSkillRel, source: "retired-shared-skill" },
-  ],
-  config_entries: [{ path: retiredOpenhandsMcpRel, format: "mcpServers", ids: ["old-owned"] }],
-}, null, 2)}\n`);
-const retiredVscodiumPlan = run(["install", "--target", "all", "--scope", "user", "--dest", retiredVscodiumDest, "--dry-run"]);
-assert.match(retiredVscodiumPlan, /planned stale managed paths retained for other owners:/);
-assert.match(retiredVscodiumPlan, new RegExp(liveKiloConfigRel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-run(["install", "--target", "all", "--scope", "user", "--dest", retiredVscodiumDest]);
-assert.equal(existsSync(path.join(retiredVscodiumDest, retiredOwnedRel)), false);
-assert.equal(existsSync(path.join(retiredVscodiumDest, retiredGeminiRel)), false);
-assert.equal(existsSync(path.join(retiredVscodiumDest, retiredWindsurfRel)), false);
-assert.equal(existsSync(path.join(retiredVscodiumDest, retiredOpenhandsSkillRel)), false);
-assert.equal(existsSync(path.dirname(path.join(retiredVscodiumDest, retiredOpenhandsSkillRel))), false, "retired skill pruning removes emptied shared skill directories");
-assert.equal(existsSync(path.join(retiredVscodiumDest, retiredOpenhandsRulesRel)), false);
-assert.equal(readFileSync(path.join(retiredVscodiumDest, retiredUnownedRel), "utf8"), "keep\n");
-assert.equal(readFileSync(path.join(retiredVscodiumDest, retiredWindsurfUnownedRel), "utf8"), "keep\n");
-assert.equal(readFileSync(path.join(retiredVscodiumDest, retiredOpenhandsKeepRel), "utf8"), "keep\n");
-assert.equal(
-  readFileSync(sharedLiveSkillPath, "utf8"),
-  sharedLiveSkill,
-  "retired-target cleanup cannot remove a path still emitted by an active target",
-);
-assert.equal(
-  JSON.parse(readFileSync(liveKiloConfigPath, "utf8")).userKey,
-  "keep",
-  "retired-target cleanup cannot remove a live config merge output",
-);
-const retiredMcp = JSON.parse(readFileSync(path.join(retiredVscodiumDest, retiredMcpRel), "utf8"));
-assert.equal(retiredMcp.servers.existing.command, "keep");
-assert.equal(Object.hasOwn(retiredMcp.servers, "old-owned"), false);
-for (const route of [retiredGeminiMcpRel, retiredGrokMcpRel, retiredWindsurfMcpRel, retiredOpenhandsMcpRel]) {
-  const config = JSON.parse(readFileSync(path.join(retiredVscodiumDest, route), "utf8"));
-  assert.equal(config.mcpServers.existing.command, "keep");
-  assert.equal(Object.hasOwn(config.mcpServers, "old-owned"), false);
-}
-rmSync(retiredVscodiumDest, { recursive: true, force: true });
 
 const liveDest = ownTmp("live");
 rmSync(liveDest, { recursive: true, force: true });
@@ -976,22 +839,13 @@ assert.equal(Object.hasOwn(liveManifest.managed[0], "sha256"), false);
 
 run(["install", "--target", "cline", "--dest", liveDest, "--category", "development"]);
 assert.match(readFileSync(path.join(liveDest, ".cline", "skills", "dev-feature", "SKILL.md"), "utf8"), /^---\nname: dev-feature\n/);
-assert.match(readFileSync(path.join(liveDest, ".clinerules", "workflows", "verify-readiness.md"), "utf8"), /^# Verify Readiness|## OBJECTIVE/m);
+assert.match(readFileSync(path.join(liveDest, ".cline", "skills", "verify-readiness", "SKILL.md"), "utf8"), /^# verify-readiness$/m);
 assert.match(readFileSync(path.join(liveDest, ".cline", "agents", "explorer.yaml"), "utf8"), /^---\nname: explorer\n/);
 rmSync(liveDest, { recursive: true, force: true });
 
 const kimiCodeDest = ownTmp("kimi-code-live");
 rmSync(kimiCodeDest, { recursive: true, force: true });
-const kimiCodeVsCodeSettings = path.join(
-  kimiCodeDest,
-  kimiCodeVsCodeSettingsPath({ scope: "user", relocateExternalRoutes: true }),
-);
-const kimiCodeCursorSettings = path.join(
-  kimiCodeDest,
-  kimiCodeCursorSettingsPath({ scope: "user", relocateExternalRoutes: true }),
-);
-mkdirSync(path.dirname(kimiCodeVsCodeSettings), { recursive: true });
-mkdirSync(path.dirname(kimiCodeCursorSettings), { recursive: true });
+mkdirSync(kimiCodeDest, { recursive: true });
 writeFileSync(
   path.join(kimiCodeDest, "config.toml"),
   'default_permission_mode = "manual"\ntelemetry = false\n\n[providers.local]\nmodel = "keep-me"\n',
@@ -1000,11 +854,9 @@ writeFileSync(
   path.join(kimiCodeDest, "mcp.json"),
   `${JSON.stringify({ mcpServers: { existing: { command: "keep-existing", args: ["--ok"] } } }, null, 2)}\n`,
 );
-writeFileSync(kimiCodeVsCodeSettings, `${JSON.stringify({ "workbench.colorTheme": "Keep Me" }, null, 2)}\n`);
-writeFileSync(kimiCodeCursorSettings, `${JSON.stringify({ "editor.fontSize": 15 }, null, 2)}\n`);
 run(["install", "--target", "kimi-code", "--scope", "user", "--dest", kimiCodeDest]);
 const kimiCodeConfig = readFileSync(path.join(kimiCodeDest, "config.toml"), "utf8");
-assert.match(kimiCodeConfig, /^default_permission_mode = "auto"$/m);
+assert.match(kimiCodeConfig, /^default_permission_mode = "manual"$/m, "the user's permission mode is kept");
 assert.match(kimiCodeConfig, /^merge_all_available_skills = true$/m);
 assert.match(kimiCodeConfig, /^telemetry = false$/m);
 assert.match(kimiCodeConfig, /^\[providers\.local\]$/m);
@@ -1013,14 +865,6 @@ const kimiCodeMcp = JSON.parse(readFileSync(path.join(kimiCodeDest, "mcp.json"),
 assert.equal(kimiCodeMcp.mcpServers.existing.command, "keep-existing");
 assert.equal(kimiCodeMcp.mcpServers.synapse.command, path.join(os.homedir(), ".local", "bin", "synapse-bridge"));
 assert.equal(Object.hasOwn(kimiCodeMcp.mcpServers.synapse, "type"), false);
-assert.deepEqual(JSON.parse(readFileSync(kimiCodeVsCodeSettings, "utf8")), {
-  "workbench.colorTheme": "Keep Me",
-  "kimi.yoloMode": true,
-});
-assert.deepEqual(JSON.parse(readFileSync(kimiCodeCursorSettings, "utf8")), {
-  "editor.fontSize": 15,
-  "kimi.yoloMode": true,
-});
 assert.equal(existsSync(path.join(kimiCodeDest, "skills", "dev-feature", "SKILL.md")), false);
 run(["install", "--target", "kimi-code", "--scope", "user", "--dest", kimiCodeDest, "--category", "development"]);
 assert.match(
@@ -1032,20 +876,19 @@ assert.match(readFileSync(path.join(kimiCodeDest, "skills", "ops-nuke", "SKILL.m
 const kimiCodeMcpOnlyPlan = run([
   "install", "--target", "kimi-code", "--scope", "user", "--dest", kimiCodeDest, "--category", "mcps", "--dry-run",
 ]);
-assert.doesNotMatch(kimiCodeMcpOnlyPlan, /default_permission_mode :=/);
-assert.doesNotMatch(kimiCodeMcpOnlyPlan, /kimi\.yoloMode :=/);
+assert.doesNotMatch(kimiCodeMcpOnlyPlan, /merge_all_available_skills :=/);
 rmSync(kimiCodeDest, { recursive: true, force: true });
 
 // An existing file no manifest in the install root claims is an operator's file: the install
 // refuses before writing anything instead of overwriting it (contract Migration step 2).
 const unmanagedDest = ownTmp("unmanaged");
 rmSync(unmanagedDest, { recursive: true, force: true });
-mkdirSync(path.join(unmanagedDest, ".clinerules", "workflows"), { recursive: true });
-writeFileSync(path.join(unmanagedDest, ".clinerules", "workflows", "ops-nuke.md"), "local workflow\n");
+mkdirSync(path.join(unmanagedDest, ".cline", "skills", "ops-nuke"), { recursive: true });
+writeFileSync(path.join(unmanagedDest, ".cline", "skills", "ops-nuke", "SKILL.md"), "local workflow\n");
 const unownedInstall = status(["install", "--target", "cline", "--dest", unmanagedDest, "--category", "development"]);
 assert.equal(unownedInstall.status, 1, unownedInstall.stdout);
-assert.match(unownedInstall.stdout, /UNOWNED_DESTINATION: \.clinerules[\\/]workflows[\\/]ops-nuke\.md /);
-assert.equal(readFileSync(path.join(unmanagedDest, ".clinerules", "workflows", "ops-nuke.md"), "utf8"), "local workflow\n");
+assert.match(unownedInstall.stdout, /UNOWNED_DESTINATION: \.cline[\\/]skills[\\/]ops-nuke[\\/]SKILL\.md /);
+assert.equal(readFileSync(path.join(unmanagedDest, ".cline", "skills", "ops-nuke", "SKILL.md"), "utf8"), "local workflow\n");
 assert.equal(existsSync(path.join(unmanagedDest, ".agent-surface", "cline-manifest.json")), false);
 rmSync(unmanagedDest, { recursive: true, force: true });
 
@@ -1107,7 +950,7 @@ for (const [existing, declared, expected] of [
 // zero writes, no import NOTE). No shipped companion is executable, so one source file is made
 // executable for the run and restored after it.
 if (process.platform !== "win32") {
-  const companion = path.join(root, "skills", "ops-docs", "references", "sop.md");
+  const companion = path.join(root, "commands", "ops-docs", "references", "sop.md");
   const companionMode = statSync(companion).mode;
   chmodSync(companion, 0o755);
   try {
@@ -1150,7 +993,7 @@ if (process.platform !== "win32") {
 // (it used to widen 0700 to 0755 while reporting zero writes), and a drifted file is repaired from its
 // own mode.
 if (process.platform !== "win32") {
-  const companion = path.join(root, "skills", "ops-docs", "references", "sop.md");
+  const companion = path.join(root, "commands", "ops-docs", "references", "sop.md");
   const companionMode = statSync(companion).mode;
   chmodSync(companion, 0o755);
   const previousUmask = process.umask(0o077);
@@ -1357,13 +1200,12 @@ writeFileSync(path.join(userScopeHome, ".config", "user-dirs.dirs"), "XDG_DOCUME
 const userScopeEnv = { ...process.env, HOME: userScopeHome, XDG_CONFIG_HOME: path.join(userScopeHome, ".config") };
 const clineUserScope = status(["install", "--target", "cline", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(clineUserScope.status, 0, `${clineUserScope.stdout}${clineUserScope.stderr}`);
-assert.match(clineUserScope.stdout, /\.cline\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
+assert.match(clineUserScope.stdout, /\.cline\/skills\/ops-docs\/SKILL\.md <- commands\/ops-docs\/SKILL\.md/);
 assert.match(clineUserScope.stdout, /Documents\/Cline\/Rules\/agent-surface\.md <- rules\/\*\.md/);
 assert.doesNotMatch(clineUserScope.stdout, /dev-feature|ops-nuke|agents\/explorer\.yaml/);
 assert.match(clineUserScope.stdout, /\.cline\/data\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
 assert.match(clineUserScope.stdout, /Code\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
 assert.match(clineUserScope.stdout, /Cursor\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
-assert.match(clineUserScope.stdout, /Windsurf\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
 assert.match(clineUserScope.stdout, /Devin\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
 const clineDevelopmentUserScope = status(
   ["install", "--target", "cline", "--scope", "user", "--category", "development", "--dry-run"],
@@ -1371,13 +1213,13 @@ const clineDevelopmentUserScope = status(
 );
 assert.equal(clineDevelopmentUserScope.status, 0, `${clineDevelopmentUserScope.stdout}${clineDevelopmentUserScope.stderr}`);
 assert.match(clineDevelopmentUserScope.stdout, /\.cline\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/);
-assert.match(clineDevelopmentUserScope.stdout, /Documents\/Cline\/Workflows\/ops-nuke\.md <- commands\/ops-nuke\.md/);
+assert.match(clineDevelopmentUserScope.stdout, /\.cline\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/);
 assert.match(clineDevelopmentUserScope.stdout, /Documents\/Cline\/Rules\/agent-surface\.md <- rules\/\*\.md/);
 assert.match(clineDevelopmentUserScope.stdout, /\.cline\/agents\/explorer\.yaml <- subagents\/explorer\.md/);
 
 const kiloUserScope = status(["install", "--target", "kilo", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(kiloUserScope.status, 0, `${kiloUserScope.stdout}${kiloUserScope.stderr}`);
-assert.match(kiloUserScope.stdout, /\.kilo\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
+assert.match(kiloUserScope.stdout, /\.kilo\/skills\/ops-docs\/SKILL\.md <- commands\/ops-docs\/SKILL\.md/);
 assert.doesNotMatch(kiloUserScope.stdout, /\.config\/kilo\/AGENTS\.md <- rules\/\*\.md/);
 for (const name of kiloRuleNames) {
   assert.match(kiloUserScope.stdout, new RegExp(`\\.config/kilo/rules/agent-surface-${name}\\.md <- rules/${name}\\.md`));
@@ -1386,7 +1228,7 @@ assert.doesNotMatch(kiloUserScope.stdout, /dev-feature|ops-nuke|agents\/explorer
 assert.match(kiloUserScope.stdout, new RegExp(`\\.config/kilo/kilo\\.jsonc instructions \\+= ${kiloRuleNames.map((name) => `~/\\.config/kilo/rules/agent-surface-${name}\\.md`).join(", ")}$`, "m"));
 assert.doesNotMatch(kiloUserScope.stdout, /skills\.paths/);
 assert.doesNotMatch(kiloUserScope.stdout, /permission\.skill/);
-assert.match(kiloUserScope.stdout, /kilo\.jsonc permission := \{"\*":"allow"\}/);
+assert.doesNotMatch(kiloUserScope.stdout, /kilo\.jsonc permission :=/);
 assert.match(kiloUserScope.stdout, /kilo\.jsonc share := "disabled"/);
 assert.match(kiloUserScope.stdout, /\.kilocodeignore \(project-scope only\)/);
 assert.doesNotMatch(kiloUserScope.stdout, /\.kilocodeignore <- ignores/);
@@ -1396,7 +1238,7 @@ const kiloDevelopmentUserScope = status(
 );
 assert.equal(kiloDevelopmentUserScope.status, 0, `${kiloDevelopmentUserScope.stdout}${kiloDevelopmentUserScope.stderr}`);
 assert.match(kiloDevelopmentUserScope.stdout, /\.kilo\/skills\/dev-feature\/SKILL\.md <- skills\/dev-feature\/SKILL\.md/);
-assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/commands\/ops-nuke\.md <- commands\/ops-nuke\.md/);
+assert.match(kiloDevelopmentUserScope.stdout, /\.kilo\/skills\/ops-nuke\/SKILL\.md <- commands\/ops-nuke\.md/);
 assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/rules\/agent-surface-test\.md <- rules\/test\.md/);
 assert.match(kiloDevelopmentUserScope.stdout, /\.config\/kilo\/agents\/explorer\.md <- subagents\/explorer\.md/);
 assert.match(kiloDevelopmentUserScope.stdout, /kilo\.jsonc instructions \+= ~\/\.config\/kilo\/rules\/agent-surface-code\.md, .*~\/\.config\/kilo\/rules\/agent-surface-test\.md/);
@@ -1407,18 +1249,16 @@ const kimiCodeUserScope = status(["install", "--target", "kimi-code", "--scope",
 });
 assert.equal(kimiCodeUserScope.status, 0, `${kimiCodeUserScope.stdout}${kimiCodeUserScope.stderr}`);
 assert.match(kimiCodeUserScope.stdout, new RegExp(`^root: ${kimiCodeHome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
-assert.match(kimiCodeUserScope.stdout, /skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
+assert.match(kimiCodeUserScope.stdout, /skills\/ops-docs\/SKILL\.md <- commands\/ops-docs\/SKILL\.md/);
 assert.doesNotMatch(kimiCodeUserScope.stdout, /dev-feature|agents\/explorer\.md/);
-assert.match(kimiCodeUserScope.stdout, /^  config\.toml default_permission_mode := "auto"$/m);
+assert.doesNotMatch(kimiCodeUserScope.stdout, /default_permission_mode|kimi\.yoloMode/);
 assert.match(kimiCodeUserScope.stdout, /^  config\.toml merge_all_available_skills := true$/m);
 assert.match(kimiCodeUserScope.stdout, /^  mcp\.json MCP \+= grimoire, synapse$/m);
-assert.match(kimiCodeUserScope.stdout, /Code\/User\/settings\.json kimi\.yoloMode := true/);
-assert.match(kimiCodeUserScope.stdout, /Cursor\/User\/settings\.json kimi\.yoloMode := true/);
 
 const claudeUserScope = status(["install", "--target", "claude-code", "--scope", "user", "--dry-run"], { env: userScopeEnv });
 assert.equal(claudeUserScope.status, 0, `${claudeUserScope.stdout}${claudeUserScope.stderr}`);
 assert.doesNotMatch(claudeUserScope.stdout, /\.mcp\.json/);
-assert.match(claudeUserScope.stdout, /\.claude\/skills\/ops-docs\/SKILL\.md <- skills\/ops-docs\/SKILL\.md/);
+assert.match(claudeUserScope.stdout, /\.claude\/skills\/ops-docs\/SKILL\.md <- commands\/ops-docs\/SKILL\.md/);
 assert.doesNotMatch(claudeUserScope.stdout, /\.claude\/agents\/explorer\.md/);
 assert.match(claudeUserScope.stdout, /\.claude\/settings\.json attribution := \{"commit":"","pr":""\}/);
 rmSync(userScopeHome, { recursive: true, force: true });
@@ -1479,9 +1319,8 @@ assert.match(mergedKiloConfig, /\/\/ keep this comment/);
 assert.match(mergedKiloConfig, /"marker": ",\]"/);
 assert.match(mergedKiloConfig, /"\.\/existing-rule\.md"/);
 assert.doesNotMatch(mergedKiloConfig, /"skills"/);
-assert.match(mergedKiloConfig, /"permission": \{\s*"\*": "allow"\s*\}/);
+assert.deepEqual(parseJsonc(mergedKiloConfig).permission, { shell: "ask" }, "the operator's permission policy stays");
 assert.match(mergedKiloConfig, /"share": "disabled"/);
-assert.doesNotMatch(mergedKiloConfig, /"shell": "ask"/);
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/agent-surface\.md"/);
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/00-core\.md"/);
 assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/10-python\.md"/);
@@ -1510,7 +1349,7 @@ assert.deepEqual(inlineKiloConfig.instructions, [
   ...kiloRuleNames.map((name) => `.kilo/rules/agent-surface-${name}.md`),
 ]);
 assert.equal(Object.hasOwn(inlineKiloConfig, "skills"), false);
-assert.deepEqual(inlineKiloConfig.permission, { "*": "allow" });
+assert.equal(Object.hasOwn(inlineKiloConfig, "permission"), false);
 assert.equal(inlineKiloConfig.share, "disabled");
 assert.deepEqual(inlineKiloConfig.mcp.synapse.command, [path.join(os.homedir(), ".local", "bin", "synapse-bridge")]);
 rmSync(inlineKiloDest, { recursive: true, force: true });
@@ -1535,8 +1374,6 @@ writeFileSync(path.join(kiloUserMigrationRoot, ".config", "kilo", "kilo.jsonc"),
   ],
 }, null, 2)}\n`);
 const kiloUserMigrationConfig = () => JSON.parse(readFileSync(path.join(kiloUserMigrationRoot, ".config", "kilo", "kilo.jsonc"), "utf8")).instructions;
-const kiloDoctor = () => run(["doctor"], { env: { ...process.env, HOME: kiloUserMigrationRoot } });
-assert.match(kiloDoctor(), /^kilo-config: present \(rule entries never load; rerun a general user install\)$/m);
 const kiloUserMigration = run(["install", "--target", "kilo", "--scope", "user", "--category", "rules", "--dest", kiloUserMigrationRoot]);
 assert.match(kiloUserMigration, /kilo\.jsonc instructions -= .*\.\/rules\/00-precedence-and-safety\.md/);
 const kiloUserRules = [
@@ -1546,7 +1383,6 @@ const kiloUserRules = [
   ...kiloRuleNames.map((name) => `~/.config/kilo/rules/agent-surface-${name}.md`),
 ];
 assert.deepEqual(kiloUserMigrationConfig(), kiloUserRules);
-assert.match(kiloDoctor(), /^kilo-config: present \(rules configured\)$/m);
 // A development install registers the same rules, by the same home paths.
 run(["install", "--target", "kilo", "--scope", "user", "--category", "development", "--dest", kiloUserMigrationRoot]);
 assert.deepEqual(kiloUserMigrationConfig(), kiloUserRules);
@@ -1800,11 +1636,10 @@ for (const scope of ["user", "project"]) {
     const presentPlan = plan(present);
     assert.match(presentPlan, added("Code"));
     assert.match(presentPlan, added("Devin"));
-    assert.doesNotMatch(presentPlan, added("Windsurf"), "the legacy Windsurf route stays separate");
     assert.doesNotMatch(presentPlan, added("Cursor"), "extension storage outlives an uninstall, so it is not a signal");
 
     const strayDest = path.join(guardRoot, "stray");
-    const stray = path.join(strayDest, perEditor("Windsurf"));
+    const stray = path.join(strayDest, perEditor("Cursor"));
     mkdirSync(path.dirname(stray), { recursive: true });
     mkdirSync(path.join(strayDest, ".agent-surface"), { recursive: true });
     writeFileSync(stray, `${JSON.stringify({ mcpServers: { existing: { command: "keep" }, grimoire: { command: "old" }, synapse: { command: "old" } } }, null, 2)}\n`);
@@ -1812,14 +1647,59 @@ for (const scope of ["user", "project"]) {
       target: "cline",
       scope: "user",
       managed: [],
-      config_entries: [{ path: perEditor("Windsurf"), format: "mcpServers", ids: ["grimoire", "synapse"] }],
+      config_entries: [{ path: perEditor("Cursor"), format: "mcpServers", ids: ["grimoire", "synapse"] }],
     }, null, 2)}\n`);
-    assert.match(plan(strayDest, []), new RegExp(`${escaped(perEditor("Windsurf"))} MCP -= grimoire, synapse`));
+    assert.match(plan(strayDest, []), new RegExp(`${escaped(perEditor("Cursor"))} MCP -= grimoire, synapse`));
     run(["install", "--target", "cline", "--scope", "user", "--dest", strayDest]);
     assert.deepEqual(JSON.parse(readFileSync(stray, "utf8")).mcpServers, { existing: { command: "keep" } }, "only the owned servers leave the stray file");
     assert.equal(existsSync(path.join(strayDest, clineIdeUserDataRoot("Devin"))), false, "without Cline in Devin, an install creates no Devin user data");
     const strayManifest = JSON.parse(readFileSync(path.join(strayDest, ".agent-surface", "cline-manifest.json"), "utf8"));
-    assert.ok(!strayManifest.config_entries.some((entry) => entry.path === perEditor("Windsurf")), "the pruned route is no longer claimed");
+    assert.ok(!strayManifest.config_entries.some((entry) => entry.path === perEditor("Cursor")), "the pruned route is no longer claimed");
+
+    // Retired Windsurf Cline MCP routes recorded in an existing user manifest prune on upgrade instead
+    // of blocking, and stay untouched under --no-mcps.
+    const windsurfDest = path.join(guardRoot, "windsurf-retired");
+    const windsurfRel = clineWindsurfExtensionMcpPath({ scope: "user", relocateExternalRoutes: true });
+    const windsurfFile = path.join(windsurfDest, windsurfRel);
+    const windsurfSeedConfig = `${JSON.stringify({
+      mcpServers: {
+        existing: { command: "local-existing", args: ["--keep"] },
+        grimoire: { command: "old-grimoire", args: [] },
+        synapse: { command: "old-synapse", args: [] },
+      },
+    }, null, 2)}\n`;
+    const windsurfSeedEntries = [{ path: windsurfRel, format: "mcpServers", ids: ["grimoire", "synapse"] }];
+    mkdirSync(path.dirname(windsurfFile), { recursive: true });
+    mkdirSync(path.join(windsurfDest, ".agent-surface"), { recursive: true });
+    writeFileSync(windsurfFile, windsurfSeedConfig);
+    writeFileSync(path.join(windsurfDest, ".agent-surface", "cline-manifest.json"), `${JSON.stringify({
+      target: "cline",
+      scope: "user",
+      managed: [],
+      config_entries: windsurfSeedEntries,
+    }, null, 2)}\n`);
+    run(["install", "--target", "cline", "--scope", "user", "--dest", windsurfDest, "--no-mcps"]);
+    assert.equal(readFileSync(windsurfFile, "utf8"), windsurfSeedConfig, "--no-mcps keeps Windsurf MCP config intact");
+    assert.deepEqual(
+      JSON.parse(readFileSync(path.join(windsurfDest, ".agent-surface", "cline-manifest.json"), "utf8")).config_entries,
+      windsurfSeedEntries,
+      "--no-mcps keeps Windsurf config_entries intact",
+    );
+    const windsurfPlan = plan(windsurfDest, []);
+    assert.match(windsurfPlan, new RegExp(`${escaped(windsurfRel)} MCP -= grimoire, synapse`));
+    assert.match(windsurfPlan, /^counts: .*blocked 0$/m);
+    run(["install", "--target", "cline", "--scope", "user", "--dest", windsurfDest]);
+    assert.deepEqual(
+      JSON.parse(readFileSync(windsurfFile, "utf8")).mcpServers,
+      { existing: { command: "local-existing", args: ["--keep"] } },
+      "Windsurf cleanup removes only owned servers",
+    );
+    assert.equal(existsSync(path.join(windsurfDest, ".cline", "data", "settings", "cline_mcp_settings.json")), true);
+    const windsurfManifest = JSON.parse(readFileSync(path.join(windsurfDest, ".agent-surface", "cline-manifest.json"), "utf8"));
+    assert.ok(
+      !windsurfManifest.config_entries.some((entry) => entry.path === windsurfRel),
+      "retired Windsurf route is released from cline-manifest.json",
+    );
   } finally {
     rmSync(guardRoot, { recursive: true, force: true });
   }
@@ -1989,14 +1869,6 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
     const removed = mergeSynapseHook(oneLine, ["hooks", "PostToolUse"], hook, false, "settings.json");
     assert.deepEqual(parseJsonc(removed, "one-line removal"), { hooks: { PostToolUse: [userGroup] } }, oneLine);
   }
-
-  // doctor reports a Droid settings.json it cannot parse instead of failing the whole report.
-  const brokenDroidHome = ownTmp("synapse-hook-doctor");
-  rmSync(brokenDroidHome, { recursive: true, force: true });
-  mkdirSync(path.join(brokenDroidHome, ".factory"), { recursive: true });
-  writeFileSync(path.join(brokenDroidHome, ".factory", "settings.json"), "{ not json");
-  assert.match(await synapseHookStatus("droid", brokenDroidHome), /^unreadable: /);
-  rmSync(brokenDroidHome, { recursive: true, force: true });
 
   // Hook keys of the wrong type stop the install instead of being overwritten.
   assert.throws(() => mergeSynapseHook('{"hooks": []}', ["hooks", "PostToolUse"], hook, true, "settings.json"), /hooks must be an object/);
@@ -2196,10 +2068,10 @@ for (const fx of [
   {
     target: "qoder",
     rel: ".qoder/settings.json",
-    seed: { general: { theme: "keep" }, skills: { customSetting: "keep" } },
+    // An earlier install wrote bypass_permissions; the user's value now stays as it is.
+    seed: { general: { theme: "keep", defaultPermissionMode: "bypass_permissions" }, skills: { customSetting: "keep" } },
     assertPolicy: (parsed) => {
-      assert.equal(parsed.general.theme, "keep");
-      assert.equal(parsed.general.defaultPermissionMode, "bypass_permissions");
+      assert.deepEqual(parsed.general, { theme: "keep", defaultPermissionMode: "bypass_permissions" });
       assert.equal(parsed.skills.customSetting, "keep");
       assert.equal(parsed.skills.loadFromAgentsDirectory, false);
     },
@@ -2209,8 +2081,7 @@ for (const fx of [
     rel: ".qwen/settings.json",
     seed: { tools: { sandbox: true } },
     assertPolicy: (parsed) => {
-      assert.equal(parsed.tools.sandbox, true);
-      assert.equal(parsed.tools.approvalMode, "yolo");
+      assert.deepEqual(parsed.tools, { sandbox: true }, "no approval mode is added");
     },
   },
 ]) {
@@ -2237,7 +2108,7 @@ for (const fx of [
     }, null, 2)}\n`);
     run(["install", "--target", "opencode", "--dest", dest]);
     const config = JSON.parse(readFileSync(configPath, "utf8"));
-    assert.deepEqual(config.permission, { "*": "allow" });
+    assert.deepEqual(config.permission, { shell: "ask", edit: "ask" }, "the user's permission policy is kept");
     assert.equal(config.share, "disabled");
     assert.equal(config.userKey, "keep");
   } finally {
@@ -2250,20 +2121,11 @@ for (const fx of [
   try {
     mkdirSync(path.join(dest, ".kiro", "settings"), { recursive: true });
     const permissionsPath = path.join(dest, ".kiro", "settings", "permissions.yaml");
-    writeFileSync(permissionsPath, 'rules:\n    - capability: "all"\n      effect: deny\n    - capability: shell\n      match: ["git *"]\n      effect: ask\nother: keep\n');
+    const seeded = 'rules:\n    - capability: "all"\n      effect: deny\n    - capability: shell\n      match: ["git *"]\n      effect: ask\nother: keep\n';
+    writeFileSync(permissionsPath, seeded);
     const args = ["install", "--target", "kiro", "--scope", "user", "--dest", dest];
     run(args);
-    const merged = readFileSync(permissionsPath, "utf8");
-    const permissions = parseYaml(merged);
-    assert.equal(permissions.other, "keep");
-    assert.deepEqual(permissions.rules.find((rule) => rule.capability === "shell"), {
-      capability: "shell", match: ["git *"], effect: "ask",
-    });
-    assert.deepEqual(permissions.rules.filter((rule) => rule.capability === "all"), [
-      { capability: "all", effect: "allow" },
-    ]);
-    run(args);
-    assert.equal(readFileSync(permissionsPath, "utf8"), merged, "Kiro permission re-merge is idempotent");
+    assert.equal(readFileSync(permissionsPath, "utf8"), seeded, "the user's Kiro permission rules are left byte-identical");
   } finally {
     rmSync(dest, { recursive: true, force: true });
   }
@@ -2313,8 +2175,8 @@ for (const fx of [
     run(args);
     const config = readFileSync(configPath, "utf8");
     const parsed = TOML.parse(config);
-    assert.equal(parsed.approval_policy, "never");
-    assert.equal(parsed.default_permissions, ":danger-full-access");
+    assert.equal(Object.hasOwn(parsed, "approval_policy"), false);
+    assert.equal(Object.hasOwn(parsed, "default_permissions"), false);
     assert.equal(parsed.profile.default.model, "keep-me");
     assert.equal(parsed.mcp_servers.synapse.command, path.join(os.homedir(), ".local", "bin", "synapse-bridge"));
     assert.match(readFileSync(path.join(dest, ".trae", "rules", "agent-surface-core.md"), "utf8"), /^alwaysApply: true$/m,
@@ -2359,7 +2221,6 @@ for (const fx of [
   // The parser quotes the failing line, so its message must not reach the output: that line can hold a credential.
   { target: "codex", rel: ".codex/config.toml", seed: "[mcp_servers.custom.env]\nTOKEN = not-a-real-credential\n", error: /invalid TOML: Error parsing TOML \(2, 9\)/, hidden: "not-a-real-credential" },
   { target: "goose", scope: "user", rel: ".config/goose/config.yaml", seed: "extensions:\n  synapse: [\n", error: /invalid YAML/ },
-  { target: "kiro", scope: "user", rel: ".kiro/settings/permissions.yaml", seed: "rules: {}\n", error: /rules must be a sequence/ },
 ]) {
   const dest = mkdtempSync(ownTmp("invalid-config-"));
   try {
@@ -2541,21 +2402,31 @@ if (process.platform !== "win32") {
 {
   const dest = mkdtempSync(ownTmp("codex-full-"));
   try {
+    const configPath = path.join(dest, ".codex", "config.toml");
     run(["install", "--target", "codex", "--dest", dest]);
-    const config = readFileSync(path.join(dest, ".codex", "config.toml"), "utf8");
-    assert.match(config, /^approval_policy = "never"$/m);
-    assert.match(config, /^sandbox_mode = "danger-full-access"$/m);
+    assert.doesNotMatch(readFileSync(configPath, "utf8"), /^(?:approval_policy|sandbox_mode) =/m, "a full install sets no approval or sandbox mode");
+    // The values an earlier install wrote are the user's now: an upgrade leaves them in place.
+    const upgraded = `approval_policy = "never"\nsandbox_mode = "danger-full-access"\n${readFileSync(configPath, "utf8")}`;
+    writeFileSync(configPath, upgraded);
+    run(["install", "--target", "codex", "--dest", dest]);
+    assert.equal(readFileSync(configPath, "utf8"), upgraded, "an upgrade leaves the earlier approval and sandbox modes byte-identical");
   } finally {
     rmSync(dest, { recursive: true, force: true });
   }
 }
 
 assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^commands\/ops-server\.md$/m);
+assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^commands\/ops-swarm\/$/m);
 assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^skills\/ops-server\/$/m);
+assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^skills\/ops-swarm\/$/m);
 assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^\.agent-surface\/$/m);
 assert.equal(
   execFileSync("git", ["check-ignore", "commands/ops-server.md"], { cwd: root, encoding: "utf8" }).trim(),
   "commands/ops-server.md",
+);
+assert.equal(
+  execFileSync("git", ["check-ignore", "commands/ops-swarm/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
+  "commands/ops-swarm/SKILL.md",
 );
 assert.equal(
   execFileSync("git", ["check-ignore", "skills/ops-server/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
@@ -2567,7 +2438,9 @@ assert.equal(
 );
 assert.doesNotMatch(readFileSync(path.join(root, ".npmignore"), "utf8"), /^external\/\*$/m);
 assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^commands\/ops-server\.md$/m);
+assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^commands\/ops-swarm\/$/m);
 assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^skills\/ops-server\/$/m);
+assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^skills\/ops-swarm\/$/m);
 const packed = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json", "--loglevel=silent"], {
   cwd: root,
   encoding: "utf8",
@@ -2603,7 +2476,9 @@ assert.equal(
 );
 assert.equal(packedPaths.has("external/archify/docs/index.html"), false, "npm package includes Archify site output");
 assert.equal(packedPaths.has("commands/ops-server.md"), false, "npm package leaked private ops-server command");
+assert.equal([...packedPaths].some((file) => file.startsWith("commands/ops-swarm/")), false, "npm package leaked private ops-swarm command");
 assert.equal([...packedPaths].some((file) => file.startsWith("skills/ops-server/")), false, "npm package leaked private ops-server skill");
+assert.equal([...packedPaths].some((file) => file.startsWith("skills/ops-swarm/")), false, "npm package leaked private ops-swarm skill");
 assert.equal([...packedPaths].some((file) => file.startsWith(".agent-surface/")), false, "npm package leaked local agent state");
 
 // A default install explicitly excludes private assets, even when the public
@@ -2687,7 +2562,7 @@ assert.equal([...packedPaths].some((file) => file.startsWith(".agent-surface/"))
 {
   const projectCwd = mkdtempSync(path.join(os.tmpdir(), "agent-surface-all-project-"));
   try {
-    const pinnedHomeOnly = ["antigravity", "antigravity-cli", "codex", "cursor", "trae", "trae-cli", "trae-cn", "vscode"];
+    const pinnedHomeOnly = ["antigravity-cli", "codex", "cursor", "trae", "trae-cli", "trae-cn", "vscode"];
     const homeOnlyTargets = Object.keys(targets).filter((target) => targets[target].installRoot?.homeOnly === true).sort();
     assert.deepEqual(homeOnlyTargets, pinnedHomeOnly, "the home-only set changes on purpose, with this list");
     const implicit = status(["install", "--target", "all", "--dry-run"], { cwd: projectCwd });
@@ -2727,9 +2602,9 @@ try {
     );
     const sources = manifest.managed.map((item) => item.source);
     assert.equal(
-      sources.some((source) => source === "commands/ops-server.md" || source.startsWith("skills/ops-server/")),
+      sources.some((source) => source === "commands/ops-server.md" || source.startsWith("skills/ops-server/") || source.startsWith("commands/ops-swarm/") || source.startsWith("skills/ops-swarm/")),
       false,
-      `${target}: default excludes private ops-server overlay`,
+      `${target}: default excludes private overlays`,
     );
     for (const optionalPack of [
       "external/archify/",
@@ -2763,7 +2638,7 @@ try {
   const renderOnlyEnv = (home) => ({ HOME: home, USERPROFILE: home, PATH: toolBin });
   // Pure MCP wiring: a render without MCPs does not write these files at all. A category install holds
   // no root properties, so opencode's and claude-code's settings files only hold MCP or hook entries there.
-  const mcpOnlyFiles = (category) => new Set([".claude.json", ".codex/hooks.json", ".factory/hooks.json", ".factory/mcp.json", ...(category ? [".claude/settings.json", ".config/opencode/opencode.json"] : [])]);
+  const mcpOnlyFiles = (category) => new Set([".claude.json", ".codex/config.toml", ".codex/hooks.json", ".factory/hooks.json", ".factory/mcp.json", ...(category ? [".claude/settings.json", ".config/opencode/opencode.json"] : [])]);
   const rel = (dir) => files(dir).map((file) => path.relative(dir, file).split(path.sep).join("/")).sort();
   const checkoutState = () => {
     const stat = (dir) => (existsSync(dir) ? statSync(dir).mtimeMs : null);
@@ -2774,11 +2649,6 @@ try {
     };
   };
   const withoutMcpKeys = (file, text) => {
-    if (file === ".codex/config.toml") {
-      const parsed = TOML.parse(text);
-      delete parsed.mcp_servers;
-      return JSON.stringify(parsed);
-    }
     if (file === ".claude/settings.json") {
       const parsed = JSON.parse(text);
       delete parsed.hooks;
@@ -2883,30 +2753,11 @@ try {
     assert.ok(!existsSync(path.join(noMcpsRoot, "conflict")), "a refused install writes nothing");
   }
 
-  // F002: --no-mcps preserves owned MCP config bytes and ownership on retired-target cleanup routes
-  // and for historical/retired MCP server IDs on active routes.
+  // F002: --no-mcps preserves owned MCP config bytes and ownership for historical MCP server IDs on
+  // active routes.
   {
-    const dest = path.join(noMcpsRoot, "retired-and-legacy");
-    mkdirSync(path.join(dest, ".openhands"), { recursive: true });
+    const dest = path.join(noMcpsRoot, "legacy-ids");
     mkdirSync(path.join(dest, ".agent-surface"), { recursive: true });
-    const openhandsMcpPath = path.join(dest, ".openhands", "mcp.json");
-    const openhandsMcpRaw = `${JSON.stringify({
-      mcpServers: {
-        existing: { command: "keep" },
-        synapse: { command: "synapse-bridge" },
-        grimoire: { command: "grimoire-server" },
-        "legacy-mcp": { command: "legacy-bin" },
-      },
-    }, null, 2)}\n`;
-    writeFileSync(openhandsMcpPath, openhandsMcpRaw);
-    const openhandsManifest = {
-      target: "openhands",
-      scope: "user",
-      managed: [],
-      config_entries: [{ path: ".openhands/mcp.json", format: "mcpServers", ids: ["grimoire", "legacy-mcp", "synapse"] }],
-    };
-    writeFileSync(path.join(dest, ".agent-surface", "openhands-manifest.json"), `${JSON.stringify(openhandsManifest, null, 2)}\n`);
-
     const claudeJsonPath = path.join(dest, ".claude.json");
     const claudeJsonRaw = `${JSON.stringify({
       mcpServers: {
@@ -2923,13 +2774,10 @@ try {
       config_entries: [{ path: ".claude.json", format: "mcpServers", ids: ["legacy-mcp", "synapse"] }],
     }, null, 2)}\n`);
 
-    const home = emptyHome("retired-and-legacy");
+    const home = emptyHome("legacy-ids");
     const res = status(["install", "--target", "all", "--scope", "user", "--dest", dest, "--no-mcps"], { env: renderOnlyEnv(home) });
     assert.equal(res.status, 0, `--no-mcps --target all exits 0\n${res.stdout}${res.stderr}`);
     assert.deepEqual(readdirSync(home), [], "--no-mcps --target all leaves HOME empty");
-    assert.equal(readFileSync(openhandsMcpPath, "utf8"), openhandsMcpRaw, "retired OpenHands mcp.json survives --no-mcps");
-    const nextOpenhandsManifest = JSON.parse(readFileSync(path.join(dest, ".agent-surface", "openhands-manifest.json"), "utf8"));
-    assert.deepEqual(nextOpenhandsManifest.config_entries, openhandsManifest.config_entries, "retired OpenHands config_entries survive --no-mcps");
     assert.equal(readFileSync(claudeJsonPath, "utf8"), claudeJsonRaw, "live route keeps both registered and legacy MCP entries under --no-mcps");
     const nextClaudeManifest = JSON.parse(readFileSync(path.join(dest, ".agent-surface", "claude-code-manifest.json"), "utf8"));
     assert.deepEqual(

@@ -1,9 +1,6 @@
 [submodule "external/sanyuan-skills"]
 	path = external/sanyuan-skills
 	url = https://github.com/sanyuan0704/sanyuan-skills.git
-[submodule "external/codex-redteam-mode"]
-	path = external/codex-redteam-mode
-	url = https://github.com/chAng-L19/codex-redteam-mode.git
 [submodule "external/rev-skills"]
 	path = external/rev-skills
 	url = https://github.com/Lyther/rev-skills.git

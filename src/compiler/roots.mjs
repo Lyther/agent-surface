@@ -28,12 +28,9 @@ export function installRootKimiCode(scope) {
   return path.resolve(process.env.KIMI_CODE_HOME ?? path.join(os.homedir(), ".kimi-code"));
 }
 
-export const installRootAntigravity = homeOnlyInstallRoot("antigravity install supports --scope user only unless --dest is supplied", ".gemini");
 export const installRootAntigravityCli = homeOnlyInstallRoot("antigravity-cli install supports --scope user only unless --dest is supplied", ".gemini");
-// Where install stages the plugin (under the install root), and where `agy plugin install` imports
-// it for Antigravity to run (under the home directory).
+// Where install stages the plugin, under the install root; `agy plugin install` imports it from there.
 export const antigravityCliStagedPlugin = path.join("antigravity-cli", "plugins", "agent-surface");
-export const antigravityCliImportedPlugin = path.join(".gemini", "config", "plugins", "agent-surface");
 export const installRootVsCode = homeOnlyInstallRoot("vscode install supports --scope user only unless --dest is supplied");
 
 // Codex reads CODEX_HOME/AGENTS.md and a project's AGENTS.md files from the repository root down,
@@ -50,14 +47,6 @@ export function droidConfigRoot(_context) {
   return ".factory";
 }
 
-export function flatMarkdownCommandOutputName(source) {
-  return `${source.name}.md`;
-}
-
-export function gooseRecipeOutputName(source) {
-  return `${source.name}.yaml`;
-}
-
 export function codexSkillOutputName(source) {
   return path.join(source.name, "SKILL.md");
 }
@@ -71,10 +60,6 @@ export function claudeMcpPath(context) {
 
 export function claudeSettingsPath() {
   return path.join(".claude", "settings.json");
-}
-
-export function clineWorkflowRoot(context) {
-  return context.scope === "user" ? path.join("Documents", "Cline", "Workflows") : path.join(".clinerules", "workflows");
 }
 
 export function clineSkillRoot(_context) {
@@ -141,10 +126,6 @@ export function qoderSkillRoot() {
   return path.join(qoderConfigRoot(), "skills");
 }
 
-export function qoderCommandRoot() {
-  return path.join(qoderConfigRoot(), "commands");
-}
-
 export function qoderAgentRoot() {
   return path.join(qoderConfigRoot(), "agents");
 }
@@ -163,10 +144,6 @@ export function qwenCodeConfigRoot() {
 
 export function qwenCodeSkillRoot() {
   return path.join(qwenCodeConfigRoot(), "skills");
-}
-
-export function qwenCodeCommandRoot() {
-  return path.join(qwenCodeConfigRoot(), "commands");
 }
 
 export function qwenCodeAgentRoot() {
@@ -202,10 +179,6 @@ export function kiroAgentRoot() {
 
 export function kiroMcpPath() {
   return path.join(kiroConfigRoot(), "settings", "mcp.json");
-}
-
-export function kiroPermissionsPath() {
-  return path.join(kiroConfigRoot(), "settings", "permissions.yaml");
 }
 
 export function piSkillRoot(context) {
@@ -255,6 +228,7 @@ function clineExtensionMcpPath(product) {
 
 export const clineVsCodeExtensionMcpPath = clineExtensionMcpPath("Code");
 export const clineCursorExtensionMcpPath = clineExtensionMcpPath("Cursor");
+// Cleanup-only route so user manifests written before Windsurf removal retire cleanly instead of blocking upgrades.
 export const clineWindsurfExtensionMcpPath = clineExtensionMcpPath("Windsurf");
 // Devin Desktop, the renamed Windsurf, keeps its own user data under Devin/ and extensions under ~/.devin.
 export const clineDevinExtensionMcpPath = clineExtensionMcpPath("Devin");
@@ -284,10 +258,6 @@ export function gooseMcpPath(context) {
   return (context.platform ?? process.platform) === "win32"
     ? windowsRoamingPath("Block", "goose", "config", "config.yaml")
     : path.join(".config", "goose", "config.yaml");
-}
-
-export function kiloWorkflowRoot(context) {
-  return context.scope === "user" ? path.join(".config", "kilo", "commands") : path.join(".kilo", "commands");
 }
 
 export function kiloSkillRoot() {
@@ -333,24 +303,6 @@ export function kimiCodeMcpPath(context) {
   return path.join(kimiCodeConfigRoot(context), "mcp.json");
 }
 
-export function kimiCodeVsCodeSettingsPath(context) {
-  return kimiCodeIdeSettingsPath("Code", context);
-}
-
-export function kimiCodeCursorSettingsPath(context) {
-  return kimiCodeIdeSettingsPath("Cursor", context);
-}
-
-function kimiCodeIdeSettingsPath(product, context = {}) {
-  const route = path.join(ideUserDataRoot(product, context), "User", "settings.json");
-  if (context.relocateExternalRoutes || path.isAbsolute(route)) return route;
-  return path.join(os.homedir(), route);
-}
-
-export function opencodeCommandRoot(context) {
-  return context.scope === "user" ? path.join(".config", "opencode", "commands") : path.join(".opencode", "commands");
-}
-
 export function opencodeSkillRoot(context) {
   return context.scope === "user" ? path.join(".config", "opencode", "skills") : path.join(".opencode", "skills");
 }
@@ -374,14 +326,6 @@ export function opencodeMcpPath(context) {
 }
 
 export const gooseSkillRoot = sharedAgentSkillRoot;
-
-export function antigravitySkillRoot(context) {
-  return context.scope === "user" ? path.join("config", "skills") : path.join(".agents", "skills");
-}
-
-export function antigravityWorkflowRoot() {
-  return path.join("antigravity", "global_workflows");
-}
 
 export function cursorSkillRoot() {
   return path.join(".cursor", "skills");

@@ -71,13 +71,6 @@ export async function storedNotices(target) {
   return capabilities.targets?.[target]?.notices ?? [];
 }
 
-export async function allStoredNotices() {
-  const capabilities = await readTargetCapabilities();
-  return Object.entries(capabilities.targets ?? {})
-    .sort(([left], [right]) => left.localeCompare(right))
-    .flatMap(([target, record]) => (record.notices ?? []).map((notice) => ({ target, notice })));
-}
-
 // Every stored notice is shown for its target; an install also gets the notices its writes derive.
 export async function planNotices(target, writes = [], installRoot = null, configMerges = []) {
   const derived = installRoot === null ? [] : [

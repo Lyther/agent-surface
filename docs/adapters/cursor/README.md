@@ -6,8 +6,7 @@ Cursor CLI `2026.10.16-e3cb207` on macOS arm64, `mcp list` without a model call 
 
 Native surfaces:
 
-- global commands: `~/.cursor/commands/*.md`
-- global canonical and reviewed external skills: `~/.cursor/skills/`
+- global canonical skills, explicit-only manual commands (`disable-model-invocation: true`), and reviewed external skill packs: `~/.cursor/skills/` (project: `.cursor/skills/`)
 - global subagents: `~/.cursor/agents/*.md`
 - global rules: `~/.cursor/rules/agent-surface-<rule>.mdc` (Cursor documents `.cursor/rules` as project rules and User Rules as a settings entry; loading from the home directory is undocumented and unverified, and existing files are retained)
 - MCP: `~/.cursor/mcp.json` / `.cursor/mcp.json` `mcpServers.{synapse,grimoire}`
@@ -15,6 +14,6 @@ Native surfaces:
 
 First-party MCP wiring (Synapse and Grimoire) is generated and safely merged. External or secret-bearing MCPs remain opt-in.
 
-The current subagent batch emits `subagents/{explorer,researcher,reviewer,verifier,worker}.md` to `.cursor/agents/*.md` with Cursor's documented Markdown frontmatter fields `name`, `description` and `is_background`. `model` is left out, which Cursor documents as `inherit`, and so is `readonly`, which defaults to `false`, so each agent runs with the session's tools. Runtime launch probes must call `cursor agent ...`; do not use a bare `agent` command because Grok Build also has an `agent`-named surface.
+The current subagent batch emits `subagents/{explorer,researcher,reviewer,specifier,verifier,worker}.md` to `.cursor/agents/*.md` with Cursor's documented Markdown frontmatter fields `name`, `description` and `is_background`. `model` is left out, which Cursor documents as `inherit`, and so is `readonly`, which defaults to `false`, so each agent runs with the session's tools. Runtime launch probes must call `cursor agent ...`; do not use a bare `agent` command because Grok Build also has an `agent`-named surface.
 
-Canonical skills remain available for Cursor's automatic skill discovery. Only available high-impact workflows remain native commands. Cursor's current docs cover commands only through `/migrate-to-skills`, which converts user-level and workspace-level commands and keeps their explicit invocation; command loading is not runtime-tested.
+Canonical skills remain available for Cursor's automatic skill discovery. Explicit-only manual commands render into `~/.cursor/skills/<name>/SKILL.md` (project: `.cursor/skills/<name>/SKILL.md`) with `disable-model-invocation: true`, matching Cursor's removal of native `.cursor/commands` loading.

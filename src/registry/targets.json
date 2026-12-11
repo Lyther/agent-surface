@@ -1,7 +1,6 @@
 {
   "in_scope": {
     "claude-code": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -13,7 +12,6 @@
       ]
     },
     "codex": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -25,7 +23,6 @@
       ]
     },
     "deepagents": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -37,18 +34,15 @@
       ]
     },
     "goose": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
         "skills",
-        "recipes",
         "external",
         "mcps"
       ]
     },
     "grok-build": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -60,7 +54,6 @@
       ]
     },
     "dsh": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -69,7 +62,6 @@
       ]
     },
     "pi": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -80,7 +72,6 @@
       ]
     },
     "pool": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -91,12 +82,10 @@
       ]
     },
     "cline": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
         "skills",
-        "commands-as-workflows",
         "rules",
         "subagents",
         "ignores",
@@ -105,12 +94,10 @@
       ]
     },
     "kilo": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
         "skills",
-        "commands-as-workflows",
         "rules",
         "subagents",
         "ignores",
@@ -119,7 +106,6 @@
       ]
     },
     "kimi-code": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -131,12 +117,10 @@
       ]
     },
     "qoder": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
         "skills",
-        "commands",
         "rules",
         "subagents",
         "external",
@@ -144,12 +128,10 @@
       ]
     },
     "qwen-code": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
         "skills",
-        "commands",
         "rules",
         "subagents",
         "external",
@@ -157,30 +139,17 @@
       ]
     },
     "kiro": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
         "skills",
-        "commands-as-workflows",
         "rules",
         "subagents",
         "external",
         "mcps"
       ]
     },
-    "antigravity": {
-      "status": "implemented",
-      "build_supported": true,
-      "install_supported": true,
-      "renders": [
-        "skills",
-        "commands-as-workflows",
-        "external"
-      ]
-    },
     "antigravity-cli": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -193,12 +162,10 @@
       ]
     },
     "opencode": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
         "skills",
-        "commands",
         "subagents",
         "rules",
         "external",
@@ -206,7 +173,6 @@
       ]
     },
     "vscode": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -217,13 +183,11 @@
       ]
     },
     "cursor": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
         "skills",
         "rules",
-        "commands",
         "subagents",
         "ignores",
         "external",
@@ -231,12 +195,10 @@
       ]
     },
     "droid": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
         "skills",
-        "commands",
         "rules",
         "subagents",
         "mcps",
@@ -244,7 +206,6 @@
       ]
     },
     "copilot": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -256,7 +217,6 @@
       ]
     },
     "trae": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -268,7 +228,6 @@
       ]
     },
     "trae-cn": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -280,7 +239,6 @@
       ]
     },
     "trae-cli": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -292,7 +250,6 @@
       ]
     },
     "zed": {
-      "status": "implemented",
       "build_supported": true,
       "install_supported": true,
       "renders": [
@@ -300,15 +257,6 @@
         "rules",
         "external",
         "mcps"
-      ]
-    },
-    "codex-plugin": {
-      "status": "implemented",
-      "build_supported": true,
-      "install_supported": false,
-      "renders": [
-        "plugins",
-        "skills"
       ]
     }
   },
@@ -319,6 +267,7 @@
     "warp"
   ],
   "out_of_scope": [
+    "antigravity",
     "gemini-cli",
     "iflow-cli",
     "roo-code",

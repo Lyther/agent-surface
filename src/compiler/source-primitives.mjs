@@ -12,7 +12,7 @@ let ignoreSourceCache;
 let subagentSourceCache;
 let subagentSchemaValidator;
 
-const subagentTargets = ["claude-code", "codex", "deepagents", "cline", "cursor", "droid", "kilo", "kimi-code", "qoder", "qwen-code", "kiro", "copilot", "trae", "antigravity-cli", "antigravity", "opencode", "grok-build"];
+const subagentTargets = ["claude-code", "codex", "deepagents", "cline", "cursor", "droid", "kilo", "kimi-code", "qoder", "qwen-code", "kiro", "copilot", "trae", "antigravity-cli", "opencode", "grok-build"];
 const subagentNamePattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 export async function checkIgnores(targets) {
@@ -88,7 +88,7 @@ export async function subagentOutputs(adapter, context = {}) {
   for (const subagent of subagents) {
     const assetCategory = assetCategoryFor(categories, "subagents", subagent.metadata.name);
     if (!assetCategoryAllowed(context, assetCategory)) continue;
-    if (subagent.metadata.targets?.[adapter.subagentTarget] !== true) continue;
+    if ((subagent.metadata.exclude_targets ?? []).includes(adapter.subagentTarget)) continue;
     const extension = adapter.subagentOutputExtension ?? ".md";
     const outputName = adapter.subagentOutputName ? adapter.subagentOutputName(subagent, context) : `${subagent.metadata.name}${extension}`;
     for (const outputRoot of outputRoots) {
@@ -183,8 +183,26 @@ function parseSubagentFrontmatter(text, errors) {
     }
 
     const [, key, rawValue] = scalar;
+    if (rawValue === "[]") {
+      out[key] = [];
+      continue;
+    }
     if (rawValue !== "") {
       out[key] = parseFrontmatterScalar(rawValue);
+      continue;
+    }
+
+    const list = [];
+    let consumedListEntry = false;
+    for (let itemIndex = index + 1; itemIndex < lines.length; itemIndex += 1) {
+      const listItem = lines[itemIndex].match(/^\s+-\s*(.*?)\s*$/);
+      if (!listItem) break;
+      list.push(parseFrontmatterScalar(listItem[1]));
+      index = itemIndex;
+      consumedListEntry = true;
+    }
+    if (consumedListEntry) {
+      out[key] = list;
       continue;
     }
 
@@ -198,7 +216,7 @@ function parseSubagentFrontmatter(text, errors) {
       consumedMapEntry = true;
     }
 
-    out[key] = consumedMapEntry ? map : {};
+    out[key] = consumedMapEntry ? map : [];
   }
   return out;
 }
@@ -231,21 +249,20 @@ async function validateSubagents(subagents) {
       errors.push(`${prefix}: filename stem must equal name (${subagent.name} != ${metadata.name})`);
     }
     if (metadata.description === undefined) errors.push(`${prefix}: missing required field description`);
-    if (typeof metadata.description === "string" && metadata.description.trim().length < 30) {
-      errors.push(`${prefix}: description must be specific, not terse`);
+    if (typeof metadata.description === "string" && metadata.description.trim() === "") {
+      errors.push(`${prefix}: description must not be empty`);
     }
-    if (!metadata.targets || typeof metadata.targets !== "object" || Array.isArray(metadata.targets)) {
-      errors.push(`${prefix}: missing required map targets`);
-    } else {
-      for (const target of subagentTargets) {
-        if (typeof metadata.targets[target] !== "boolean") errors.push(`${prefix}: targets.${target} must be explicit true/false`);
-      }
-      for (const target of Object.keys(metadata.targets)) {
-        if (!subagentTargets.includes(target)) errors.push(`${prefix}: unknown target ${target}`);
+    if (metadata.exclude_targets !== undefined) {
+      if (!Array.isArray(metadata.exclude_targets)) {
+        errors.push(`${prefix}: exclude_targets must be an array`);
+      } else {
+        for (const target of metadata.exclude_targets) {
+          if (!subagentTargets.includes(target)) errors.push(`${prefix}: unknown excluded target ${target}`);
+        }
       }
     }
-    if (!subagent.body || subagent.body.trim().length < 200) {
-      errors.push(`${prefix}: body must be non-empty and operationally useful`);
+    if (!subagent.body || subagent.body.trim() === "") {
+      errors.push(`${prefix}: body must not be empty`);
     }
 
     if (typeof metadata.name === "string") {

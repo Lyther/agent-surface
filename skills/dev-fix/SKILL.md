@@ -1,6 +1,6 @@
 ---
 name: dev-fix
-description: "Use when diagnosing and fixing a bug, regression, test failure, or runtime error end-to-end. Do NOT use for building new features (dev-feature), spec-only RED writing without patching (/dev-spec), or structural cleanup without a bug (/ops-clean)."
+description: "Use when diagnosing and fixing a bug, regression, test failure, or runtime error end-to-end. Do NOT use for building new features (dev-feature), spec-only RED writing without patching (dev-spec Mode 1), or structural cleanup without a bug (dev-refactor)."
 ---
 
 ## Objective
@@ -25,8 +25,9 @@ If an active `.agent-surface/workflows/current.json` formal run exists, pair exe
 ## Phase 3: Minimal Root-Cause Patch
 
 1. Fix the causal logic where the invariant actually breaks — do not wrap broken behavior in silent fallbacks, flags, or catch-and-ignore guards (`rules/code.md`).
-2. Check sibling call sites, alternate entry points, async readers, and config modes that share the same flawed assumption and fix them consistently within scope.
-3. Touch only lines needed for the fix; never bundle unrelated cleanup or feature changes (use `/ops-clean` or `dev-feature` separately), and never weaken tests, linters, or security checks to make a gate green.
+2. If the patch keeps growing workarounds around a premise that now looks wrong, run the `dev-chore` checkpoint (Grimoire) before adding another layer.
+3. Check sibling call sites, alternate entry points, async readers, and config modes that share the same flawed assumption and fix them consistently within scope.
+4. Touch only lines needed for the fix; never bundle unrelated cleanup or feature changes (use `dev-refactor` or `dev-feature` separately), and never weaken tests, linters, or security checks to make a gate green.
 
 ## Phase 4: Verify Original + Regression + Impacted Suite
 

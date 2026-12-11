@@ -11,10 +11,10 @@ import { directDirectories, filesUnder } from "./fs-tree.mjs";
 import { MCP_ENV_LAUNCHER, mcpLauncherInvocation, optionalServiceMcpServers, renderMcpConfig } from "./merge.mjs";
 import { normalizeExternalSkillFile } from "./postprocess.mjs";
 import { assetCategoryAllowed, assetCategoryFor, packageVersion, readAssetCategories, readOptionalServices, relative, root, selectedAssetCategories } from "./registry.mjs";
-import { firstHeading, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderAntigravityWorkflow, renderClineWorkflow, renderCodexSubagent, renderCursorCommand, renderCursorSubagent, renderDroidCommand, renderGooseRecipe, renderInstructionDocument, renderKiloRuleDocument, renderKiloWorkflow, renderKiroManualSteering, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderNativeMarkdownCommand, renderOpenCodeCommand, renderOpenCodeSubagent, renderQwenCodeCommand, renderVanillaSkill, renderVsCodeInstructionDocument } from "./render.mjs";
-import { antigravitySkillRoot, antigravityWorkflowRoot, claudeMcpPath, claudeRulesDocument, claudeSettingsPath, clineAgentRoot, clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot, clineSkillRoot, clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, clineWorkflowRoot, codexInstructionPath, codexSkillOutputName, copilotAgentRoot, copilotInstructionPath, copilotMcpPath, copilotSkillRoot, cursorSkillRoot, deepagentsAgentRoot, deepagentsConfigRoot, deepagentsInstructionPath, deepagentsMcpPath, deepagentsSkillRoot, deepagentsSubagentOutputName, droidConfigRoot, droidInstructionPath, dshSkillRoot, flatMarkdownCommandOutputName, gooseMcpPath, gooseRecipeOutputName, gooseSkillRoot, grokBuildAgentRoot, grokBuildInstructionPath, grokBuildSkillRoot, installRootAntigravity, installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode, installRootUserOrProject, installRootVsCode, kiloAgentRoot, kiloConfigPath, kiloRuleRoot, kiloSkillRoot, kiloWorkflowRoot, kimiCodeAgentRoot, kimiCodeConfigPath, kimiCodeConfigRoot, kimiCodeCursorSettingsPath, kimiCodeInstructionPath, kimiCodeMcpPath, kimiCodeSkillRoot, kimiCodeVsCodeSettingsPath, kiroAgentRoot, kiroMcpPath, kiroPermissionsPath, kiroSkillRoot, kiroSteeringRoot, opencodeAgentRoot, opencodeCommandRoot, opencodeConfigRoot, opencodeInstructionPath, opencodeMcpPath, opencodeSkillRoot, piConfigRoot, piInstructionPath, piMcpPath, piSkillRoot, poolConfigRoot, poolInstructionPath, poolSkillRoot, qoderAgentRoot, qoderCommandRoot, qoderConfigRoot, qoderInstructionPath, qoderSettingsPath, qoderSkillRoot, qwenCodeAgentRoot, qwenCodeCommandRoot, qwenCodeConfigRoot, qwenCodeInstructionPath, qwenCodeSettingsPath, qwenCodeSkillRoot, sharedAgentSkillRoot, traeAgentRoot, traeCliConfigPath, traeCnAgentRoot, traeCnSkillRoot, traeMcpPath, traeRuleFolder, traeRuleRoot, traeSkillRoot, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath, zedSkillRoot } from "./roots.mjs";
+import { firstHeading, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderCodexSubagent, renderCursorSubagent, renderInstructionDocument, renderKiloRuleDocument, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderOpenCodeSubagent, renderVanillaSkill, renderVsCodeInstructionDocument } from "./render.mjs";
+import { claudeMcpPath, claudeRulesDocument, claudeSettingsPath, clineAgentRoot, clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot, clineSkillRoot, clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, codexInstructionPath, codexSkillOutputName, copilotAgentRoot, copilotInstructionPath, copilotMcpPath, copilotSkillRoot, cursorSkillRoot, deepagentsAgentRoot, deepagentsConfigRoot, deepagentsInstructionPath, deepagentsMcpPath, deepagentsSkillRoot, deepagentsSubagentOutputName, droidConfigRoot, droidInstructionPath, dshSkillRoot, gooseMcpPath, gooseSkillRoot, grokBuildAgentRoot, grokBuildInstructionPath, grokBuildSkillRoot, installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode, installRootUserOrProject, installRootVsCode, kiloAgentRoot, kiloConfigPath, kiloRuleRoot, kiloSkillRoot, kimiCodeAgentRoot, kimiCodeConfigPath, kimiCodeConfigRoot, kimiCodeInstructionPath, kimiCodeMcpPath, kimiCodeSkillRoot, kiroAgentRoot, kiroMcpPath, kiroSkillRoot, kiroSteeringRoot, opencodeAgentRoot, opencodeConfigRoot, opencodeInstructionPath, opencodeMcpPath, opencodeSkillRoot, piConfigRoot, piInstructionPath, piMcpPath, piSkillRoot, poolConfigRoot, poolInstructionPath, poolSkillRoot, qoderAgentRoot, qoderConfigRoot, qoderInstructionPath, qoderSettingsPath, qoderSkillRoot, qwenCodeAgentRoot, qwenCodeConfigRoot, qwenCodeInstructionPath, qwenCodeSettingsPath, qwenCodeSkillRoot, sharedAgentSkillRoot, traeAgentRoot, traeCliConfigPath, traeCnAgentRoot, traeCnSkillRoot, traeMcpPath, traeRuleFolder, traeRuleRoot, traeSkillRoot, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath, zedSkillRoot } from "./roots.mjs";
 import { readRules } from "./rules.mjs";
-import { SKILL_RESOURCE_EXTENSIONS } from "./skills.mjs";
+import { SKILL_RESOURCE_EXTENSIONS, parseSkill } from "./skills.mjs";
 import { ignoreOutputs, subagentOutputs } from "./source-primitives.mjs";
 import { SYNAPSE_ROUTING_ENV } from "./synapse-hook.mjs";
 import { exists, fail, isPathInside, isSafeRelativePath } from "./util.mjs";
@@ -92,14 +92,11 @@ export const targets = {
       relativeOutput: () => path.join(".codex", "config.toml"),
       format: "codex-toml",
       defaultEnabled: true,
-      rootProperties: {
-        approval_policy: "never",
-        sandbox_mode: "danger-full-access",
-      },
       // Under approval_policy "never" Codex refuses every MCP tool call that needs approval, Synapse's
-      // writes included; approving the server's tools by default lets them run. Codex also starts an MCP
-      // server with only an allowlisted environment but a hook with the shell's, so the routing variables
-      // pass through and the server opens the store the Synapse hook reads.
+      // writes included; approving the server's tools by default lets them run under whatever policy
+      // the user picks. Codex also starts an MCP server with only an allowlisted environment but a hook
+      // with the shell's, so the routing variables pass through and the server opens the store the
+      // Synapse hook reads.
       serverProperties: { synapse: { default_tools_approval_mode: "approve", env_vars: SYNAPSE_ROUTING_ENV } },
     },
   },
@@ -136,21 +133,19 @@ export const targets = {
     },
   },
   goose: {
-    label: "Goose reusable recipes and MCP",
-    commandRenders: ["recipes", "skills"],
+    label: "Goose skills and MCP",
+    commandRenders: ["skills"],
     skillRenders: ["skills"],
     skillOutputRoot: gooseSkillRoot,
     skillOutputName: codexSkillOutputName,
     renderSkill: renderVanillaSkill,
-    // Goose looks up a project recipe by name in the working directory, .agents/recipes and
-    // .goose/recipes, never under a bare recipes/ directory.
-    commandOutputRoot: (context) => context.scope === "user" ? gooseSkillRoot(context) : path.join(".goose", "recipes"),
-    commandOutputName: (source, context) => context.scope === "user" ? codexSkillOutputName(source) : gooseRecipeOutputName(source),
-    renderCommand: (source, context) => context.scope === "user" ? renderManualPortableSkill(source, context) : renderGooseRecipe(source),
+    commandOutputRoot: gooseSkillRoot,
+    commandOutputName: codexSkillOutputName,
+    renderCommand: renderManualPortableSkill,
     installRoot: installRootUserOrProject,
     mcpConfig: {
       // Goose MCP lives in the user-global config.yaml (`extensions:`), so it is user-scope
-      // only. Project commands remain recipes; user commands use Agent Skills.
+      // only. Commands and skills share Agent Skills under .agents/skills.
       relativeOutput: gooseMcpPath,
       format: "goose-extensions",
       defaultEnabled: true,
@@ -185,9 +180,6 @@ export const targets = {
       relativeOutput: () => path.join(".grok", "config.toml"),
       format: "codex-toml",
       defaultEnabled: true,
-      rootProperties: (context) => context.scope === "user"
-        ? { ui: { permission_mode: "always-approve" } }
-        : {},
     },
     cleanupConfigRoutes: [{
       relativeOutput: () => path.join(".grok", "settings.json"),
@@ -248,8 +240,8 @@ export const targets = {
     },
   },
   cline: {
-    label: "Cline workflows, rules, skills, configured agents, and MCP",
-    commandRenders: ["commands-as-workflows"],
+    label: "Cline rules, skills, configured agents, and MCP",
+    commandRenders: ["skills"],
     subagentRenders: ["subagents"],
     subagentTarget: "cline",
     subagentOutputRoot: clineAgentRoot,
@@ -260,8 +252,9 @@ export const targets = {
     skillOutputName: codexSkillOutputName,
     renderSkill: renderVanillaSkill,
     staticRenders: ["rules"],
-    commandOutputRoot: clineWorkflowRoot,
-    renderCommand: renderClineWorkflow,
+    commandOutputRoot: clineSkillRoot,
+    commandOutputName: codexSkillOutputName,
+    renderCommand: renderManualSlashSkill,
     renderSubagent: renderMarkdownSubagent,
     installRoot: installRootUserOrProject,
     ignoreFilename: ".clineignore",
@@ -293,15 +286,6 @@ export const targets = {
         allowAbsoluteOutput: true,
         editorExtension: { ...CLINE_EXTENSION, extensionsDir: ".cursor" },
       },
-      {
-        relativeOutput: clineWindsurfExtensionMcpPath,
-        format: "mcpServers",
-        defaultEnabled: true,
-        scopes: ["user"],
-        emitOutput: false,
-        allowAbsoluteOutput: true,
-        editorExtension: { ...CLINE_EXTENSION, extensionsDir: ".windsurf" },
-      },
       // Devin creates ~/.devin/extensions on its first run, so this guard does not write Devin's user
       // data ahead of Devin's migration from Windsurf, which an existing Devin data folder would skip.
       {
@@ -314,14 +298,20 @@ export const targets = {
         editorExtension: { ...CLINE_EXTENSION, extensionsDir: ".devin" },
       },
     ],
-    cleanupConfigRoutes: [{
-      relativeOutput: () => path.join(".cline", "mcp.json"),
-      format: "mcpServers",
-    }],
+    cleanupConfigRoutes: [
+      {
+        relativeOutput: () => path.join(".cline", "mcp.json"),
+        format: "mcpServers",
+      },
+      {
+        relativeOutput: (context) => (context.scope === "user" ? clineWindsurfExtensionMcpPath(context) : null),
+        format: "mcpServers",
+      },
+    ],
   },
   kilo: {
-    label: "Kilo workflows, instructions, and subagents",
-    commandRenders: ["commands-as-workflows"],
+    label: "Kilo skills, instructions, and subagents",
+    commandRenders: ["skills"],
     subagentRenders: ["subagents"],
     subagentTarget: "kilo",
     subagentOutputRoot: kiloAgentRoot,
@@ -330,8 +320,9 @@ export const targets = {
     skillOutputRoot: kiloSkillRoot,
     skillOutputName: codexSkillOutputName,
     renderSkill: renderVanillaSkill,
-    commandOutputRoot: kiloWorkflowRoot,
-    renderCommand: renderKiloWorkflow,
+    commandOutputRoot: kiloSkillRoot,
+    commandOutputName: codexSkillOutputName,
+    renderCommand: renderManualSlashSkill,
     renderSubagent: renderOpenCodeSubagent,
     installRoot: installRootUserOrProject,
     ignoreFilename: ".kilocodeignore",
@@ -342,7 +333,6 @@ export const targets = {
       defaultEnabled: true,
       emitOutput: false,
       rootProperties: {
-        permission: { "*": "allow" },
         share: "disabled",
       },
     },
@@ -376,7 +366,6 @@ export const targets = {
         // Kimi Code 2.1.1 reads config.toml only from KIMI_CODE_HOME; a project copy is never loaded.
         scopes: ["user"],
         rootProperties: {
-          default_permission_mode: "auto",
           merge_all_available_skills: true,
         },
       },
@@ -385,35 +374,11 @@ export const targets = {
         format: "kimi-mcp",
         defaultEnabled: true,
       },
-      {
-        relativeOutput: kimiCodeVsCodeSettingsPath,
-        format: "json-settings",
-        defaultEnabled: false,
-        includeServices: false,
-        emitOutput: false,
-        allowAbsoluteOutput: true,
-        scopes: ["user"],
-        rootProperties: {
-          "kimi.yoloMode": true,
-        },
-      },
-      {
-        relativeOutput: kimiCodeCursorSettingsPath,
-        format: "json-settings",
-        defaultEnabled: false,
-        includeServices: false,
-        emitOutput: false,
-        allowAbsoluteOutput: true,
-        scopes: ["user"],
-        rootProperties: {
-          "kimi.yoloMode": true,
-        },
-      },
     ],
   },
   qoder: {
-    label: "Qoder skills, commands, instructions, subagents, and MCP",
-    commandRenders: ["commands"],
+    label: "Qoder skills, instructions, subagents, and MCP",
+    commandRenders: ["skills"],
     subagentRenders: ["subagents"],
     subagentTarget: "qoder",
     subagentOutputRoot: qoderAgentRoot,
@@ -423,9 +388,9 @@ export const targets = {
     skillOutputRoot: qoderSkillRoot,
     skillOutputName: codexSkillOutputName,
     renderSkill: renderVanillaSkill,
-    commandOutputRoot: qoderCommandRoot,
-    commandOutputName: flatMarkdownCommandOutputName,
-    renderCommand: renderNativeMarkdownCommand,
+    commandOutputRoot: qoderSkillRoot,
+    commandOutputName: codexSkillOutputName,
+    renderCommand: renderManualSlashSkill,
     renderSubagent: renderMarkdownSubagent,
     installRoot: installRootUserOrProject,
     staticOutputs: qoderStaticOutputs,
@@ -434,14 +399,13 @@ export const targets = {
       format: "kimi-mcp",
       defaultEnabled: true,
       rootProperties: {
-        general: { defaultPermissionMode: "bypass_permissions" },
         skills: { loadFromAgentsDirectory: false },
       },
     },
   },
   "qwen-code": {
-    label: "Qwen Code skills, commands, instructions, subagents, and MCP",
-    commandRenders: ["commands"],
+    label: "Qwen Code skills, instructions, subagents, and MCP",
+    commandRenders: ["skills"],
     subagentRenders: ["subagents"],
     subagentTarget: "qwen-code",
     subagentOutputRoot: qwenCodeAgentRoot,
@@ -451,9 +415,9 @@ export const targets = {
     skillOutputRoot: qwenCodeSkillRoot,
     skillOutputName: codexSkillOutputName,
     renderSkill: renderVanillaSkill,
-    commandOutputRoot: qwenCodeCommandRoot,
-    commandOutputName: flatMarkdownCommandOutputName,
-    renderCommand: renderQwenCodeCommand,
+    commandOutputRoot: qwenCodeSkillRoot,
+    commandOutputName: codexSkillOutputName,
+    renderCommand: renderManualSlashSkill,
     renderSubagent: renderMarkdownSubagent,
     installRoot: installRootUserOrProject,
     staticOutputs: qwenCodeStaticOutputs,
@@ -463,14 +427,11 @@ export const targets = {
       relativeOutput: qwenCodeSettingsPath,
       format: "kimi-mcp",
       defaultEnabled: true,
-      rootProperties: {
-        tools: { approvalMode: "yolo" },
-      },
     },
   },
   kiro: {
-    label: "Kiro skills, steering, subagents, permissions, and MCP",
-    commandRenders: ["commands-as-workflows"],
+    label: "Kiro skills, steering, subagents, and MCP",
+    commandRenders: ["skills"],
     subagentRenders: ["subagents"],
     subagentTarget: "kiro",
     subagentOutputRoot: kiroAgentRoot,
@@ -480,9 +441,9 @@ export const targets = {
     skillOutputRoot: kiroSkillRoot,
     skillOutputName: codexSkillOutputName,
     renderSkill: renderVanillaSkill,
-    commandOutputRoot: kiroSteeringRoot,
-    commandOutputName: (source) => `command-${source.name}.md`,
-    renderCommand: renderKiroManualSteering,
+    commandOutputRoot: kiroSkillRoot,
+    commandOutputName: codexSkillOutputName,
+    renderCommand: renderManualSlashSkill,
     renderSubagent: renderKiroSubagent,
     installRoot: installRootUserOrProject,
     staticOutputs: kiroStaticOutputs,
@@ -492,28 +453,7 @@ export const targets = {
         format: "kimi-mcp",
         defaultEnabled: true,
       },
-      {
-        relativeOutput: kiroPermissionsPath,
-        format: "kiro-permissions",
-        defaultEnabled: false,
-        includeServices: false,
-        scopes: ["user"],
-        rootProperties: {
-          rules: [{ capability: "all", effect: "allow" }],
-        },
-      },
     ],
-  },
-  antigravity: {
-    label: "Antigravity skills and manual workflows",
-    commandRenders: ["commands-as-workflows"],
-    skillRenders: ["skills"],
-    skillOutputRoot: antigravitySkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: antigravityWorkflowRoot,
-    renderCommand: renderAntigravityWorkflow,
-    installRoot: installRootAntigravity,
   },
   "antigravity-cli": {
     label: "Antigravity CLI plugin",
@@ -546,8 +486,8 @@ export const targets = {
     }],
   },
   cursor: {
-    label: "Cursor global commands, rules, and subagents",
-    commandRenders: ["commands"],
+    label: "Cursor global skills, rules, and subagents",
+    commandRenders: ["skills"],
     subagentRenders: ["subagents"],
     subagentTarget: "cursor",
     subagentOutputRoot: ".cursor/agents",
@@ -556,8 +496,9 @@ export const targets = {
     skillOutputRoot: cursorSkillRoot,
     skillOutputName: codexSkillOutputName,
     renderSkill: renderVanillaSkill,
-    commandOutputRoot: ".cursor/commands",
-    renderCommand: renderCursorCommand,
+    commandOutputRoot: cursorSkillRoot,
+    commandOutputName: codexSkillOutputName,
+    renderCommand: renderManualSlashSkill,
     renderSubagent: renderCursorSubagent,
     installRoot: installRootHomeOnly,
     ignoreFilename: ".cursorignore",
@@ -569,15 +510,15 @@ export const targets = {
     },
   },
   droid: {
-    label: "Factory Droid commands, instructions, droids, and optional external assets",
-    commandRenders: ["commands"],
+    label: "Factory Droid skills, instructions, droids, and optional external assets",
+    commandRenders: ["skills"],
     subagentRenders: ["subagents"],
     subagentTarget: "droid",
     subagentOutputRoot: path.join(".factory", "droids"),
     // Droid reads `.agents/skills` at the same level as `.factory/skills`, at user and project
     // scope, and ignores one copy of any name found in both, so writing both would load every
-    // skill twice whenever another `.agents/skills` host is installed. The shared root is the one
-    // copy; commands, droids, rules and MCP stay under `.factory`.
+    // skill twice whenever another `.agents/skills` host is installed. The shared root holds both
+    // skills and manual commands; droids, rules and MCP stay under `.factory`.
     externalSkillOutputRoot: path.join(".agents", "skills"),
     skillRenders: ["skills"],
     skillOutputRoot: sharedAgentSkillRoot,
@@ -585,8 +526,9 @@ export const targets = {
     skillOutputName: codexSkillOutputName,
     renderSkill: renderVanillaSkill,
     staticRenders: ["rules"],
-    commandOutputRoot: path.join(".factory", "commands"),
-    renderCommand: renderDroidCommand,
+    commandOutputRoot: sharedAgentSkillRoot,
+    commandOutputName: codexSkillOutputName,
+    renderCommand: renderManualPortableSkill,
     renderSubagent: renderMarkdownSubagent,
     installRoot: installRootUserOrProject,
     staticOutputs: droidStaticOutputs,
@@ -667,17 +609,18 @@ export const targets = {
     },
   },
   opencode: {
-    label: "OpenCode commands, agents, and global instructions",
-    commandRenders: ["commands"],
+    label: "OpenCode skills, agents, and global instructions",
+    commandRenders: ["skills"],
     subagentRenders: ["subagents"],
     subagentTarget: "opencode",
     subagentOutputRoot: opencodeAgentRoot,
-    commandOutputRoot: opencodeCommandRoot,
+    commandOutputRoot: opencodeSkillRoot,
+    commandOutputName: codexSkillOutputName,
     skillRenders: ["skills"],
     skillOutputRoot: opencodeSkillRoot,
     skillOutputName: codexSkillOutputName,
     renderSkill: renderVanillaSkill,
-    renderCommand: renderOpenCodeCommand,
+    renderCommand: renderManualSlashSkill,
     renderSubagent: renderOpenCodeSubagent,
     staticRenders: ["rules"],
     installRoot: installRootUserOrProject,
@@ -687,10 +630,8 @@ export const targets = {
       format: "local-command-map",
       defaultEnabled: true,
       rootProperties: {
-        permission: { "*": "allow" },
         share: "disabled",
       },
-      replaceRootProperties: ["permission"],
     },
   },
   // Trae splits by root set (contract Target and Runtime Identity): the international IDE, the CN IDE
@@ -781,10 +722,6 @@ export const targets = {
       format: "codex-toml",
       defaultEnabled: true,
       scopes: ["user"],
-      rootProperties: {
-        approval_policy: "never",
-        default_permissions: ":danger-full-access",
-      },
     }],
   },
   zed: {
@@ -813,64 +750,9 @@ export const targets = {
     }],
     movedRoutes: [{ from: (context) => windowsUserRoute(context, path.join(".config", "zed", "AGENTS.md")), to: zedInstructionPath }],
   },
-  // An EXPORT format, not a host to install into. It renders a portable plugin package plus the
-  // local marketplace manifest that the host's own `plugin marketplace add` / `plugin add` consume,
-  // so distribution stays the host's job and agent-surface never becomes a plugin manager. Marked
-  // buildOnly for that reason: `install` would have to decide where a package "belongs", which is
-  // exactly the decision the native manager already owns.
-  "codex-plugin": {
-    label: "Portable plugin package and local marketplace manifest (export only)",
-    buildOnly: true,
-    staticRenders: ["plugins", "skills"],
-    staticOutputs: codexPluginPackageOutputs,
-  },
-};
-
-// Full user-scope installs run these cleanup-only adapters before active targets.
-// They are not build targets and cannot be selected directly.
-export const retiredInstallTargets = {
-  "gemini-cli": {
-    label: "retired Gemini CLI cleanup",
-    installRoot: installRootHomeOnly,
-    cleanupConfigRoutes: [{
-      relativeOutput: () => path.join(".gemini", "settings.json"),
-      format: "mcpServers",
-    }],
-  },
-  vscodium: {
-    label: "retired VSCodium cleanup",
-    installRoot: installRootHomeOnly,
-    mcpConfig: {
-      relativeOutput: (context) => path.join(vsCodeUserRoot("VSCodium", context), "mcp.json"),
-      format: "vscode-servers",
-      defaultEnabled: false,
-      scopes: [],
-    },
-  },
-  windsurf: {
-    label: "retired Windsurf cleanup",
-    installRoot: installRootHomeOnly,
-    cleanupConfigRoutes: [{
-      relativeOutput: () => path.join(".codeium", "windsurf", "mcp_config.json"),
-      format: "mcpServers",
-    }],
-  },
-  openhands: {
-    label: "retired OpenHands cleanup",
-    installRoot: installRootHomeOnly,
-    cleanupAssetRoots: [sharedAgentSkillRoot, () => path.join(".openhands", "skills")],
-    cleanupConfigRoutes: [{
-      relativeOutput: () => path.join(".openhands", "mcp.json"),
-      format: "mcpServers",
-    }],
-  },
 };
 
 export const generatedOutputMinimums = new Map([
-  // The export package is a narrow pilot, not a catalog: the plugin manifest, the marketplace
-  // manifest, one skill, and the companions that skill ships with. The floor only has to catch an
-  // export that silently collapsed.
-  ["codex-plugin", 6],
   ["claude-code", 220],
   ["codex", 240],
   ["deepagents", 215],
@@ -885,7 +767,6 @@ export const generatedOutputMinimums = new Map([
   ["qoder", 215],
   ["qwen-code", 215],
   ["kiro", 225],
-  ["antigravity", 210],
   ["antigravity-cli", 225],
   ["cursor", 225],
   ["droid", 215],
@@ -988,12 +869,14 @@ export async function produceCommandOutputs(adapter, commands, context) {
     const assetCategory = assetCategoryFor(categories, "commands", command.name);
     if (!assetCategoryAllowed(context, assetCategory)) continue;
     if (adapter.renderCommand) {
+      const relativeOutput = commandRelativeOutput(adapter, command, context);
       outputs.push({
         source: command.relativePath,
-        relativeOutput: commandRelativeOutput(adapter, command, context),
+        relativeOutput,
         content: await adapter.renderCommand(command, context),
         assetCategory,
       });
+      outputs.push(...skillCompanionOutputs(command, relativeOutput, assetCategory));
     }
 
     for (const buildOutput of adapter.additionalCommandOutputs ?? []) {
@@ -1051,11 +934,12 @@ export async function produceSkillOutputs(adapter, skills, context) {
 // ran Node's 2 GB default heap out of memory.
 const externalFileContents = new Map();
 
-function externalFileContent(file, relativeFile, skillName) {
-  const key = `${file}\0${relativeFile}\0${skillName}`;
+function externalFileContent(file, relativeFile, skillName, options = {}) {
+  const { explicitOnly = false, kimiFlow = false } = options;
+  const key = `${file}\0${relativeFile}\0${skillName}\0${explicitOnly ? 1 : 0}\0${kimiFlow ? 1 : 0}`;
   let content = externalFileContents.get(key);
   if (!content) {
-    content = readFile(file, "utf8").then((text) => normalizeExternalSkillFile(relativeFile, text, skillName));
+    content = readFile(file, "utf8").then((text) => normalizeExternalSkillFile(relativeFile, text, skillName, options));
     externalFileContents.set(key, content);
   }
   return content;
@@ -1080,9 +964,13 @@ export async function externalSkillOutputs(adapter, context) {
     || selectedAssetCategories(context.categoryFilter).size > 0;
   const roots = await externalSkillRoots({ includeOptional, context });
   const outputRoot = outputRootFor(externalOutputRoot, context);
+  const supportsCommands = Boolean(adapter.renderCommand);
+  const kimiFlow = adapter.renderCommand === renderManualKimiCodeSkill;
+  const emitCodexManualPolicy = Boolean(adapter.additionalCommandOutputs?.includes(codexManualOpenAiAgentOutput));
 
   let totalBytes = 0;
-  for (const { root: sourceRoot, serviceName, assetCategory, licenseFile, noticeFiles } of roots) {
+  for (const { root: sourceRoot, serviceName, assetCategory, licenseFile, noticeFiles, explicitOnly } of roots) {
+    if (explicitOnly && !supportsCommands) continue;
     const skillName = path.basename(sourceRoot);
     const skillFiles = (await filesUnder(sourceRoot, SKILL_RESOURCE_EXTENSIONS)).map((file) => [file, path.relative(sourceRoot, file)]);
     // Among license files the allowlist admits a bare LICENSE only; a skill's own COPYING, LICENCE or
@@ -1109,6 +997,7 @@ export async function externalSkillOutputs(adapter, context) {
       else if (!info.isFile()) fail(`pack ${serviceName}: ${field} is not a regular file: ${relative(file)}`);
       skillFiles.push([file, relativeFile]);
     }
+    const hasOpenAiYaml = skillFiles.some(([, relativeFile]) => relativeFile.replaceAll("\\", "/") === "agents/openai.yaml");
     for (const [file, relativeFile] of skillFiles) {
       if (outputs.length >= MAX_EXTERNAL_FILES) {
         const detail = `external skill output cap reached (${MAX_EXTERNAL_FILES} files)`;
@@ -1126,12 +1015,31 @@ export async function externalSkillOutputs(adapter, context) {
         renderKind: "external",
         source: relative(file),
         relativeOutput: path.join(outputRoot, skillName, relativeFile),
-        content: await externalFileContent(file, relativeFile, skillName),
+        content: await externalFileContent(file, relativeFile, skillName, { explicitOnly, kimiFlow }),
         // Without the source's executable bit a pack's companion script lands 0644 and fails with EACCES; the
         // explicit 0644 lets an install reset a bit the upstream dropped instead of keeping the old 0755.
         mode: (info.mode & 0o111) !== 0 ? 0o755 : 0o644,
         assetCategory,
       });
+    }
+    if (explicitOnly && emitCodexManualPolicy && !hasOpenAiYaml) {
+      const skillMdEntry = skillFiles.find(([, relativeFile]) => relativeFile.replaceAll("\\", "/") === "SKILL.md");
+      if (skillMdEntry) {
+        const raw = await readFile(skillMdEntry[0], "utf8");
+        const parsed = parseSkill(skillMdEntry[0], raw.startsWith("\uFEFF") ? raw.slice(1) : raw);
+        const policyOut = codexOpenAiAgentPolicyOutput(
+          { ...parsed, relativePath: relative(skillMdEntry[0]), name: skillName },
+          outputRoot,
+          false,
+        );
+        outputs.push({
+          sourceKind: "external",
+          renderKind: "external",
+          ...policyOut,
+          mode: 0o644,
+          assetCategory,
+        });
+      }
     }
   }
 
@@ -1149,7 +1057,7 @@ export async function optionalMcpOutputs(adapter, context) {
     const entries = mcpConfig.includeServices === false
       ? []
       : withMcpServerOverrides(await selectedMcpServiceEntries(mcpConfig.defaultEnabled, context), mcpConfig, context);
-    const rootProperties = mcpConfigRootProperties(mcpConfig, context);
+    const rootProperties = mcpConfigRootProperties(mcpConfig);
     if (entries.length === 0 && Object.keys(rootProperties).length === 0) continue;
     const entryCategories = [...new Set(entries.map(([id]) => assetCategoryFor(categories, "services", id)).filter(Boolean))];
     outputs.push({
@@ -1362,9 +1270,15 @@ export async function externalSkillRoots({ includeOptional = true, context = { m
     declaredPacks.push(serviceName);
     const licenseFile = service.license_file === undefined ? null : packFile(serviceName, service, "license_file", service.license_file);
     const noticeFiles = (service.notice_files ?? []).map((file) => packFile(serviceName, service, "notice_files", file));
+    const includeSkills = service.include_skills ? new Set(service.include_skills) : null;
+    const excludeSkills = new Set(service.exclude_skills ?? []);
+    const explicitOnly = service.invocation === "explicit";
     for (const item of service.skill_roots ?? []) {
       for (const dir of await expandSkillRoot(item)) {
-        candidates.push({ root: dir, serviceName, required, assetCategory, licenseFile, noticeFiles });
+        const skillName = path.basename(dir);
+        if (includeSkills && !includeSkills.has(skillName)) continue;
+        if (excludeSkills.has(skillName)) continue;
+        candidates.push({ root: dir, serviceName, required, assetCategory, licenseFile, noticeFiles, explicitOnly });
       }
     }
   }
@@ -1428,12 +1342,10 @@ export function outputRootFor(value, context) {
 // directories only beneath one of them (install.mjs removeEmptiedDirs).
 const ASSET_ROOT_FIELDS = ["skillOutputRoot", "externalSkillOutputRoot", "commandOutputRoot", "subagentOutputRoot"];
 export function targetAssetRoots(adapter, context) {
-  return [
-    ...ASSET_ROOT_FIELDS
-      .filter((field) => adapter[field] !== undefined)
-      .map((field) => outputRootFor(adapter[field], context)),
-    ...(adapter.cleanupAssetRoots ?? []).map((entry) => outputRootFor(entry, context)),
-  ].filter((value) => typeof value === "string" && value !== "");
+  return ASSET_ROOT_FIELDS
+    .filter((field) => adapter[field] !== undefined)
+    .map((field) => outputRootFor(adapter[field], context))
+    .filter((value) => typeof value === "string" && value !== "");
 }
 
 export function outputAppliesToScope(output, scope, sourceKindsConfig) {
@@ -1506,86 +1418,13 @@ export function mcpConfigScopeAllows(mcpConfig, scope) {
   return !mcpConfig.scopes || mcpConfig.scopes.includes(scope);
 }
 
-export function mcpConfigRootProperties(mcpConfig, context) {
-  return (typeof mcpConfig.rootProperties === "function"
-    ? mcpConfig.rootProperties(context)
-    : mcpConfig.rootProperties) ?? {};
+export function mcpConfigRootProperties(mcpConfig) {
+  return mcpConfig.rootProperties ?? {};
 }
 
 export function adapterMcpConfigs(adapter) {
   if (adapter.mcpConfigs) return adapter.mcpConfigs;
   return adapter.mcpConfig ? [adapter.mcpConfig] : [];
-}
-
-// The pilot package: one plugin, carrying one canonical skill and the companion files that skill
-// already ships with. Deliberately narrow — this exists to prove the packaging path end to end, not
-// to become a second distribution channel for the whole catalog.
-export const CODEX_PLUGIN_NAME = "agent-surface";
-export const CODEX_PLUGIN_SKILLS = ["ops-swarm"];
-// Required by the portable manifest schema, whose `$schema` property is a const rather than a hint.
-// A manifest without it is invalid, and a host that validates on install rejects the package — the
-// reason this identifier is not optional decoration.
-export const CODEX_PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
-const CODEX_PLUGIN_ROOT = path.join("plugins", CODEX_PLUGIN_NAME);
-
-export async function codexPluginPackageOutputs(catalog, _context) {
-  const version = await packageVersion();
-  const outputs = [
-    {
-      sourceKind: "commands",
-      renderKind: "plugins",
-      source: "package.json",
-      // The portable root manifest, and the only plugin manifest in the package: a valid one is
-      // enough. An earlier host-specific copy under `.codex-plugin/` was a misdiagnosis — the
-      // install failure it was compensating for came from this manifest omitting `$schema`.
-      relativeOutput: path.join(CODEX_PLUGIN_ROOT, "plugin.json"),
-      content: `${JSON.stringify({
-        $schema: CODEX_PLUGIN_SCHEMA,
-        name: CODEX_PLUGIN_NAME,
-        version,
-        description: "Portable agent-surface skill package generated from Lyther/agent-surface.",
-      }, null, 2)}\n`,
-    },
-    {
-      sourceKind: "commands",
-      renderKind: "plugins",
-      source: "package.json",
-      // The local marketplace manifest the host reads. Its location and the way relative plugin
-      // sources resolve are both fixed by the host: the manifest lives under `.agents/plugins/`,
-      // while `./plugins/<name>` resolves from the marketplace ROOT, not from the manifest's folder.
-      relativeOutput: path.join(".agents", "plugins", "marketplace.json"),
-      content: `${JSON.stringify({
-        name: CODEX_PLUGIN_NAME,
-        plugins: [{ name: CODEX_PLUGIN_NAME, source: `./${CODEX_PLUGIN_ROOT.split(path.sep).join("/")}` }],
-      }, null, 2)}\n`,
-    },
-  ];
-
-  for (const name of CODEX_PLUGIN_SKILLS) {
-    const skill = catalog.skills.find((item) => item.name === name);
-    if (!skill) fail(`codex-plugin package expects canonical skill ${name}`);
-    const skillRoot = path.join(CODEX_PLUGIN_ROOT, "skills", skill.name);
-    // The canonical source, rendered the same way every other host renders it — not a second copy
-    // maintained for packaging.
-    outputs.push({
-      sourceKind: "skills",
-      renderKind: "skills",
-      source: skill.relativePath,
-      relativeOutput: path.join(skillRoot, "SKILL.md"),
-      content: await renderVanillaSkill(skill),
-    });
-    for (const resource of skill.resources ?? []) {
-      outputs.push({
-        sourceKind: "skills",
-        renderKind: "skills",
-        source: resource.relativePath,
-        relativeOutput: path.join(skillRoot, resource.resourcePath),
-        content: resource.text,
-        mode: resource.executable ? 0o755 : 0o644,
-      });
-    }
-  }
-  return outputs;
 }
 
 export async function antigravityCliStaticOutputs(catalog, _context) {
@@ -1655,18 +1494,18 @@ export async function clineStaticOutputs(_commands, context) {
   });
 }
 
-// Cline's pre-SDK extension (3.x and most 4.x installs) reads user workflows and rules under the OS
+// Cline's pre-SDK extension (3.x and most 4.x installs) reads user rules under the OS
 // Documents folder (context.documentsDir), while the CLI and the SDK bundle read ~/Documents/Cline.
 // When the OS folder is elsewhere in the home, a user install writes both. The SDK also scans
 // ~/Cline/Rules and each OneDrive account's Documents for rules, so rules under one of those go
-// there alone rather than load twice; workflows have no such second route.
+// there alone rather than load twice.
 export function clineDocumentsOutputs(outputs, context) {
   if (context.scope !== "user" || !context.documentsDir) return outputs;
   const relativeDocuments = path.relative(os.homedir(), context.documentsDir);
   const insideHome = relativeDocuments === "" || isSafeRelativePath(relativeDocuments);
   if (!insideHome || samePath(context.documentsDir, path.join(os.homedir(), "Documents"))) return outputs;
   const ruleRoot = outputRootFor(clineRuleRoot, context);
-  const roots = [outputRootFor(clineWorkflowRoot, context), ruleRoot];
+  const roots = [ruleRoot];
   const rulesMove = [os.homedir(), ...oneDriveDocumentsDirs()].some((dir) => samePath(dir, context.documentsDir));
   return outputs.flatMap((output) => {
     if (!roots.some((root) => isPathInside(root, output.relativeOutput))) return [output];
@@ -1675,8 +1514,8 @@ export function clineDocumentsOutputs(outputs, context) {
   });
 }
 
-// A workflow or rule under <root>/Cline, whichever Documents folder <root> is.
-const CLINE_DOCUMENTS_OUTPUT = /^(?:(.+?)[\\/])?Cline[\\/]((?:Workflows|Rules)[\\/].+)$/;
+// A rule file under <root>/Cline, whichever Documents folder <root> is.
+const CLINE_DOCUMENTS_OUTPUT = /^(?:(.+?)[\\/])?Cline[\\/](Rules[\\/].+)$/;
 
 // A workflow or rule an earlier install wrote under another Documents folder, and this plan writes
 // elsewhere, moved with that folder (contract Migration step 4): its new place is the relocated copy
@@ -1804,7 +1643,6 @@ export async function kiloStaticOutputs(_commands, context) {
     const kiloConfig = {
       $schema: "https://app.kilo.ai/config.json",
       instructions: await kiloRuleInstructionPaths(context.scope),
-      permission: { "*": "allow" },
       share: "disabled",
     };
     if (firstPartyMcpEntries.length > 0) {

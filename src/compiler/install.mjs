@@ -16,17 +16,17 @@ import {
   readEnvFile, resolveEnvFilePath, secretIgnorePatterns, writeEnvExample, writeEnvValues,
 } from "./credentials.mjs";
 import { osDocumentsDir } from "./documents.mjs";
-import { readFileIfExists, readJsonIfExists, removeTree } from "./io.mjs";
+import { readFileIfExists, removeTree } from "./io.mjs";
 import { mergeKiloInstructionJsonc, parseJsoncResult, setJsoncRootProperty } from "./jsonc.mjs";
 import { provisioningDecision, runProvisioning } from "./provision-exec.mjs";
 import { formatProvisioningPlan, launchNameOf, PLATFORM, provisioningActions, provisioningStatus, unrecipedRequired } from "./provision.mjs";
-import { assertJsonPropertyType, isMcpLauncherCommand, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeKiroPermissions, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
+import { assertJsonPropertyType, isMcpLauncherCommand, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
 import { pinnedNodePath } from "./mcp-shims.mjs";
 import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
-import { assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
+import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin } from "./roots.mjs";
-import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, retiredInstallTargets, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
+import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
 import { argValue, fail, isPathInside, isSafeRelativePath, isSafeTargetName, splitArgValues, uniqueStrings } from "./util.mjs";
 
 export async function build(args) {
@@ -137,7 +137,7 @@ export async function install(args) {
   if (requestedMcps.length > 0) fail(`--no-mcps conflicts with --service ${requestedMcps.join(",")}: those are MCP servers, which --no-mcps excludes`);
   const excludeServices = noMcps ? new Set(mcpServiceIds) : undefined;
 
-  const planContext = { selectedTargets, allTargetsSelected, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, noMcps };
+  const planContext = { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, noMcps };
   let plans = await buildInstallPlans(planContext);
 
   // One credential plan drives interactive and headless installs. Reads existing values
@@ -151,6 +151,7 @@ export async function install(args) {
   // category-filtered run wires (an `--category external` skills install writes no MCP config at
   // all), and provisioning a server nobody is wiring would block the run over an irrelevant gap.
   const provisioning = resolveProvisioning({ serviceEntries: wiredServiceEntries(plans, credentials.serviceEntries), args });
+  const packProvisioning = await selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps });
 
   // The apply phase plans against resolved launcher paths; a plan built without them reads as a
   // config merge on an unchanged profile (the preview counted 22 merges where apply wrote none).
@@ -199,6 +200,7 @@ export async function install(args) {
   for (const item of rootBlocks(plans)) console.log(`install blocked: ${item}`);
   printCredentialPlan(credentials);
   printProvisioningPlan(provisioning);
+  printOptionalPackWarnings(packProvisioning);
   if (runBlocker) console.log(`install blocked: ${runBlocker}`);
   if (credentialBlocker) console.log(`install blocked: ${credentialBlocker}`);
   if (dryRun && applyDecision.kind === "block") {
@@ -282,22 +284,17 @@ export async function install(args) {
   }
 }
 
-// Build every selected target's plan (retired cleanup adapters first on a full user-scope run), then
-// apply cross-plan conflict + live-output protection. `excludeServices` drops the given MCP service
-// ids from all config merges — used to skip wiring a service whose prerequisites could not be
-// provisioned, without disturbing any other service or the failed service's existing config.
+// Build every selected target's plan, then apply cross-plan conflict + live-output protection.
+// `excludeServices` drops the given MCP service ids from all config merges — used to skip wiring a
+// service whose prerequisites could not be provisioned, without disturbing any other service or the
+// failed service's existing config.
 async function buildInstallPlans(context) {
-  const { selectedTargets, allTargetsSelected, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath } = context;
+  const { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath } = context;
   const excludeServices = context.excludeServices ?? null;
   const launchWiring = context.launchWiring ?? null;
   const noMcps = context.noMcps === true;
   const options = { agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, launchWiring, noMcps };
   const selection = [];
-  if (allTargetsSelected && scope === "user" && categoryFilter === null && optionalServices === null) {
-    for (const [target, adapter] of Object.entries(retiredInstallTargets)) {
-      selection.push([target, adapter, dest ? path.resolve(dest) : adapter.installRoot(scope)]);
-    }
-  }
   for (const target of selectedTargets) {
     const adapter = targets[target];
     if (!adapter) fail(`unsupported install target: ${target}`);
@@ -442,7 +439,7 @@ function configIdHolders(owners) {
 // Whether a plan stops recording a server on a route where one of `held`'s owners records it.
 function releasesHeldConfigIds(plan, held) {
   const next = new Map(plan.manifest.config_entries.map((entry) => [configEntryKey(entry.path, entry.format), new Set(entry.ids)]));
-  return plan.ownedConfigEntries.some((entry) => {
+  return plan.previousConfigEntries.some((entry) => {
     const key = configEntryKey(entry.path, entry.format);
     return entry.ids.some((id) => !next.get(key)?.has(id) && held.get(key)?.has(id));
   });
@@ -458,9 +455,7 @@ function splitHeldConfigIds(held, relativeOutput, format, ids) {
   };
 }
 
-// Owners other than `plan` that still claim a path once this run completes. A nested legacy
-// manifest is never a participant, so its claims count for every other owner even when that owner
-// takes part in the run.
+// Owners other than `plan` that still claim a path once this run completes.
 function otherClaims(plan, relativeOutput, participants) {
   const key = claimKey(relativeOutput);
   const owners = [];
@@ -470,7 +465,7 @@ function otherClaims(plan, relativeOutput, participants) {
   }
   for (const claim of plan.rootClaims.byPath.get(key) ?? []) {
     if (claim.owner === plan.target) continue;
-    if (!claim.nested && participants.has(participantKey(plan.installRoot, claim.owner))) continue;
+    if (participants.has(participantKey(plan.installRoot, claim.owner))) continue;
     owners.push(claim.owner);
   }
   return owners;
@@ -521,17 +516,14 @@ function installCategoryFilter(args) {
   if (installFullProfile(args)) return null;
   const known = new Set([
     "commands",
-    "commands-as-workflows",
     "skills",
     "rules",
     "instructions",
-    "prompts",
     "subagents",
     "ignores",
     "plugins",
     "external",
     "mcps",
-    "recipes",
     ...assetCategoryNames,
   ]);
   const selected = new Set(values);
@@ -604,6 +596,35 @@ function printProvisioningPlan(provisioning) {
   if (provisioning.status.length === 0) return; // no provisioned MCP service selected
   console.log("mcp prerequisites:");
   for (const line of formatProvisioningPlan(provisioning.status)) console.log(line);
+}
+
+async function selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps }) {
+  if (noMcps) return [];
+  if (categoryFilter && !fullProfile && !categoryFilter.has("external") && selectedAssetCategories(categoryFilter).size === 0) {
+    return [];
+  }
+  const registry = await readOptionalServices();
+  const categories = await readAssetCategories();
+  const selection = { mode: "install", categoryFilter, fullProfile };
+  return Object.entries(registry.services)
+    .filter(([, service]) => service.kind === "source-pack" && service.provisioning)
+    .filter(([id]) => assetCategoryAllowed(selection, assetCategoryFor(categories, "services", id)));
+}
+
+function printOptionalPackWarnings(packEntries) {
+  if (packEntries.length === 0) return;
+  const status = provisioningStatus(packEntries);
+  for (const service of status) {
+    const entry = packEntries.find(([id]) => id === service.id)?.[1];
+    const declared = entry?.provisioning?.prerequisites ?? [];
+    for (const prereq of service.prerequisites) {
+      if (prereq.satisfied) continue;
+      const spec = declared.find((item) => item.id === prereq.id);
+      const cli = spec?.detect?.command ?? prereq.id;
+      const where = entry?.path ? ` (build from ${entry.path})` : "";
+      console.log(`warning: ${service.id}: optional CLI \`${cli}\` not found on PATH${where}`);
+    }
+  }
 }
 
 // Ask once (interactive only) before running any recipe. Names sources + elevation; never a secret.
@@ -894,8 +915,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const manifestRouteError = await installPathError(installRoot, manifestPath, "manifest path");
   if (manifestRouteError) blocked.push(manifestRouteError);
   const previousManifest = manifestRouteError ? null : rootClaims.manifests.get(target) ?? null;
-  const legacyOwnership = await readLegacyOwnership(target);
-  const legacyClaims = new Set(legacyOwnership.files.map((item) => claimKey(item.output)));
   const documentsDir = adapter.userDocumentsOutputs && scope === "user" ? osDocumentsDir() : null;
   const warnings = [];
   const relativeDocuments = documentsDir ? path.relative(os.homedir(), documentsDir) : "";
@@ -980,8 +999,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     // is incomplete, so the root block stands alone rather than beside false unowned reports.
     item.existed = true;
     const claimed = rootClaims.blocked.length > 0
-      || rootClaims.byPath.has(claimKey(item.relativeOutput))
-      || legacyClaims.has(claimKey(item.relativeOutput));
+      || rootClaims.byPath.has(claimKey(item.relativeOutput));
     if (!claimed) {
       blocked.push(`UNOWNED_DESTINATION: ${item.relativeOutput} exists and no agent-surface manifest in this install root claims it; move or remove it, then rerun`);
       item.action = "blocked";
@@ -1040,9 +1058,9 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   // handed-over config route leaves this key's record unpruned (releaseSuccessorIds).
   const successors = adapter.successors ?? [];
   const isHeld = (output) => successors.some((item) => (item.paths ?? []).some((prefix) => isPathInside(prefix, claimKey(output)))
-    && !(rootClaims.byPath.get(claimKey(output)) ?? []).some((claim) => claim.owner === item.target && !claim.nested));
+    && !(rootClaims.byPath.get(claimKey(output)) ?? []).some((claim) => claim.owner === item.target));
   const staleManaged = (!partialInstall
-    ? [...previousFileEntries, ...legacyOwnership.files].filter((item) => !liveOutputs.has(item.output))
+    ? previousFileEntries.filter((item) => !liveOutputs.has(item.output))
     : partialStaleManaged)
     .filter((item) => !isHeld(item.output))
     .sort((left, right) => left.output.localeCompare(right.output));
@@ -1051,7 +1069,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const configMerges = [];
   const heldConfigIds = options.heldConfigIds ?? new Map();
   const previousConfigEntries = manifestConfigEntries(previousManifest);
-  const ownedConfigEntries = [...previousConfigEntries, ...legacyOwnership.config_entries];
   const categoryRegistry = await readAssetCategories();
   const pruneMcpCategories = mcpPruneCategories(categoryFilter, optionalServices);
   const liveConfigRoutes = new Set();
@@ -1080,7 +1097,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   })).filter((route) => route.relativeOutput);
   const categorySelectsMcp = selectedCategories.size > 0 && (
     (await selectedMcpServiceEntries(true, configRouteContext)).length > 0
-    || ownedConfigEntries.some((entry) => entry.ids.some(
+    || previousConfigEntries.some((entry) => entry.ids.some(
       (id) => selectedCategories.has(configEntryAssetCategory(entry, id, categoryRegistry)),
     ))
   );
@@ -1095,7 +1112,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     });
     liveConfigRoutes.add(configEntryKey(merge.relativeOutput, merge.format));
     declaredConfigRoutes.push(merge);
-    const prepared = await prepareKiloConfigMerge(merge, ownedConfigEntries, pruneMcpCategories, categoryRegistry, heldConfigIds);
+    const prepared = await prepareKiloConfigMerge(merge, previousConfigEntries, pruneMcpCategories, categoryRegistry, heldConfigIds);
     if (!isEmptyConfigNoop(prepared)) configMerges.push(prepared);
   } else if (!categoryFilter || categoryFilter.has("mcps") || categorySelectsMcp) {
     for (const mcpConfig of adapterMcpConfigs(adapter).filter((item) => mcpConfigScopeAllows(item, scope))) {
@@ -1115,7 +1132,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       }
       liveConfigRoutes.add(configEntryKey(merge.relativeOutput, merge.format));
       declaredConfigRoutes.push(merge);
-      const prepared = await prepareMcpConfigMerge(merge, ownedConfigEntries, pruneMcpCategories, categoryRegistry, heldConfigIds);
+      const prepared = await prepareMcpConfigMerge(merge, previousConfigEntries, pruneMcpCategories, categoryRegistry, heldConfigIds);
       if (!isEmptyConfigNoop(prepared)) configMerges.push(prepared);
     }
   }
@@ -1129,10 +1146,9 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   if (pruneObsoleteConfigRoutes) {
     await addObsoleteConfigRouteMerges(
       configMerges,
-      ownedConfigEntries,
+      previousConfigEntries,
       keptConfigRoutes,
       declaredConfigRoutes,
-      legacyOwnership.config_entries,
       installRoot,
       heldConfigIds,
     );
@@ -1227,7 +1243,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     rootClaims,
     previousFileEntries,
     previousConfigEntries,
-    ownedConfigEntries,
     handedRoutes,
     nextEntries: new Map(manifestManaged.map((entry) => [claimKey(entry.output), entry])),
   };
@@ -1251,11 +1266,10 @@ function releaseSuccessorIds(entries, handedRoutes, manifests) {
 }
 
 // Ownership claims on one install root (contract Migration step 2): every <id>-manifest.json directly
-// in its .agent-surface/ (retired and unknown IDs included; other files there are not manifests), and
-// every legacy-listed nested manifest present under it, whose outputs are rebased to its own root.
-// A claim grants ownership and cleanup retention; removal stays with a target's own manifest and
-// legacy entries. A manifest that cannot be read or parsed, or a manifest directory that cannot be
-// listed or searched, blocks every plan in the root.
+// in its .agent-surface/ (retired and unknown IDs included; other files there are not manifests).
+// A claim grants ownership and cleanup retention; removal stays with a target's own manifest. A
+// manifest that cannot be read or parsed, or a manifest directory that cannot be listed or searched,
+// blocks every plan in the root.
 const MANIFEST_FILE = /^(.+)-manifest\.json$/;
 
 async function readRootClaims(installRoot) {
@@ -1288,30 +1302,14 @@ async function readRootClaims(installRoot) {
     if (!manifest) continue;
     claims.manifests.set(owner, manifest);
     for (const item of manifest.managed) {
-      if (usableOutput(item)) addClaim(claims, item.output, { owner, nested: false });
-    }
-  }
-  for (const legacy of await legacyNestedManifests()) {
-    const file = path.join(installRoot, legacy.output);
-    let info;
-    try {
-      info = await lstatIfExists(file);
-    } catch (error) {
-      claims.blocked.push(`MANIFEST_UNREADABLE: ${legacy.output} cannot be checked (${error.code ?? error.message}); repair the permissions on the directories leading to it, then rerun`);
-      continue;
-    }
-    if (!info) continue;
-    const manifest = await readClaimManifest(installRoot, file, info, claims.blocked);
-    if (!manifest) continue;
-    for (const item of manifest.managed) {
-      if (usableOutput(item)) addClaim(claims, path.join(legacy.root, item.output), { owner: legacy.target, nested: true });
+      if (usableOutput(item)) addClaim(claims, item.output, { owner });
     }
   }
   return claims;
 }
 
 // An entry claims only a safe relative path; normalizing `generated/../AGENTS.md` would otherwise
-// claim a file the manifest never wrote, and joining a nested root would hide its `..`.
+// claim a file the manifest never wrote.
 function usableOutput(item) {
   return typeof item?.output === "string" && isSafeRelativePath(item.output);
 }
@@ -1355,22 +1353,6 @@ async function readClaimManifest(installRoot, file, info, blocked) {
 function manifestShapeError(manifest) {
   if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) return "is not a JSON object";
   return Array.isArray(manifest.managed) ? null : "has no managed array";
-}
-
-// Legacy-listed manifests that live under another root's .agent-surface/ (a former install root).
-async function legacyNestedManifests() {
-  const legacy = await readJsonIfExists(path.join(root, "src", "registry", "legacy-owned.json")) ?? {};
-  return (Array.isArray(legacy.files) ? legacy.files : []).flatMap((item) => {
-    if (typeof item?.output !== "string") return [];
-    const parts = item.output.split(/[\\/]+/);
-    const owner = MANIFEST_FILE.exec(parts.at(-1))?.[1];
-    if (!owner || parts.length < 3 || parts.at(-2) !== ".agent-surface") return [];
-    return [{
-      output: path.join(...parts),
-      root: path.join(...parts.slice(0, -2)),
-      target: typeof item.target === "string" ? item.target : owner,
-    }];
-  });
 }
 
 async function lstatIfExists(file) {
@@ -1433,34 +1415,6 @@ async function probePresence(read, location, label = "editor extension location"
     if (["ENOENT", "ENOTDIR", "EISDIR"].includes(error?.code)) return { value: null };
     return { error: `${label} cannot be inspected safely: ${location}: ${error.message}` };
   }
-}
-
-async function readLegacyOwnership(target) {
-  const legacy = await readJsonIfExists(path.join(root, "src", "registry", "legacy-owned.json")) ?? {};
-  return {
-    files: Array.isArray(legacy.files)
-      ? legacy.files
-        .filter((item) => typeof item?.output === "string")
-        .filter((item) => item.target === undefined || item.target === target)
-        .map((item) => ({
-          target,
-          source: typeof item.source === "string" ? item.source : "",
-          output: item.output,
-          version: typeof item.version === "string" ? item.version : undefined,
-        }))
-      : [],
-    config_entries: Array.isArray(legacy.config_entries)
-      ? legacy.config_entries
-        .filter((item) => item.target === undefined || item.target === target)
-        .filter((item) => typeof item?.path === "string" && typeof item?.format === "string" && Array.isArray(item?.ids))
-        .map((item) => ({
-          path: item.path,
-          format: item.format,
-          ids: uniqueStrings(item.ids.filter((id) => typeof id === "string")),
-        }))
-        .filter((item) => item.ids.length > 0)
-      : [],
-  };
 }
 
 function manifestFileEntries(manifest, target) {
@@ -1551,7 +1505,6 @@ async function addObsoleteConfigRouteMerges(
   ownedConfigEntries,
   liveConfigRoutes,
   declaredConfigRoutes,
-  legacyConfigEntries,
   installRoot,
   heldConfigIds,
 ) {
@@ -1559,7 +1512,6 @@ async function addObsoleteConfigRouteMerges(
   const obsoleteRoutes = groupedConfigEntries(ownedConfigEntries)
     .filter((entry) => !liveConfigRoutes.has(configEntryKey(entry.path, entry.format)));
   const declaredRouteKeys = new Set(declaredConfigRoutes.map((route) => configEntryKey(route.relativeOutput, route.format)));
-  const legacyRouteKeys = new Set(legacyConfigEntries.map((entry) => configEntryKey(entry.path, entry.format)));
 
   for (const entry of obsoleteRoutes) {
     const liveIdsAtPath = new Set(configMerges
@@ -1569,7 +1521,7 @@ async function addObsoleteConfigRouteMerges(
     const staleEntry = { ...entry, ids: entry.ids.filter((id) => !liveIdsAtPath.has(id)) };
     if (staleEntry.ids.length === 0) continue;
     const routeKey = configEntryKey(entry.path, entry.format);
-    const cleanupDeclared = declaredRouteKeys.has(routeKey) || legacyRouteKeys.has(routeKey);
+    const cleanupDeclared = declaredRouteKeys.has(routeKey);
     const existingIndex = mergeIndexesByPath.get(entry.path);
     if (existingIndex !== undefined) {
       const liveMerge = configMerges[existingIndex];
@@ -1869,7 +1821,6 @@ function planCounts(plan) {
     write: plan.writes.filter((item) => item.action === "write").length,
     permissionChanges: plan.writes.filter((item) => item.toMode !== undefined).length,
     unchanged: plan.writes.filter((item) => item.action === "skip").length,
-    // Full syncs re-list legacy-owned paths every run; those already absent delete nothing.
     remove: staleCount("remove"),
     alreadyGone: staleCount("missing"),
     retain: staleCount("retain"),
@@ -2084,8 +2035,7 @@ async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
     format: mcpConfig.format,
     entries,
     assetCategories: mcpEntryAssetCategories(entries, await readAssetCategories()),
-    rootProperties: context.categoryFilter ? {} : mcpConfigRootProperties(mcpConfig, { ...context, scope }),
-    replaceRootProperties: mcpConfig.replaceRootProperties ?? [],
+    rootProperties: context.categoryFilter ? {} : mcpConfigRootProperties(mcpConfig),
     allowAbsoluteOutput: mcpConfig.allowAbsoluteOutput === true,
     excludeServices: context.excludeServices ?? null,
     noMcps: Boolean(context.noMcps),
@@ -2136,7 +2086,6 @@ async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategori
       merge.entries,
       deleteIds,
       merge.rootProperties,
-      merge.replaceRootProperties,
     );
   } catch (error) {
     const priorFormats = uniqueStrings(previousConfigEntries
@@ -2221,12 +2170,10 @@ function mergeMcpConfigContent(
   entries,
   removeIds,
   rootProperties = {},
-  replaceRootProperties = [],
 ) {
-  if (format === "kiro-permissions") return mergeKiroPermissions(text, rootProperties);
   if (format === "codex-toml") return mergeCodexMcpToml(text, entries, removeIds, rootProperties);
   if (YAML_MCP_FORMATS.has(format)) return mergeYamlMcpConfig(text, format, entries, removeIds);
-  return mergeJsonMcpConfig(text, format, entries, removeIds, rootProperties, replaceRootProperties);
+  return mergeJsonMcpConfig(text, format, entries, removeIds, rootProperties);
 }
 
 async function kiloConfigMerge(installRoot, scope, options = {}) {
@@ -2291,7 +2238,7 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
     instructions,
     legacyInstructions: includeInstructions ? legacyInstructions : [],
     rootProperties: includeRootProperties
-      ? { permission: { "*": "allow" }, share: "disabled" }
+      ? { share: "disabled" }
       : {},
     mcpEntries,
     excludeServices: options.excludeServices ?? null,

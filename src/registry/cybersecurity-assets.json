@@ -1,10 +1,11 @@
 {
   "category": "cybersecurity",
   "skills": [],
-  "commands": [],
+  "commands": [
+    "ops-pentest-report"
+  ],
   "subagents": [],
   "services": [
-    "codex-redteam-mode",
     "fenjing",
     "hack-skills",
     "openosint",

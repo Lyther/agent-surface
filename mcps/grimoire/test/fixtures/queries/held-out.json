@@ -313,16 +313,23 @@
   "query": "Create a Wardley map, Gantt timeline, and system architecture diagram.",
   "class": "direct",
   "useful": {
-   "diagram-design:diagram-design": 2,
-   "agent-surface-specialists:arch-diagram": 1
+   "diagram-design:diagram-design": 2
   }
  },
  {
-  "id": "prose-01",
-  "query": "Rewrite stiff AI-sounding product prose to remove slop while preserving the author's voice.",
+  "id": "spec-04",
+  "query": "Iterate on an open pull request by triaging review comments skeptically and reproducing failing CI runs.",
   "class": "direct",
   "useful": {
-   "no-ai-slop:no-ai-slop": 2
+   "agent-surface-specialists:dev-pr-iterate": 2
+  }
+ },
+ {
+  "id": "spec-05",
+  "query": "Execute a zero-downtime relational schema expand-and-contract database migration with lock timeouts and backfill chunks.",
+  "class": "direct",
+  "useful": {
+   "agent-surface-specialists:ops-db-migrate": 2
   }
  },
  {
@@ -331,14 +338,6 @@
   "class": "direct",
   "useful": {
    "open-code-review:open-code-review-delegate": 2
-  }
- },
- {
-  "id": "wiki-01",
-  "query": "Compile saved technical notes and articles into a structured personal wiki knowledge base.",
-  "class": "direct",
-  "useful": {
-   "sanyuan-skills:wiki-ingest": 2
   }
  },
  {

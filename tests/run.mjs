@@ -19,6 +19,7 @@ const suites = [
   "credentials.test.mjs",
   "mcp-env-launch.test.mjs",
   "mcp-shims.test.mjs",
+  "mcp-build.test.mjs",
   "mcp-credential-launch.test.mjs",
   "provision.test.mjs",
   "provision-exec.test.mjs",
@@ -44,7 +45,6 @@ const suites = [
   "live-provision.test.mjs",
   "live-rea.test.mjs",
   "live-first-party.test.mjs",
-  "live-plugin.test.mjs",
 ];
 
 wipeDist();

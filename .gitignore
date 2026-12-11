@@ -1,10 +1,14 @@
 node_modules/
 dist/
+dist.next/
+dist.prev/
 .DS_Store
 *.log
 !evals/tests/fixtures/*/agent/skill-opens.log
 commands/ops-server.md
+commands/ops-swarm/
 skills/ops-server/
+skills/ops-swarm/
 .agent-surface/
 # Host state an editor or agent session keeps inside the checkout, such as session worktrees.
 .claude/

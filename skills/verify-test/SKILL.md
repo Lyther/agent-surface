@@ -1,6 +1,6 @@
 ---
 name: verify-test
-description: "Use when verifying a change with tests, checking whether a green test run truly proves correctness, or auditing a suite for fault discrimination, weakened assertions, skips, and unjustified substitutes. Do NOT use for pre-implementation RED specs (/dev-spec), shipped package proofs (verify-prove), or overall readiness sign-off (/verify-readiness)."
+description: "Use when verifying a change with tests, checking whether a green test run truly proves correctness, or auditing a suite for fault discrimination, weakened assertions, skips, and unjustified substitutes. Do NOT use for pre-implementation RED specs (dev-spec), overall readiness/shipped proof (/verify-readiness)."
 ---
 
 ## Objective
@@ -39,7 +39,7 @@ Missing real tooling, services, or credentials keep that layer `BLOCKED`, never 
    - *Diagnostic-only*: planted fault / mutation / assertion-weakening probe (a `SURVIVING_FAULT` fails the quality claim, while killing a planted fault alone cannot prove real acceptance).
 4. **Classify gaps**: `KILL` (unprotected critical failure path -> FAIL), `SAD` (unhandled/untested supported failure), `EDGE` (boundary class -> hand to `verify-edge` in Grimoire), `NOISE` (boilerplate).
 
-Hand hostile I/O fuzzing to `verify-edge`, shipped-bit proof to `verify-prove` (Grimoire), and broad matrix certification to `/verify-readiness`.
+Hand hostile I/O fuzzing to `verify-edge` (Grimoire) and shipped-bit / broad matrix certification to `/verify-readiness`.
 
 ## Output
 

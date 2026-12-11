@@ -1,16 +1,15 @@
 # Goose Adapter
 
-Generates native Agent Skills for safe reusable procedures. Available high-impact manual commands become Goose recipes in project scope and explicit-invocation compatibility skills in user scope, so recipes are never written directly into `$HOME`.
+Generates native Agent Skills for both model-invocable skills and explicit-only manual commands (`disable-model-invocation: true`) in both user and project scope.
 
 ## Outputs
 
-- `~/.agents/skills/<name>/SKILL.md` or `.agents/skills/<name>/SKILL.md`
-- reviewed external packs under the same native skill root
-- `.goose/recipes/<command>.yaml` in a project, where Goose finds a recipe by name. Goose 1.34.1 and 1.55.0 list and validate them there; neither looks in the bare `recipes/` directory that earlier installs wrote, which a development or full reinstall prunes.
+- `~/.agents/skills/<name>/SKILL.md` or `.agents/skills/<name>/SKILL.md` (with `disable-model-invocation: true` on explicit manual commands)
+- reviewed external skill packs under the same native skill root
 
 ## Notes
 
-- Goose recipes are project-oriented in this adapter. Use `--dest` for installs into a recipe directory.
+- Earlier project installs wrote Goose recipes under `.goose/recipes/<command>.yaml` (or bare `recipes/`); both user and project installs now emit explicit-only directory skills instead.
 
 ## First-party MCP (generated)
 

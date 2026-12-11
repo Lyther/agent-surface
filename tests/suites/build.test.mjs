@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
+import { readCommands } from "../../src/compiler/commands.mjs";
 import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
 import { readSkills } from "../../src/compiler/skills.mjs";
 import { subagentOutputs } from "../../src/compiler/source-primitives.mjs";
@@ -13,6 +14,7 @@ import {
   disposableCheckout,
   files,
   hasLocalOpsServerCommand,
+  hasLocalOpsSwarmCommand,
   ownTempRoot, root, run, status,
 } from "../lib/helpers.mjs";
 
@@ -50,12 +52,12 @@ const mustExist = [
   ["codex", path.join(".agents", "skills", "dev-spec", "SKILL.md")],
   ["codex", path.join(".codex", "AGENTS.md")],
   ["cline", path.join(".cline", "skills", "dev-feature", "SKILL.md")],
-  ["cline", path.join("Documents", "Cline", "Workflows", "verify-readiness.md")],
+  ["cline", path.join(".cline", "skills", "verify-readiness", "SKILL.md")],
   ["cline", path.join("Documents", "Cline", "Rules", "agent-surface.md")],
   ["cline", path.join(".cline", "agents", "explorer.yaml")],
   ["kilo", path.join(".config", "kilo", "kilo.jsonc")],
   ["kilo", path.join(".kilo", "skills", "dev-feature", "SKILL.md")],
-  ["kilo", path.join(".config", "kilo", "commands", "verify-readiness.md")],
+  ["kilo", path.join(".kilo", "skills", "verify-readiness", "SKILL.md")],
   ["kimi-code", path.join("skills", "dev-feature", "SKILL.md")],
   ["kimi-code", path.join("skills", "verify-readiness", "SKILL.md")],
   ["kimi-code", "AGENTS.md"],
@@ -72,7 +74,6 @@ const mustExist = [
   ["kiro", path.join(".kiro", "skills", "dev-feature", "SKILL.md")],
   ["kiro", path.join(".kiro", "agents", "explorer.md")],
   ["kiro", path.join(".kiro", "settings", "mcp.json")],
-  ["kiro", path.join(".kiro", "settings", "permissions.yaml")],
   ["copilot", path.join(".copilot", "agents", "explorer.agent.md")],
   ["copilot", path.join(".copilot", "mcp-config.json")],
   ["antigravity-cli", path.join("antigravity-cli", "plugins", "agent-surface", "plugin.json")],
@@ -116,7 +117,6 @@ assert.equal(generated.some((file) => file.includes(`${path.sep}arch-api${path.s
 assert.equal(generated.some((file) => file.includes(`${path.sep}arch-model${path.sep}`) || file.endsWith(`${path.sep}arch-model.md`)), false);
 assert.equal(generated.some((file) => file.includes(`${path.sep}.claude${path.sep}commands${path.sep}`)), false);
 for (const target of [
-  "antigravity",
   "antigravity-cli",
   "claude-code",
   "cline",
@@ -144,18 +144,30 @@ for (const target of [
 ]) {
   const targetFiles = generated.filter((file) => file.includes(`${path.sep}dist${path.sep}${target}${path.sep}`));
   if (hasLocalOpsServerCommand && target !== "dsh") {
-    const opsServer = targetFiles.find(
-      (file) => file.endsWith(`${path.sep}ops-server.md`)
-        || file.endsWith(`${path.sep}command-ops-server.md`)
-        || file.endsWith(`${path.sep}ops-server${path.sep}SKILL.md`),
-    );
+    const opsServer = targetFiles.find((file) => file.endsWith(`${path.sep}ops-server${path.sep}SKILL.md`));
     assert.ok(opsServer, `${target}: private ops-server command missing`);
   }
-  for (const servedSkill of ["workflow-boss", "book-study", "api-auth-and-jwt-abuse", "diagram-design", "no-ai-slop", "open-code-review-delegate", "redteam-boundary-policy"]) {
+  if (hasLocalOpsSwarmCommand && target !== "dsh") {
+    const opsSwarm = targetFiles.find((file) => file.endsWith(`${path.sep}ops-swarm${path.sep}SKILL.md`));
+    assert.ok(opsSwarm, `${target}: private ops-swarm command missing`);
+  }
+  for (const servedSkill of ["workflow-boss", "dev-pr-iterate", "ops-db-migrate", "api-auth-and-jwt-abuse", "diagram-design", "open-code-review-delegate"]) {
     assert.equal(
       targetFiles.some((file) => file.includes(`${path.sep}${servedSkill}${path.sep}SKILL.md`)),
       false,
       `${target}: Grimoire-served skill ${servedSkill} leaked into native build`,
+    );
+  }
+  assert.equal(
+    targetFiles.some((file) => file.includes(`${path.sep}code-review-expert${path.sep}`)),
+    false,
+    `${target}: excluded sanyuan-skills code-review-expert leaked into native build`,
+  );
+  for (const explicitExternal of ["no-ai-slop", "book-study", "sigma", "skill-forge", "skill-review", "wiki-ingest"]) {
+    assert.equal(
+      targetFiles.some((file) => file.includes(`${path.sep}${explicitExternal}${path.sep}SKILL.md`)),
+      target !== "dsh",
+      `${target}: explicit external skill ${explicitExternal} distribution matches command surface`,
     );
   }
   assert.equal(
@@ -190,23 +202,49 @@ for (const target of [
   );
 }
 
-const claudeOpsDocs = readFileSync(path.join(root, "dist", "claude-code", ".claude", "skills", "ops-docs", "SKILL.md"), "utf8");
+const claudeDevFeature = readFileSync(path.join(root, "dist", "claude-code", ".claude", "skills", "dev-feature", "SKILL.md"), "utf8");
 const claudeOpsNuke = readFileSync(path.join(root, "dist", "claude-code", ".claude", "skills", "ops-nuke", "SKILL.md"), "utf8");
-assert.doesNotMatch(claudeOpsDocs, /^disable-model-invocation:/m);
+assert.doesNotMatch(claudeDevFeature, /^disable-model-invocation:/m);
 assert.match(claudeOpsNuke, /^disable-model-invocation: true$/m);
+const codexDevFeaturePolicy = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "dev-feature", "agents", "openai.yaml"), "utf8");
+assert.match(codexDevFeaturePolicy, /^  allow_implicit_invocation: true$/m);
 const codexOpsDocsPolicy = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-docs", "agents", "openai.yaml"), "utf8");
-assert.match(codexOpsDocsPolicy, /^  allow_implicit_invocation: true$/m);
+assert.match(codexOpsDocsPolicy, /^  allow_implicit_invocation: false$/m);
 assert.match(readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-nuke", "SKILL.md"), "utf8"), /^---\nname: ops-nuke\n/);
 assert.match(readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-nuke", "SKILL.md"), "utf8"), /^disable-model-invocation: true$/m);
 assert.match(readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "ops-nuke", "agents", "openai.yaml"), "utf8"), /^  allow_implicit_invocation: false$/m);
 assert.equal(existsSync(path.join(root, "dist", "codex", ".codex", "skills", "ops-nuke", "SKILL.md")), false);
-const canonicalOpsDocs = readFileSync(path.join(root, "skills", "ops-docs", "SKILL.md"), "utf8");
-assert.equal(claudeOpsDocs, canonicalOpsDocs);
-assert.equal(readFileSync(path.join(root, "dist", "kimi-code", "skills", "ops-docs", "SKILL.md"), "utf8"), canonicalOpsDocs);
+const canonicalDevFeature = readFileSync(path.join(root, "skills", "dev-feature", "SKILL.md"), "utf8");
+assert.equal(claudeDevFeature, canonicalDevFeature);
+assert.equal(readFileSync(path.join(root, "dist", "kimi-code", "skills", "dev-feature", "SKILL.md"), "utf8"), canonicalDevFeature);
+assert.match(
+  readFileSync(path.join(root, "dist", "deepagents", ".deepagents", "agent", "skills", "ops-docs", "SKILL.md"), "utf8"),
+  /^disable-model-invocation: true$/m,
+);
+assert.equal(
+  existsSync(path.join(root, "dist", "claude-code", ".claude", "skills", "arch-diagram", "references", "research-basis.md")),
+  true,
+  "directory-shaped L3 command companions ship beside SKILL.md",
+);
 assert.match(
   readFileSync(path.join(root, "dist", "deepagents", ".deepagents", "agent", "skills", "ops-nuke", "SKILL.md"), "utf8"),
   /^disable-model-invocation: true$/m,
 );
+
+const claudeNoAiSlop = readFileSync(path.join(root, "dist", "claude-code", ".claude", "skills", "no-ai-slop", "SKILL.md"), "utf8");
+assert.match(claudeNoAiSlop, /^disable-model-invocation: true$/m);
+const kimiNoAiSlop = readFileSync(path.join(root, "dist", "kimi-code", "skills", "no-ai-slop", "SKILL.md"), "utf8");
+assert.match(kimiNoAiSlop, /^type: flow\ndisableModelInvocation: true$/m);
+const codexNoAiSlopPolicy = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "no-ai-slop", "agents", "openai.yaml"), "utf8");
+assert.match(codexNoAiSlopPolicy, /^  allow_implicit_invocation: false$/m);
+const codexBookStudyPolicy = readFileSync(path.join(root, "dist", "codex", ".agents", "skills", "book-study", "agents", "openai.yaml"), "utf8");
+assert.match(codexBookStudyPolicy, /^  allow_implicit_invocation: false$/m);
+assert.equal(
+  readFileSync(path.join(root, "dist", "droid", ".agents", "skills", "no-ai-slop", "agents", "openai.yaml"), "utf8"),
+  codexNoAiSlopPolicy,
+  "droid and codex emit byte-identical normalized openai.yaml for no-ai-slop",
+);
+assert.equal(existsSync(path.join(root, "dist", "droid", ".agents", "skills", "book-study", "agents", "openai.yaml")), false);
 
 // Claude Code gets one always-on document that CLAUDE.md imports, and Codex one AGENTS.md; each carries
 // every rule whole. Nothing lands in .claude/rules, which VS Code also reads, and no rule is a reference.
@@ -238,7 +276,7 @@ const codexVerifyTest = readFileSync(path.join(root, "dist", "codex", ".agents",
 assert.match(codexVerifyTest, /SUBSTITUTE_JUSTIFICATION|substitute/i);
 
 const kiloPreviewConfig = JSON.parse(readFileSync(path.join(root, "dist", "kilo", ".config", "kilo", "kilo.jsonc"), "utf8"));
-assert.deepEqual(kiloPreviewConfig.permission, { "*": "allow" });
+assert.equal(Object.hasOwn(kiloPreviewConfig, "permission"), false, "the permission policy stays the user's");
 assert.equal(kiloPreviewConfig.share, "disabled");
 assert.equal(Object.hasOwn(kiloPreviewConfig, "skills"), false);
 
@@ -314,9 +352,9 @@ assert.doesNotMatch(
 );
 assert.match(readFileSync(path.join(root, "dist", "kimi-code", "skills", "ops-nuke", "SKILL.md"), "utf8"), /^type: flow$/m);
 assert.match(readFileSync(path.join(root, "dist", "kimi-code", "skills", "ops-nuke", "SKILL.md"), "utf8"), /^disableModelInvocation: true$/m);
-assert.match(
+assert.doesNotMatch(
   readFileSync(path.join(root, "dist", "kimi-code", "config.toml"), "utf8"),
-  /^default_permission_mode = "auto"$/m,
+  /^default_permission_mode =/m,
 );
 assert.match(
   readFileSync(path.join(root, "dist", "kimi-code", "config.toml"), "utf8"),
@@ -326,29 +364,23 @@ const kiloMcp = JSON.parse(readFileSync(path.join(root, "dist", "kilo", ".config
 assert.deepEqual(kiloMcp.mcp.synapse.command, [mcpAbs.synapse]);
 assert.deepEqual(kiloMcp.mcp.grimoire.command, [mcpAbs.grimoire]);
 const codexMcp = readFileSync(path.join(root, "dist", "codex", ".codex", "config.toml"), "utf8");
-assert.match(codexMcp, /^approval_policy = "never"$/m);
-assert.match(codexMcp, /^sandbox_mode = "danger-full-access"$/m);
+assert.doesNotMatch(codexMcp, /^(?:approval_policy|sandbox_mode) =/m, "approval and sandbox modes stay the user's");
 assert.match(codexMcp, /\[mcp_servers\.synapse\]/);
 assert.match(codexMcp, /^\[mcp_servers\.synapse\]\n(?:[^[\n].*\n)*default_tools_approval_mode = "approve"$/m, "Codex runs Synapse's tools under approval_policy never");
 assert.match(codexMcp, /\[mcp_servers\.grimoire\]/);
 const grokConfig = readFileSync(path.join(root, "dist", "grok-build", ".grok", "config.toml"), "utf8");
-assert.match(grokConfig, /^\[ui\]$/m);
-assert.match(grokConfig, /^permission_mode = "always-approve"$/m);
+assert.doesNotMatch(grokConfig, /^permission_mode =/m);
 assert.match(grokConfig, /\[mcp_servers\.synapse\]/);
 assert.match(grokConfig, /\[mcp_servers\.grimoire\]/);
 const qoderSettings = JSON.parse(readFileSync(path.join(root, "dist", "qoder", ".qoder", "settings.json"), "utf8"));
-assert.equal(qoderSettings.general.defaultPermissionMode, "bypass_permissions");
+assert.equal(Object.hasOwn(qoderSettings, "general"), false);
 assert.equal(qoderSettings.skills.loadFromAgentsDirectory, false);
 const qwenSettings = JSON.parse(readFileSync(path.join(root, "dist", "qwen-code", ".qwen", "settings.json"), "utf8"));
-assert.equal(qwenSettings.tools.approvalMode, "yolo");
+assert.equal(qwenSettings.tools?.approvalMode, undefined);
 const traeCliConfig = readFileSync(path.join(root, "dist", "trae-cli", ".trae", "traecli.toml"), "utf8");
-assert.match(traeCliConfig, /^approval_policy = "never"$/m);
-assert.match(traeCliConfig, /^default_permissions = ":danger-full-access"$/m);
+assert.doesNotMatch(traeCliConfig, /^(?:approval_policy|default_permissions) =/m);
 assert.match(traeCliConfig, /^\[mcp_servers\.synapse\]$/m);
-assert.match(
-  readFileSync(path.join(root, "dist", "kiro", ".kiro", "settings", "permissions.yaml"), "utf8"),
-  /^rules:\n  - capability: all\n    effect: allow\n$/,
-);
+assert.equal(existsSync(path.join(root, "dist", "kiro", ".kiro", "settings", "permissions.yaml")), false);
 const gooseMcp = readFileSync(path.join(root, "dist", "goose", ".config", "goose", "config.yaml"), "utf8");
 assert.match(gooseMcp, /^ {2}grimoire:/m);
 assert.match(gooseMcp, /cmd: ~\/\.local\/bin\/grimoire-server/);
@@ -373,6 +405,21 @@ try {
   const invalidSubagent = subagentSandbox.status(["check", "subagents"]);
   assert.equal(invalidSubagent.status, 1);
   assert.match(`${invalidSubagent.stdout}${invalidSubagent.stderr}`, /missing required field description/);
+
+  // A short description and a one-line body are valid; only an empty body is not.
+  const [, frontmatter] = subagentSourceOriginal.match(/^(---\n[\s\S]*?\n---\n)/);
+  const terse = frontmatter.replace(/^description:.*$/m, "description: Find code paths.");
+  writeFileSync(subagentSourcePath, `${terse}Answer with file:line evidence.\n`);
+  assert.match(subagentSandbox.run(["check", "subagents"]), /subagents check: ok/, "a terse subagent passes");
+  writeFileSync(subagentSourcePath, terse);
+  const emptyBody = subagentSandbox.status(["check", "subagents"]);
+  assert.equal(emptyBody.status, 1);
+  assert.match(`${emptyBody.stdout}${emptyBody.stderr}`, /body must not be empty/);
+
+  writeFileSync(subagentSourcePath, `${terse.replace(/exclude_targets:[\s\S]*?(?=---)/, "exclude_targets:\n  - nonexistent-target\n")}Body.\n`);
+  const badExclude = subagentSandbox.status(["check", "subagents"]);
+  assert.equal(badExclude.status, 1);
+  assert.match(`${badExclude.stdout}${badExclude.stderr}`, /unknown excluded target nonexistent-target/);
 } finally {
   writeFileSync(subagentSourcePath, subagentSourceOriginal);
 }
@@ -385,17 +432,20 @@ run(["build", "--target", "all"]);
 // relative reference resolves only in the source checkout and breaks everywhere it is installed.
 {
   const skills = await readSkills();
-  const swarm = skills.find((skill) => skill.name === "ops-swarm");
-  assert.ok(swarm.resources.length > 0, "the pilot skill carries companion files");
-  for (const resource of swarm.resources) {
+  const qaTrace = skills.find((skill) => skill.name === "qa-trace");
+  assert.ok(qaTrace.resources.length > 0, "the pilot L2 skill carries companion files");
+  const commands = await readCommands();
+  const opsDocs = commands.find((command) => command.name === "ops-docs");
+  assert.ok(opsDocs.resources.length > 0, "the pilot L3 directory command carries companion files");
+  for (const resource of [...qaTrace.resources, ...opsDocs.resources]) {
     assert.ok(!resource.resourcePath.includes("\\"), `resource paths are POSIX-spelled for the body to reference: ${resource.resourcePath}`);
     assert.equal(typeof resource.text, "string");
   }
   // Every reference the body names must be a file that actually ships with it.
   // Backtick or Markdown-link spelling; the contract is that what the body points at is carried.
-  const referenced = [...new Set([...swarm.text.matchAll(/(?:\]\(|`)(references\/[^)`\s]+)(?:\)|`)/g)].map((match) => match[1]))];
+  const referenced = [...new Set([...qaTrace.text.matchAll(/(?:\]\(|`)(references\/[^)`\s]+)(?:\)|`)/g)].map((match) => match[1]))];
   assert.ok(referenced.length > 0, "the pilot body points at its companions");
-  const carried = new Set(swarm.resources.map((resource) => resource.resourcePath));
+  const carried = new Set(qaTrace.resources.map((resource) => resource.resourcePath));
   for (const reference of referenced) assert.ok(carried.has(reference), `${reference} is referenced by the body and carried with it`);
 
   // The executable bit is part of "preserve the file", and it is decided by the producer rather than

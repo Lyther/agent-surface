@@ -31,7 +31,7 @@ PASS requires:
 4. Optional environment chaos, when network, disk, or memory claims exist: dependency latency or timeout, permission denied or missing file, and full disk only in disposable environments. Contain the blast radius (local, staging, containers) and inject only into the resolved target the task or live environment selection names; before a production fault, bound the blast radius, define abort conditions, and verify rollback.
 5. Discriminate before PASS: plant or reuse one known-bad input the contract says must be rejected and confirm the harness or suite detects it instead of reporting success. An accepted bad case, or one that corrupts state, is FAIL.
 
-Hand suite-wide oracle quality to `verify-test` and shipped journeys to `verify-prove`.
+Hand suite-wide oracle quality to `verify-test` and shipped journeys / readiness proof to `/verify-readiness`.
 
 ## Output
 

@@ -16,7 +16,6 @@
     "check:generated": "node src/cli.mjs check generated",
     "check:rules": "node src/cli.mjs check rules",
     "check:subagents": "node src/cli.mjs check subagents",
-    "doctor": "node src/cli.mjs doctor",
     "install:synapse": "node mcps/synapse/install.mjs",
     "install:grimoire": "node mcps/grimoire/install.mjs",
     "install:mcps": "npm run install:synapse && npm run install:grimoire",

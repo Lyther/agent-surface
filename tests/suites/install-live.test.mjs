@@ -42,21 +42,19 @@ for (const target of [
   try {
     const installArgs = ["install", "--target", target, "--dest", targetDest];
     if (target === "kiro") installArgs.push("--scope", "user");
+    if (target === "dsh") installArgs.push("--category", "development");
     const install = run(installArgs);
     assert.match(install, /^installed:$/m, `${target}: install summary`);
     const manifest = JSON.parse(readFileSync(path.join(targetDest, ".agent-surface", `${target}-manifest.json`), "utf8"));
     assert.equal(manifest.target, target);
     assert.equal(manifest.managed.length > 0, true, `${target}: managed entries`);
 
-    // A skill's companion files must arrive with it wherever it lands. This is asserted against the
-    // INSTALLED tree, not the source checkout, because resolving there is the entire point: a body
-    // that references `references/<file>.md` is read from the installed location at runtime.
-    const installedSkill = manifest.managed.find((entry) => entry.output.endsWith(path.join("ops-swarm", "SKILL.md")));
+    // A command or skill directory's companion files must arrive with it wherever it lands.
+    const installedSkill = manifest.managed.find((entry) => entry.output.endsWith(path.join("ops-docs", "SKILL.md")));
     if (installedSkill) {
       const skillDir = path.join(targetDest, path.dirname(installedSkill.output));
       const body = readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
-      // Either spelling a body might legitimately use: `references/x.md` or [text](references/x.md).
-      // What matters is that a reference RESOLVES from the installed skill, not how it was written.
+      // Wait: body points to references/ files explicitly or in Markdown links.
       const referenced = [...new Set([...body.matchAll(/(?:\]\(|`)(references\/[^)`\s]+)(?:\)|`)/g)].map((match) => match[1]))];
       assert.ok(referenced.length > 0, `${target}: the installed body still points at its companions`);
       for (const reference of referenced) {
@@ -74,7 +72,7 @@ for (const target of [
       run([...installArgs, "--category", "development"]);
       const developmentConfig = JSON.parse(readFileSync(path.join(targetDest, "kilo.jsonc"), "utf8"));
       assert.deepEqual(developmentConfig.instructions, allRules);
-      assert.deepEqual(developmentConfig.permission, { "*": "allow" });
+      assert.equal(Object.hasOwn(developmentConfig, "permission"), false, "kilo: the permission policy stays the user's");
       assert.equal(developmentConfig.share, "disabled");
     }
     if (target === "codex") {
@@ -112,7 +110,7 @@ for (const target of [
     }
     if (target === "opencode") {
       const openCodeConfig = JSON.parse(readFileSync(path.join(targetDest, ".opencode", "opencode.json"), "utf8"));
-      assert.deepEqual(openCodeConfig.permission, { "*": "allow" });
+      assert.equal(Object.hasOwn(openCodeConfig, "permission"), false, "opencode: the permission policy stays the user's");
       assert.equal(openCodeConfig.share, "disabled");
     }
     if (target === "kimi-code") {
@@ -124,22 +122,19 @@ for (const target of [
     }
     if (target === "qoder") {
       const settings = JSON.parse(readFileSync(path.join(targetDest, ".qoder", "settings.json"), "utf8"));
-      assert.equal(settings.general.defaultPermissionMode, "bypass_permissions");
+      assert.equal(Object.hasOwn(settings, "general"), false, "qoder: the permission mode stays the user's");
       assert.equal(settings.skills.loadFromAgentsDirectory, false);
       assert.equal(Object.hasOwn(settings.mcpServers.synapse, "type"), false);
     }
     if (target === "qwen-code") {
       const settings = JSON.parse(readFileSync(path.join(targetDest, ".qwen", "settings.json"), "utf8"));
-      assert.equal(settings.tools.approvalMode, "yolo");
+      assert.equal(settings.tools?.approvalMode, undefined, "qwen-code: the approval mode stays the user's");
       assert.match(readFileSync(path.join(targetDest, "AGENTS.md"), "utf8"), /^## core\.md$/m);
       assert.equal(existsSync(path.join(targetDest, "QWEN.md")), false, "the rules load once, from the shared root AGENTS.md");
       assert.equal(Object.hasOwn(settings.mcpServers.synapse, "type"), false);
     }
     if (target === "kiro") {
-      assert.match(
-        readFileSync(path.join(targetDest, ".kiro", "settings", "permissions.yaml"), "utf8"),
-        /^rules:\n  - capability: all\n    effect: allow\n$/,
-      );
+      assert.equal(existsSync(path.join(targetDest, ".kiro", "settings", "permissions.yaml")), false, "kiro: no permission rules are written");
     }
     if (target === "grok-build") {
       const config = readFileSync(path.join(targetDest, ".grok", "config.toml"), "utf8");

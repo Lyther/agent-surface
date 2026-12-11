@@ -91,6 +91,7 @@ jobs:
       - run: node tests/suites/credentials.test.mjs
       - run: node tests/suites/mcp-env-launch.test.mjs
       - run: node tests/suites/mcp-shims.test.mjs
+      - run: node tests/suites/mcp-build.test.mjs
       - run: node tests/suites/mcp-credential-launch.test.mjs
       - run: node tests/suites/provision.test.mjs
       - run: node tests/suites/provision-exec.test.mjs

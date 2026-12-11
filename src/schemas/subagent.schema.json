@@ -4,8 +4,7 @@
   "type": "object",
   "required": [
     "name",
-    "description",
-    "targets"
+    "description"
   ],
   "properties": {
     "name": {
@@ -14,83 +13,32 @@
     },
     "description": {
       "type": "string",
-      "minLength": 30
+      "minLength": 1
     },
-    "targets": {
-      "type": "object",
-      "required": [
-        "claude-code",
-        "codex",
-        "deepagents",
-        "cline",
-        "cursor",
-        "droid",
-        "kilo",
-        "kimi-code",
-        "qoder",
-        "qwen-code",
-        "kiro",
-        "copilot",
-        "trae",
-        "antigravity-cli",
-        "antigravity",
-        "opencode",
-        "grok-build"
-      ],
-      "properties": {
-        "claude-code": {
-          "type": "boolean"
-        },
-        "codex": {
-          "type": "boolean"
-        },
-        "deepagents": {
-          "type": "boolean"
-        },
-        "cline": {
-          "type": "boolean"
-        },
-        "cursor": {
-          "type": "boolean"
-        },
-        "droid": {
-          "type": "boolean"
-        },
-        "kilo": {
-          "type": "boolean"
-        },
-        "kimi-code": {
-          "type": "boolean"
-        },
-        "qoder": {
-          "type": "boolean"
-        },
-        "qwen-code": {
-          "type": "boolean"
-        },
-        "kiro": {
-          "type": "boolean"
-        },
-        "copilot": {
-          "type": "boolean"
-        },
-        "trae": {
-          "type": "boolean"
-        },
-        "antigravity-cli": {
-          "type": "boolean"
-        },
-        "antigravity": {
-          "type": "boolean"
-        },
-        "opencode": {
-          "type": "boolean"
-        },
-        "grok-build": {
-          "type": "boolean"
-        }
-      },
-      "additionalProperties": false
+    "exclude_targets": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "claude-code",
+          "codex",
+          "deepagents",
+          "cline",
+          "cursor",
+          "droid",
+          "kilo",
+          "kimi-code",
+          "qoder",
+          "qwen-code",
+          "kiro",
+          "copilot",
+          "trae",
+          "antigravity-cli",
+          "opencode",
+          "grok-build"
+        ]
+      }
     }
   },
   "additionalProperties": false

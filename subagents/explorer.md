@@ -1,24 +1,8 @@
 ---
 name: explorer
 description: "Locate and explain code, interfaces, and call paths for a concrete repository question. Use when several searches or file reads would distract from the parent's task."
-targets:
-  claude-code: true
-  codex: true
-  deepagents: true
-  cline: true
-  cursor: true
-  droid: false
-  kilo: true
-  kimi-code: true
-  qoder: true
-  qwen-code: true
-  kiro: true
-  copilot: true
-  trae: true
-  antigravity-cli: true
-  antigravity: false
-  opencode: true
-  grok-build: true
+exclude_targets:
+  - droid
 ---
 
 # Explorer

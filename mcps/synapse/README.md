@@ -45,14 +45,14 @@ Optional env: `SYNAPSE_AGENT_ID` (provenance label; a lock belongs to one server
 
 ### Project routing
 
-The namespace resolves as: **`SYNAPSE_PROJECT`** (a path) → else the **git root of the server's working directory** → else `default`. Hosts start the stdio server with the open workspace as cwd, so the git-root default isolates projects automatically; set `SYNAPSE_PROJECT` only for hosts that launch outside the repo or to force a specific root. A host that advertises MCP roots routes by its first root instead, and a failed or timed-out `roots/list` stops the server rather than guess from cwd. FastMCP's multi-server proxy advertises roots it cannot serve outside a request, so the installer sets `SYNAPSE_ROOTS=ignore` on Deep Agents Code project installs not rooted at the home directory (verified to start the server in the workspace). Any other non-empty value stops the server. The hook never sees MCP roots, so it routes by `SYNAPSE_PROJECT`, then the session's cwd.
+The namespace resolves as: **`SYNAPSE_PROJECT`** (a path, canonicalized to its git root) → else **`SYNAPSE_NAMESPACE`** (a literal key) → else the **git root of the server's working directory** → else that directory's realpath. Hosts start the stdio server with the open workspace as cwd, so the git-root default isolates projects automatically; set `SYNAPSE_PROJECT` only for hosts that launch outside the repo or to force a specific root. A host that advertises MCP roots routes by its first root instead, and a failed or timed-out `roots/list` stops the server rather than guess from cwd. FastMCP's multi-server proxy advertises roots it cannot serve outside a request, so the installer sets `SYNAPSE_ROOTS=ignore` on Deep Agents Code project installs not rooted at the home directory (verified to start the server in the workspace). Any other non-empty value stops the server. The hook never sees MCP roots, so it routes by `SYNAPSE_PROJECT`, then the session's cwd.
 
 ## Distribution
 
 `synapse` ships through the agent-surface registry as a **first-party MCP** (no submodule pin):
 
 1. **`npm run install:synapse`** (repo root) builds synapse and links `synapse-bridge` and `synapse-hook` into `~/.local/bin`; the databases under `~/.synapse` persist. There is no service on any platform.
-2. **`agent-surface build` / `install`** writes or safely merges the `synapse` stdio entry into all 23 generated MCP hosts; [docs/reference/targets.md](../../docs/reference/targets.md) is the per-host matrix. For Claude Code, Codex and Droid it also merges one PostToolUse entry that runs `~/.local/bin/synapse-hook`, beside any hooks already there: `.claude/settings.json`, `.codex/hooks.json`, and `.factory/hooks.json` (or `.factory/settings.json` when that file holds the hooks and `hooks.json` does not exist), under the user's home or the project. A rerun changes nothing. The Codex entry also approves Synapse's tools by default, because the generated `approval_policy = "never"` refuses any MCP call that needs approval.
+2. **`agent-surface build` / `install`** writes or safely merges the `synapse` stdio entry into all 23 generated MCP hosts; [docs/reference/targets.md](../../docs/reference/targets.md) is the per-host matrix. For Claude Code, Codex and Droid it also merges one PostToolUse entry that runs `~/.local/bin/synapse-hook`, beside any hooks already there: `.claude/settings.json`, `.codex/hooks.json`, and `.factory/hooks.json` (or `.factory/settings.json` when that file holds the hooks and `hooks.json` does not exist), under the user's home or the project. A rerun changes nothing. The Codex entry also approves Synapse's tools by default, because under `approval_policy = "never"` Codex refuses any MCP call that needs approval.
 3. **Codex**: trust the hook once with `/hooks` in an interactive session. Codex runs an untrusted hook nowhere, and the entry stays the same across Synapse upgrades.
 4. **External or secret-bearing MCPs** remain opt-in: a non-first-party MCP service renders only when requested with `--category mcps --service <id>`.
 5. **Update** = re-run step 1, then step 2, then restart host sessions: a running session keeps the server it started with until it exits.
@@ -75,7 +75,7 @@ Interactive sessions load the same hook files as these headless runs, per each h
 
 ## Troubleshooting
 
-- `agent-surface doctor` reports whether `synapse-bridge` and `synapse-hook` are linked and whether each of the three hosts' user-scope files holds the hook entry.
+- Missing launchers or hook entries: rerun `npm run install:synapse` and `agent-surface install --target <host> --category mcps`; both are idempotent.
 - No records after tool calls: check that another agent has written in this project (`memory_recall`), that this session has made at least two tool calls since that write (the first sets its starting point), and on Codex that the hook is trusted.
 - A hook failure exits 1 with one `[synapse-hook] <reason>` line on stderr; hosts show it and carry on, and it never blocks the tool call.
 

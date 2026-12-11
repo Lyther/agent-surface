@@ -33,8 +33,8 @@ The concept's `Q-RT-01` through `Q-RT-07` are the quality scenarios. Gates below
 - `VERIFIED_EXISTING`: `src/registry/targets.json` has 26 targets (25 implemented host targets plus one build-only export; `openhands` retired); the adapter table and capability registry provide the current source contract. The historical 25-target and 27-target wordings are not current inventory.
 - `VERIFIED_EXISTING`: `support` and `generation` are already separate fields. Extend the existing capability record rather than creating parallel target catalogs.
 - `VERIFIED_EXISTING`: general installation resets previously managed opt-in content; category installs preserve unselected ownership, with an aggregate-document conflict guard. An explicit service filter does not reconcile an exact MCP allowlist.
-- `VERIFIED_EXISTING`: since `RT2.0`, ownership is read from every manifest in the install root plus the target's legacy entries and legacy nested manifests. An existing file nobody claims blocks as `UNOWNED_DESTINATION`, identical bytes included; a co-owned file is regenerated for the selection; stale cleanup retains a file another owner still claims; every participant's pending manifest is written before the run's first mutation. Before `RT2.0`, an unowned file was overwritten or adopted and a shared file could be deleted while another manifest claimed it. Preserving unknown config siblings is a different, key-level contract.
-- `VERIFIED_EXISTING`: `--dest` is an install-root override, not a universal native config-home adapter. `doctor` is a set of current probes, not a complete runtime inventory or security scanner.
+- `VERIFIED_EXISTING`: since `RT2.0`, ownership is read from every manifest in the install root. An existing file nobody claims blocks as `UNOWNED_DESTINATION`, identical bytes included; a co-owned file is regenerated for the selection; stale cleanup retains a file another owner still claims; every participant's pending manifest is written before the run's first mutation. Before `RT2.0`, an unowned file was overwritten or adopted and a shared file could be deleted while another manifest claimed it. Preserving unknown config siblings is a different, key-level contract.
+- `VERIFIED_EXISTING`: `--dest` is an install-root override, not a universal native config-home adapter.
 - `USER_DECISION`: retain OpenHands, warn and replace Antigravity workflows, retire Cascade without a Devin target, and prioritize security-fixed releases including preview/public channels when necessary.
 - `PROPOSED`: harness-separated producers; capability metadata and notices (`RT1.1`) and installer ownership protection (`RT2.0`) are implemented. Native unknowns remain bounded spikes, detailed in [research](context/concept-zero-research.md) and [contracts](contracts/runtime-refresh.md).
 
@@ -99,7 +99,6 @@ agent-surface/
   src/registry/*-assets.json            - Existing domain membership, unchanged by identity refresh.
   src/registry/private-secret.json      - Existing explicit content boundary, unchanged.
   src/registry/optional-services.json   - Service definitions and provisioning, no new default MCPs.
-  src/registry/legacy-owned.json        - Existing known legacy ownership, not guessed from paths.
   src/schemas/targets.schema.json       - Current selection schema; no status abuse for recommendation.
   src/schemas/target-capabilities.schema.json - Capability schema, including the runtime, notice and qualification extension.
   src/schemas/{source-kinds,asset-category,optional-services}.schema.json - Existing unchanged source/service contracts.
@@ -112,7 +111,6 @@ agent-surface/
     install.mjs                        - Plans/notices/ownership/conflicts, writes and manifests; preserve selection semantics.
     notices.mjs                        - Stored and planner-derived notices and their wording; never blocks, never written into native files.
     check.mjs                          - Structural/semantic metadata and output contracts; no live client gate.
-    doctor.mjs                         - Bounded diagnostics; no unsafe client auto-launch or upgrade.
     skills.mjs                         - Directory skills and allowed UTF-8 companions; unchanged source ownership.
     commands.mjs                       - Manual command parsing; migration retains source identity.
     rules.mjs                          - Canonical rule applicability; no target-specific prose fork.
@@ -156,7 +154,7 @@ The trial's domain/data track is **REQUIRED, satisfied by existing ownership**, 
 
 Domain/data: **REQUIRED**, because registry facts and install manifests persist identity/ownership. Interfaces: **REQUIRED**, because CLI selection, generated host formats and shared configuration cross boundaries. New database, network API, event transport and storage migration: **NOT_APPLICABLE**; this batch adds none.
 
-- **Target** identity is its existing registry key. `status`, build/install availability and rendered tokens remain owned by `targets.json`. An implemented legacy client is still `implemented`.
+- **Target** identity is its existing registry key. Build/install availability and rendered tokens remain owned by `targets.json`.
 - **Runtime metadata extension** belongs to that target's existing capability record. It names the actual component, upstream lifecycle and recommendation. No copy of `renders`, default service sets or native path functions is added.
 - **Lifecycle notice** is a stable code, source and scoped applicability record. It is documentation-backed state, not proof of exploitation, a timer-driven migration or a client-version comparator.
 - **Qualification** is a dated result tied to one surface, component/version, platform, scope and scenario. Not-run/blocked results are not empty successes; source-contract evidence does not inherit a task's authority.
@@ -175,7 +173,7 @@ Preflight validates the effective category/scope-filtered outputs before applyin
 
 Ownership is decided per path from every manifest in the install root, because several targets share roots such as `.agents/skills` and project `AGENTS.md`. Reading only the target's own manifest is what lets one target adopt an operator file, silently erase another target's category contribution, or delete a file another target still claims. A manifest records management ownership, not a separate per-target policy inside one physical file, so another owner's claim is not a veto: a co-owned file is regenerated for the requested selection, and the plan warns when that drops another owner's recorded category. An earlier draft made that contribution check blocking; review showed it deadlocked co-owners whose shared renders differed only in the host title, which is why the shared project `AGENTS.md` now uses one target-neutral header. Same-run equal-byte acceptance remains, a shared path keeps every claim, and cleanup retains it while any other claim remains. Config merges continue preserving unknown keys through the existing parser-backed path.
 
-Only explicitly owned old routes can be considered for removal, and only when their bytes match the replacement; a differing old route blocks while its native discovery is unproven. Antigravity's initial successor release retains workflows owned by either current manifests or `legacy-owned.json`, including the former manifest itself; archival is separate after proof, not ordinary stale cleanup. Partial-category cleanup retains existing boundaries; an old output-kind selector must not delete a workflow without selecting its replacement. Changed target identity is not implemented as a silent alias. No generic migration registry, journal or backup store is introduced.
+Only explicitly owned old routes can be considered for removal, and only when their bytes match the replacement; a differing old route blocks while its native discovery is unproven. Antigravity's initial successor release retains workflows owned by current manifests; archival is separate after proof, not ordinary stale cleanup. Partial-category cleanup retains existing boundaries; an old output-kind selector must not delete a workflow without selecting its replacement. Changed target identity is not implemented as a silent alias. No generic migration registry, journal or backup store is introduced.
 
 Manual command skills in a workspace `.agents/skills` can be autonomous to Antigravity. The planner therefore derives a shared-root notice from the selected outputs and the resolved install root, and `RT2.3` lists co-discovered protected command skills when Antigravity itself installs into the workspace, which `--scope project --dest` already allows. That check warns rather than blocks until `RT0.3` shows whether Antigravity invokes such a skill autonomously; a block would permanently refuse project-scope `all` development installs. No target is silently excluded and no shared file is rewritten to force compatibility.
 
@@ -189,13 +187,13 @@ The trial's interface track is **REQUIRED**: the accepted route uses the upstrea
 
 ### Runtime-Refresh Boundary
 
-Existing CLI grammar remains. `build`, `install`, `check`, `check generated`, `doctor`, `--target`, `--scope`, `--dest`, `--category` and `--service` retain their current meanings. The one new selector is `--category everything` (ADR-RT6). No runtime updater, HTTP endpoint, JSON output mode or provider option is introduced by this design.
+Existing CLI grammar remains. `build`, `install`, `check`, `check generated`, `--target`, `--scope`, `--dest`, `--category` and `--service` retain their current meanings. The one new selector is `--category everything` (ADR-RT6). No runtime updater, HTTP endpoint, JSON output mode or provider option is introduced by this design.
 
 Proposed changes:
 
 - Selected-target notices are shown by build/install previews and before live writes, with component, stable code, affected surface, date where supplied, source and next action. Informational/legacy warnings alone do not change exit status.
 - Invalid output size, an unowned destination, an unreadable manifest (`MANIFEST_UNREADABLE`), or an unsupported requested migration uses the existing blocking-plan/error path and exits nonzero before mutation. A condition that only dismantling another retained target's state, or no selection at all, can clear excludes the affected target from `all` visibly and blocks only an explicit selection of it. Replacing another owner's category contribution in a shared file is a nonblocking plan warning. Avoid introducing a second error or consent framework. The contract lists the stable labels.
-- Recommendation/lifecycle metadata never changes selection. A retired target (`gemini-cli`, `vscodium`, `windsurf`, `openhands`) is not selectable; a full user-scope install removes the files and MCP entries its manifest owns. Devin CLI lists the other targets' output through its imports, so no `devin` target replaces Cascade. Build availability is read from the registry's `build_supported` field. Build-only handling remains unchanged. Planned targets without adapters stay unavailable. No distribution is triggered by this design.
+- Recommendation/lifecycle metadata never changes selection. A retired target (`gemini-cli`, `vscodium`, `windsurf`, `openhands`) is not selectable, and no install cleans up after it; its leftover manifest still counts as a claim. Devin CLI lists the other targets' output through its imports, so no `devin` target replaces Cascade. Build availability is read from the registry's `build_supported` field. Build-only handling remains unchanged. Planned targets without adapters stay unavailable. No distribution is triggered by this design.
 - A target's native files are the external DTOs. Metadata/notices and source records are not copied wholesale into those files. Source command identity remains intact when its native representation becomes a manual skill or manual rule. Antigravity changes from a workflow to a rule; the artifact and invocation are not mislabeled as a skill.
 - `support`, `generation` and qualifications are not collapsed into a boolean. Historical or missing native proof is displayed precisely; output counts are not readiness scores.
 
@@ -447,7 +445,6 @@ Outside the system: the hosts' own release channels, public marketplaces (`OQ-SQ
 - **Plugin route:**
   1. `build` emits a host plugin package from the canonical sources.
   2. The host's plugin manager installs it.
-  3. `doctor` reports parity with the installer route.
 - **Shared skills route:** one owned copy in `.agents/skills` for hosts that read it. The installer manifest still records ownership.
 
 ### Component View (SQ)
@@ -493,7 +490,6 @@ docs/contracts/skill-evaluation.md        - DRAFT SQ0.7: arms, metrics, detector
 skills/*/SKILL.md                         - VERIFIED_EXISTING; SQ2 moves descriptions to trigger form and adds the what-it-does paragraph to the body, per family, each through its own skill workflow.
 src/compiler/targets.mjs                  - VERIFIED_EXISTING; SQ1.2 (only if the probe shows dropped descriptions) emits host listing-budget settings; SQ5.3 adds plugin package outputs beside the existing exports.
 src/compiler/install.mjs                  - VERIFIED_EXISTING; shrinks per host only after a parity switch has held for a release (SQ5.5).
-src/compiler/doctor.mjs                   - VERIFIED_EXISTING; SQ5.3 adds the route-parity line for switched hosts.
 tests/suites/live-plugin.test.mjs         - VERIFIED_EXISTING pattern; SQ5.3 extends it to the new routes.
 .agent-surface/research/<date>-sq-<id>/   - Private receipts: preregistration and amendments, attempt ledger, scrubbed logs, analysis; not distributed.
 ```
@@ -607,7 +603,7 @@ PROPOSED.
   - first-party provisioning;
   - owned-only pruning;
   - hosts with no native route.
-- **Consequences:** two routes coexist during a switch; `doctor` reports which one is active.
+- **Consequences:** two routes coexist during a switch.
 - **Rejected:**
   - a migration before evaluation (Candidate B);
   - wholesale replacement by rulesync, `skills` or add-mcp (Candidate C, until `S-SQ-07`).

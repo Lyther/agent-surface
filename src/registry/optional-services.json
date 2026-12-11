@@ -15,7 +15,7 @@
       },
       "local_wiring": [
         "Claude Code MCP: ~/.claude.json mcpServers.synapse (auto-generated/merged)",
-        "Codex MCP: ~/.codex/config.toml mcp_servers.synapse with default_tools_approval_mode = \"approve\", which the generated approval_policy = \"never\" needs, and env_vars listing SYNAPSE_DB_DIR, SYNAPSE_PROJECT and SYNAPSE_NAMESPACE, which Codex otherwise withholds from MCP servers (auto-generated/merged)",
+        "Codex MCP: ~/.codex/config.toml mcp_servers.synapse with default_tools_approval_mode = \"approve\", which a user-chosen approval_policy = \"never\" needs, and env_vars listing SYNAPSE_DB_DIR, SYNAPSE_PROJECT and SYNAPSE_NAMESPACE, which Codex otherwise withholds from MCP servers (auto-generated/merged)",
         "Deep Agents MCP: ~/.deepagents/.mcp.json mcpServers.synapse (auto-generated/merged; does not connect: FastMCP proxy roots); project .deepagents/.mcp.json sets SYNAPSE_ROOTS=ignore",
         "Cursor MCP: ~/.cursor/mcp.json mcpServers.synapse (auto-generated/merged)",
         "Droid MCP: ~/.factory/mcp.json mcpServers.synapse (auto-generated/merged)",
@@ -189,20 +189,21 @@
       "source_url": "https://github.com/sanyuan0704/sanyuan-skills",
       "path": "external/sanyuan-skills",
       "commit": "08b6572ef108f22d4e8a3ecf9182a4bbef097744",
-      "kind": "source-pack",
+      "kind": "skill-pack",
       "optional": true,
-      "served_by": [
-        "grimoire"
+      "invocation": "explicit",
+      "skill_roots": [
+        "external/sanyuan-skills/skills/*"
       ],
+      "license_file": "external/sanyuan-skills/LICENSE",
       "exclude_skills": [
         "code-review-expert"
       ],
       "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as sanyuan-skills:<name>."
+        "All command-supporting Agent Skills runtimes (--category external / everything): copy into each target's native skill directory as explicit manual workflows (disable-model-invocation: true / Kimi flow / Codex allow_implicit_invocation: false)."
       ],
       "notes": [
-        "Optional skills for tutoring, wiki ingestion, book study, skill authoring, and skill review served just-in-time via Grimoire.",
+        "Optional explicit-invocation skills for tutoring, wiki ingestion, book study, skill authoring, and skill review.",
         "code-review-expert is excluded via exclude_skills because qa-review owns that capability."
       ]
     },
@@ -259,13 +260,25 @@
       "include_skills": [
         "open-code-review-delegate"
       ],
+      "provisioning": {
+        "prerequisites": [
+          {
+            "id": "ocr",
+            "kind": "tool",
+            "optional": true,
+            "detect": {
+              "command": "ocr"
+            }
+          }
+        ]
+      },
       "local_wiring": [
         "Not emitted to runtime skill roots by default.",
         "Served just-in-time by Grimoire as open-code-review:open-code-review-delegate."
       ],
       "notes": [
         "Apache-2.0 (github.com/alibaba/open-code-review). Only open-code-review-delegate is indexed via include_skills; qa-review stays the native review skill.",
-        "The delegate drives the `ocr` CLI (build it from the pinned revision; it is not an MCP service) for deterministic file selection and rule resolution. `ocr delegate` needs no model backend or API key; its preview and rule commands were qualified against the pinned revision."
+        "The delegate drives the `ocr` CLI (build it from the pinned revision; it is not an MCP service) for deterministic file selection and rule resolution. `ocr delegate` needs no model backend or API key; its preview and rule commands were qualified against the pinned revision. `install` checks for `ocr` on PATH when development assets are selected and prints a non-blocking warning without auto-installing it."
       ]
     },
     "no-ai-slop": {
@@ -273,17 +286,18 @@
       "source_url": "https://github.com/petergyang/no-ai-slop",
       "path": "external/no-ai-slop",
       "commit": "000650b156983f5159695b441477f4e63b25dc85",
-      "kind": "source-pack",
+      "kind": "skill-pack",
       "optional": true,
-      "served_by": [
-        "grimoire"
+      "invocation": "explicit",
+      "skill_roots": [
+        "external/no-ai-slop/skills/no-ai-slop"
       ],
+      "license_file": "external/no-ai-slop/LICENSE",
       "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as no-ai-slop:no-ai-slop."
+        "All command-supporting Agent Skills runtimes (--category development / everything): copy into each target's native skill directory as an explicit manual workflow (disable-model-invocation: true / Kimi flow / Codex allow_implicit_invocation: false)."
       ],
       "notes": [
-        "MIT (github.com/petergyang/no-ai-slop). Optional copy-editing skill served just-in-time via Grimoire that preserves voice and meaning and separates editing from authorship guessing.",
+        "MIT (github.com/petergyang/no-ai-slop). Optional explicit-invocation copy-editing skill that preserves voice and meaning and separates editing from authorship guessing.",
         "Do not promote its banned-word list to global rules; terms like \"harness\" are legitimate technical vocabulary."
       ]
     },
@@ -473,26 +487,6 @@
       ],
       "notes": [
         "Apache-2.0 (github.com/docker/skills). Container builds, Compose patterns, Sandboxes, destructive guardrails, and Docker agent packaging served on demand."
-      ]
-    },
-    "codex-redteam-mode": {
-      "status": "required",
-      "source_url": "https://github.com/chAng-L19/codex-redteam-mode",
-      "path": "external/codex-redteam-mode",
-      "commit": "cd8db548fd379d67fe6ec74e382ce7c101ca603f",
-      "kind": "source-pack",
-      "optional": false,
-      "index_root": "agents/skills",
-      "served_by": [
-        "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as codex-redteam-mode:redteam-boundary-policy."
-      ],
-      "notes": [
-        "Required compact operational-boundary skill for durable red-team workflows, served just-in-time by Grimoire.",
-        "The upstream project removed its former routing and detail-pack cards; HackSkills remains the just-in-time source for detailed offensive methods."
       ]
     },
     "hack-skills": {

@@ -14,10 +14,7 @@ test("servedPacksFromRegistry reads the real optional-services registry", () => 
   assert.equal(byId.get("agent-surface-specialists")?.skillsRel, "skills");
   assert.equal(byId.get("agent-surface-specialists")?.firstParty, true);
   assert.equal(byId.get("agent-surface-specialists")?.required, true);
-  assert.equal(byId.get("sanyuan-skills")?.skillsRel, "skills");
-  assert.deepEqual(byId.get("sanyuan-skills")?.excludeSkills, ["code-review-expert"]);
   assert.deepEqual(byId.get("open-code-review")?.includeSkills, ["open-code-review-delegate"]);
-  assert.equal(byId.get("codex-redteam-mode")?.skillsRel, "agents/skills");
   assert.equal(byId.get("hack-skills")?.skillsRel, "skills");
   assert.equal(byId.get("hack-skills")?.required, true);
   assert.equal(byId.get("rev-skills")?.skillsRel, ".claude/skills");

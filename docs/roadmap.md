@@ -1,6 +1,6 @@
 # Runtime Refresh Roadmap
 
-Status: DESIGN READY FOR SCOPED IMPLEMENTATION; RT0.1 UPGRADE DONE; RT0.2 DISCOVERY DONE; RT1.1, RT1.2, RT2.0, RT2.1, RT2.2, RT2.4 AND RT3.2 IMPLEMENTED; RT3.1 DROPPED; RT4.1 DONE FOR THIS BATCH; RT4.2 DISTRIBUTED 2026-10-08; RT0.3 AND RT2.3 DEFERRED TO THE COMPUTER-USE EFFORT; ALL OTHER TASKS NOT STARTED
+Status: DESIGN READY FOR SCOPED IMPLEMENTATION; RT0.1 UPGRADE DONE; RT0.2 DISCOVERY DONE; RT1.1, RT1.2, RT2.0, RT2.1, RT2.4 AND RT3.2 IMPLEMENTED; RT2.2 RETIRED 2026-11-26; RT3.1 DROPPED; RT4.1 DONE FOR THIS BATCH; RT4.2 DISTRIBUTED 2026-10-08; RT0.3 AND RT2.3 DEFERRED TO THE COMPUTER-USE EFFORT; ALL OTHER TASKS NOT STARTED
 Date: 2026-09-28; last revised 2026-10-08
 Baseline: `3dbdbfe9c67fa7a95cf72a25280d2aa588782956`
 Inputs: [concept](context/concept-zero.md), [research](context/concept-zero-research.md), [architecture](architecture.md), [contract](contracts/runtime-refresh.md).
@@ -49,7 +49,7 @@ State: DSH UPGRADE DONE 2026-09-28; NATIVE REQUALIFICATION DEFERRED BEYOND THIS 
 
 The installed DSH was identified from package metadata as `@deepseek-ai/dsh@0.1.1-rc.2`, inside the CNA range for CVE-2026-82533 (`< 0.1.2-alpha.1`), without launching it. It was upgraded through the global npm install to `0.1.7-rc.2`, the current npm `latest`/`next` and a vendor prerelease, not a stable release. Afterward the installed package metadata and the new build's version output both reported `0.1.7-rc.2`; the package defines no lifecycle scripts, and no process, listener or launch job from the old build remained. The bounded skills-only native task has not run, so DSH native support remains unqualified and old proof stays historical.
 
-Files: runtime-catalog observation and capability notice/evidence only after real proof; no DSH updater in `provision.mjs` or doctor. Operational records remain in the normal private evidence location. Use the same security-first procedure for Claude/Grok when an advisory or chosen update applies; do not invent a CVE for them.
+Files: runtime-catalog observation and capability notice/evidence only after real proof; no DSH updater in `provision.mjs`. Operational records remain in the normal private evidence location. Use the same security-first procedure for Claude/Grok when an advisory or chosen update applies; do not invent a CVE for them.
 
 Exit for the deferred remainder: the requalification names the exact build and result, uses no affected client for experiments and never falls back below the security boundary. Pure build/install asset work does not wait for it. A broad security audit or active-exploitation verdict is not required.
 
@@ -105,9 +105,9 @@ Implement contract Migration steps 2, 3, 6 and 7 for every whole-file output: cl
 
 Reproducers from review: a Droid development install followed by an OpenHands rules-only install into the same project replaces the shared `AGENTS.md` and drops the development rules without saying so; OpenHands and Zed development installs followed by a Zed general reset delete every shared `.agents/skills` file OpenHands still claims (266 removals, 261 of them OpenHands-claimed, in the review reproduction); an identical unowned file is silently adopted into the manifest and a differing one is overwritten; an interrupted fresh install leaves its written files unclaimed.
 
-Files: `install.mjs` plan, apply and presentation; the shared `AGENTS.md` title in `targets.mjs`; the `src/registry/legacy-owned.json` comment, which must describe nested-manifest claims; a focused `ownership.test.mjs` suite and the affected `install.test.mjs` cases, through the real CLI and disposable roots. Existing tests that encode identical-bytes adoption or cross-owner deletion change only where this contract replaces that behavior, with the reason recorded.
+Files: `install.mjs` plan, apply and presentation; the shared `AGENTS.md` title in `targets.mjs`; a focused `ownership.test.mjs` suite and the affected `install.test.mjs` cases, through the real CLI and disposable roots. Existing tests that encode identical-bytes adoption or cross-owner deletion change only where this contract replaces that behavior, with the reason recorded.
 
-Exit: unowned files stay protected, identical or differing, with zero mutation; two development co-owners can each reset individually with the warning, reset jointly with identical shared bytes, and return to development without manifest edits; shared stale files survive until their last owner releases them; genuinely incompatible same-path outputs still conflict; owned, legacy-owned and nested-legacy updates, a rerun after an interrupted apply, and repeat installs behave as specified; unrelated targets' outputs and config merges are unchanged apart from the neutral shared header.
+Exit: unowned files stay protected, identical or differing, with zero mutation; two development co-owners can each reset individually with the warning, reset jointly with identical shared bytes, and return to development without manifest edits; shared stale files survive until their last owner releases them; genuinely incompatible same-path outputs still conflict; owned and nested-legacy updates, a rerun after an interrupted apply, and repeat installs behave as specified; unrelated targets' outputs and config merges are unchanged apart from the neutral shared header. (The separate pre-manifest `legacy-owned.json` seed was later removed.)
 
 ### RT2.1 Poolside Personal Route
 
@@ -121,15 +121,15 @@ Exit: real disposable default/XDG destinations show old/new behavior; an identic
 
 ### RT2.2 Windsurf Cutover
 
-State: RETIRED 2026-11-26. The cutover made `windsurf` a deprecated, unbuildable target outside `all`, with a guard for Cascade's rule-size limits. With no Cascade client in use the target is removed: a full user-scope install deletes the files and MCP entries its manifest owns, as for the earlier retired targets, and the deprecated state, the build-availability exception and the character-limit guard went with it. Depends on: `RT1.1`. Covers: `G-RT-02`, `G-RT-05`.
+State: RETIRED 2026-11-26. The cutover made `windsurf` a deprecated, unbuildable target outside `all`, with a guard for Cascade's rule-size limits. With no Cascade client in use the target is removed (its install-time cleanup went with the other retired targets' on 2026-12-10), and the deprecated state, the build-availability exception and the character-limit guard went with it. Depends on: `RT1.1`. Covers: `G-RT-02`, `G-RT-05`.
 
 ### RT2.3 Antigravity Successor Before October 19
 
 State: DEFERRED with `RT0.3` (user decision, 2026-10-08). Antigravity stops reading workflows on October 19, 2026, so the generated workflows go unread until the successor ships; the `ANTIGRAVITY_WORKFLOW_RETIREMENT` notice already says so, and nothing is deleted. Depends on: `RT0.3`, `RT1.1`, `RT2.0`. Covers: `G-RT-03`, `Q-RT-03`, `Q-RT-04`, `Q-RT-06`.
 
-Implement the qualified native manual-rule producer and correct user/project root handling, retaining ordinary directory skills/companions. Update tokens to rules while preserving command source identity. Document `@` invocation and source/render category matching. Preserve legacy workflow files from current manifests and `legacy-owned.json`, including the former manifest, on full and partial installs; no generic stale deletion. A workflow-only old selector must not silently delete without replacement. Keep CLI plugin staging/registration unchanged. Build no co-discovery warning ahead of evidence: if `RT0.3` shows Antigravity invokes other targets' manual-only skills autonomously, decide then between a `CO_DISCOVERED_MANUAL_SKILL` warning and moving those skills out of the shared root.
+Implement the qualified native manual-rule producer and correct user/project root handling, retaining ordinary directory skills/companions. Update tokens to rules while preserving command source identity. Document `@` invocation and source/render category matching. Preserve legacy workflow files from current manifests on full and partial installs; no generic stale deletion. A workflow-only old selector must not silently delete without replacement. Keep CLI plugin staging/registration unchanged. Build no co-discovery warning ahead of evidence: if `RT0.3` shows Antigravity invokes other targets' manual-only skills autonomously, decide then between a `CO_DISCOVERED_MANUAL_SKILL` warning and moving those skills out of the shared root.
 
-Files: `render.mjs`, `roots.mjs`, `targets.mjs`, bounded migration policy in `install.mjs`, the `src/registry/legacy-owned.json` comment (legacy workflows are retained, not removed), targets/capability metadata, adapter docs, command-reference rewriting where applicable, real build/install/skill-package cases.
+Files: `render.mjs`, `roots.mjs`, `targets.mjs`, bounded migration policy in `install.mjs`, targets/capability metadata, adapter docs, command-reference rewriting where applicable, real build/install/skill-package cases.
 
 Exit: in a clean profile, the actual selected product discovers and invokes the successor manually, with no automatic skill fallback; a co-installed run records whether Antigravity loads other targets' manual-only copies, as evidence rather than a failure; expanded 24,000-byte limit honored; co-discovered protected command skills are listed before mutation, including for a fresh plan whose project-scope Antigravity install shares a workspace with pending protected command skills, and `--target all --scope project --category development` stays installable. Warnings identify every installed or pending owner and give the operator action. Full/repeat install with legacy-listed workflows/former manifest but no current manifest retains those files. Destination conflict and partial category/repeat retain ownership. Do not claim unsupported IDE/CLI parity from 2.0 proof. Archival is outside this batch.
 
@@ -215,7 +215,7 @@ State: DEFERRED; none blocks a completed task. Each needs its own reproducer bef
 
 - Fixed 2026-10-12: Kilo personal rules. User-scope `instructions` entries were `./rules/<name>.md`, which Kilo CLI 7.8.8 resolves against the project directory, so `~/.config/kilo/rules` never loaded (a real run with a project decoy and a control, recorded in `docs/adapters/kilo/README.md`). Entries are now `~/.config/kilo/rules/<name>.md`; an install that selects rules drops the old ones. Still open: the declared user MCP route is also computed from a context object and reads `kilo.jsonc`; plans and writes use `~/.config/kilo/kilo.jsonc`, so no install output changes.
 - Fixed 2026-10-15: Cline global workflows and rules. The pre-SDK extension reads them under the OS Documents folder (PowerShell's `MyDocuments` on Windows, which follows a OneDrive backup, and `xdg-user-dir DOCUMENTS` on Linux), while the CLI and the SDK bundle read `~/Documents/Cline`. User installs write both when the OS folder is elsewhere in the home, rules go only to a folder the SDK also scans (`~/Cline/Rules` or a OneDrive Documents folder), and a file that moves with the folder keeps its category and retires its old copy.
-- Fixed 2026-10-12: an unreadable destination (an MCP or Kilo config, or a managed or stale output) blocks the plan with a named line, such as `MCP config .cursor/mcp.json cannot be read (EACCES)`, instead of a bare `EACCES` error; nothing is written. A manifest directory that cannot be listed or searched, or a legacy nested manifest that cannot be checked, blocks with `MANIFEST_UNREADABLE`.
+- Fixed 2026-10-12: an unreadable destination (an MCP or Kilo config, or a managed or stale output) blocks the plan with a named line, such as `MCP config .cursor/mcp.json cannot be read (EACCES)`, instead of a bare `EACCES` error; nothing is written. A manifest directory that cannot be listed or searched blocks with `MANIFEST_UNREADABLE`.
 - Kept 2026-10-15: a CN-only profile keeps the development agents a pre-split `trae` install wrote to the co-owned `~/.trae-cn/agents`. Both editions' current documentation names that folder, so the `trae` claim may still serve the international IDE, and `trae-cn` does not release it; the agents stay valid.
 - Fixed 2026-10-14: Test isolation. The cases that rewrite tracked sources (the registry cases in `check.test.mjs`, the subagent cases in `build.test.mjs`) run in a disposable worktree of HEAD carrying the checkout's uncommitted changes, so `tests/lib/helpers.mjs` no longer snapshots seven guarded source files and rewrites them when a run is interrupted, which had erased edits made meanwhile. The installer suites, whose live installs regenerate the shared launcher `~/.local/bin/agent-surface-mcp-env`, run under a disposable home with the operator's provisioned binaries and uv tool environments linked in, so they never rewrite the operator's launcher (2026-10-12: a run from a temporary checkout had left it pointing into that checkout; restoring a snapshot at exit instead undid concurrent installs).
 
@@ -469,7 +469,7 @@ State: CLOSED 2026-11-23, stopped by the operator after qualification and pilots
 - codex (gpt-5.5) used the target skill on 15/18 should-trigger requests (dev-fix 6/6, qa-review 6/6, verify-test 3/6), on 0/18 near-miss requests, and used the right sibling on 17/18. droid (a Claude model) used the target on 0/27 should-trigger requests and a sibling on 4/18 near-miss requests.
 - No outcome comparison ran, so whether `dev-fix` improves fixes is unknown.
 
-Decision: ship trigger-form descriptions ("Use when ...") for `dev-fix`, `verify-test` and `qa-review`. Shipped in #142. The lab stays in the repo for later use.
+Decision: ship trigger-form descriptions ("Use when ...") for `dev-fix`, `verify-test` and `qa-review`. Shipped in `448ecaf`. The lab stays in the repo for later use.
 
 Program conclusions (operator, 2026-11-23). Evidence: USER_DECISION 2026-11-23; no new measurement backs any of them.
 1. To raise the chance that a model picks a skill or MCP on its own, the description should give the model a reason to choose the asset over ordinary work. As an illustration only, not a change to any skill: a `verify-test` description reading "Use when reviewing whether a test change made the suite pass by weakening an assertion, skipping a case, or replacing a real dependency" gives the model a reason to prefer it over plain test execution. The trigger form was never measured in a cohort (see the SQ1 findings above); that caveat stands.
@@ -667,7 +667,7 @@ Research the hosts the ledger left out: dsh, pool, qoder, the trae family, openh
 
 Files: the ledger's capability matrix; the architecture's SQ section.
 
-Exit: a matrix row for all 28 adapters, with sources.
+Exit: a matrix row for every target in `src/registry/targets.json`, with sources.
 
 #### SQ5.2 Existing-Tool Read
 
@@ -686,7 +686,7 @@ Build a Claude Code plugin from the canonical sources beside the existing export
 - discovery, invocation and removal, by extending the live plugin test;
 - ownership checks on operator files.
 
-Files: `src/compiler/targets.mjs` (plugin outputs), `src/compiler/doctor.mjs` (route line), `tests/suites/live-plugin.test.mjs`.
+Files: `src/compiler/targets.mjs` (plugin outputs), `tests/suites/live-plugin.test.mjs`.
 
 Exit: parity within the contract's tolerance, plus a rollback rehearsal back to the installer route.
 
@@ -714,7 +714,7 @@ Exit: one documented default route and a list of alternatives. No skill is remov
 
 #### SQ6.1 Scenario Research
 
-State: DONE 2026-11-21; owned by the operator. The operator's two research reports were reconciled; the verified claims, with their caveats, are in `docs/workflow/evidence.md` on `feat/workflow-default-map`. Depends on: none. Covers: `OQ-SQ-01`, `N-SQ-07`.
+State: DONE 2026-11-21; owned by the operator. The operator's two research reports were reconciled; the verified claims, with their caveats, are in [`docs/workflow/evidence.md`](workflow/evidence.md). Depends on: none. Covers: `OQ-SQ-01`, `N-SQ-07`.
 
 The operator runs the research brief in the concept.
 
@@ -722,9 +722,9 @@ Exit: the operator's scenario → path → evidence table.
 
 #### SQ6.2 Workflow Map
 
-State: IMPLEMENTED 2026-11-21 on the local branch `feat/workflow-default-map`, unpushed: the default route and the signal-tagged optional modes are in `boot-workflow`, `ops-flow` and `workflow-orchestrator` point at them, and no skill is removed. Reviewed once with its findings fixed; `npm run check`, `check generated` and the install suite pass. The optional matched-task cohort has not run. Depends on: SQ6.1. Covers: `G-SQ-07`, `ADR-SQ6`.
+State: IMPLEMENTED. First landed in `boot-workflow` (`1c51105`, 2026-11-23). `boot-workflow` and `ops-flow` were removed in the four-layer refactor (`1b950df`, #156). The default mode, **standard**, and the optional modes now live in the "Development Modes" section of `rules/task.md`, which every target loads as an always-on rule. The optional matched-task cohort has not run. Depends on: SQ6.1. Covers: `G-SQ-07`, `ADR-SQ6`.
 
-As its own skill workflow, write the default route and the scenario-tagged alternatives into the workflow map that `boot-workflow` presents. Point the affected skills at it without removing any.
+Write the default route and the scenario-tagged alternatives in one place that every agent sees.
 
 Exit: a reviewed diff, and `npm run check` and `check generated` passing. An optional later cohort compares the default with one alternative on matched tasks.
 

@@ -27,7 +27,7 @@ When architecture docs or a prior `dev-spec` do not exist yet and the user's req
 
 ## Rules
 
-- Treat the accepted spec and its RED tests as immutable: implement against them and never weaken, broaden, delete, skip, or rewrite them. If the spec is materially wrong or contradicts the accepted architecture, stop and return the conflict to `/dev-spec` or pause to ask the user.
+- Treat the accepted spec and its RED tests as immutable: implement against them and never weaken, broaden, delete, skip, or rewrite them. If the spec is materially wrong or contradicts the accepted architecture, stop and return the conflict to `dev-spec` or pause to ask the user.
 - Keep the repository stack, dependencies, and local patterns unless the accepted architecture explicitly changes them.
 - Use real production paths: no placeholder functions, TODO implementations, fake dependencies, or scaffolding that only compiles.
 - Preserve unrelated dirty work.

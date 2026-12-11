@@ -5,7 +5,7 @@
 //
 // Runs under Node on every platform, which synapse already requires, so Windows is served by this
 // same script rather than a translated shell script that would drift.
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,8 +16,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8"));
 
 assertNodeFloor("synapse");
-// tsc never deletes output, so a rebuild over an old dist would keep files no source produces any more.
-rmSync(path.join(here, "dist"), { recursive: true, force: true });
 installAndBuild(here);
 
 const binDir = path.join(os.homedir(), ".local", "bin");

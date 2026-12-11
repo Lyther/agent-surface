@@ -6,4 +6,6 @@
 - **Targets & Adapters**: [Target Matrix](reference/targets.md) · [Per-Target Adapter Docs](adapters/)
 - **Contracts**: [runtime-refresh.md](contracts/runtime-refresh.md) · [agent-reuse.md](contracts/agent-reuse.md)
 - **Runbooks**: [rea.md](runbooks/rea.md) · [pentestagent.md](runbooks/pentestagent.md)
+- **Design records** (dated to their baseline): runtime refresh [concept](context/concept-zero.md) · [research](context/concept-zero-research.md); skill quality [concept](skill-quality/concept-zero.md) · [research](skill-quality/concept-zero-research.md); [computer-use concept](computer-use/concept-zero.md) (proposed); [workflow-default evidence](workflow/evidence.md); [Grimoire evaluation view](diagrams/evidence.md)
+- **Subagent research inputs**: [Claude](context/subagents/research-claude.md) · [GPT](context/subagents/research-gpt.md) · [Gemini](context/subagents/research-gemini.md)
 - **MCP Services**: [Synapse README](../mcps/synapse/README.md) · [Grimoire README](../mcps/grimoire/README.md)

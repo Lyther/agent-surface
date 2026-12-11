@@ -26,6 +26,7 @@ import {
   expectedSkillCount,
   files,
   hasLocalOpsServerCommand,
+  hasLocalOpsSwarmCommand,
   MAX_CAPTURE_BYTES,
   ownTempRoot,
   root,
@@ -152,29 +153,16 @@ try {
   const bogusRenders = sandbox.status(["check"]);
   assert.equal(bogusRenders.status, 1);
   assert.match(bogusRenders.stderr, /renders token not emitted by producer: bogus-token/);
+  for (const [name, installable] of [["codex", false]]) {
+    const flipped = JSON.parse(targetsRegistryOriginal);
+    flipped.in_scope[name].install_supported = installable;
+    writeFileSync(targetsRegistryPath, `${JSON.stringify(flipped, null, 2)}\n`);
+    const disagreement = sandbox.status(["check"]);
+    assert.equal(disagreement.status, 1, `${name}: install_supported ${installable} fails check`);
+    assert.match(disagreement.stderr, new RegExp(`install_supported disagrees with the adapter's buildOnly: ${name}$`, "m"));
+  }
 } finally {
   writeFileSync(targetsRegistryPath, targetsRegistryOriginal);
-}
-assert.equal(sandbox.run(["check"]).trim(), "check: ok");
-
-// SUBSTITUTE_JUSTIFICATION
-// - substitute: one malformed legacy-owned registry value in the disposable checkout
-// - replaces: a historical ownership typo that would otherwise require corrupting a real release registry
-// - necessity: schema rejection requires a deterministic invalid value, which the disposable checkout keeps out of the shared one
-// - real-option: the production check command and real registry loader are used; only the invalid input is controlled
-// - proof-limit: proves structural validation, not the later filesystem cleanup operation
-// - real-proof: tests/suites/install.test.mjs exercises real retired-target cleanup on a disposable filesystem
-const legacyOwnedPath = path.join(sandbox.root, "src", "registry", "legacy-owned.json");
-const legacyOwnedOriginal = readFileSync(legacyOwnedPath, "utf8");
-try {
-  const malformedLegacyOwned = JSON.parse(legacyOwnedOriginal);
-  malformedLegacyOwned.files[0].output = 17;
-  writeFileSync(legacyOwnedPath, `${JSON.stringify(malformedLegacyOwned, null, 2)}\n`);
-  const malformedLegacy = sandbox.status(["check"]);
-  assert.equal(malformedLegacy.status, 1);
-  assert.match(`${malformedLegacy.stdout}${malformedLegacy.stderr}`, /src\/registry\/legacy-owned\.json/);
-} finally {
-  writeFileSync(legacyOwnedPath, legacyOwnedOriginal);
 }
 assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 
@@ -235,11 +223,11 @@ try {
 }
 try {
   const mutated = JSON.parse(optionalServicesOriginal);
-  mutated.services["hack-skills"].served_by = ["codex-redteam-mode"];
+  mutated.services["hack-skills"].served_by = ["rev-skills"];
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutated, null, 2)}\n`);
   const r = sandbox.status(["check"]);
   assert.equal(r.status, 1, "served_by must reference a first-party mcp service");
-  assert.match(`${r.stdout}${r.stderr}`, /server "codex-redteam-mode" must be a first-party mcp service/);
+  assert.match(`${r.stdout}${r.stderr}`, /server "rev-skills" must be a first-party mcp service/);
 } finally {
   writeFileSync(optionalServicesPath, optionalServicesOriginal);
 }
@@ -249,7 +237,7 @@ sandbox.remove();
 const inventory = run(["inventory"]);
 const expectedInventory = {
   rules: countExt("rules", [".md"]),
-  commands: countExt("commands", [".md"]),
+  commands: expectedCommandCount,
   subagents: countExt("subagents", [".md"]),
   external: readdirSync(path.join(root, "external"), { withFileTypes: true }).filter((e) => e.isDirectory()).length,
   schemas: countExt(path.join("src", "schemas"), [".json"]),
@@ -257,7 +245,6 @@ const expectedInventory = {
 for (const [key, count] of Object.entries(expectedInventory)) {
   assert.match(inventory, new RegExp(`^${key}: ${count}$`, "m"));
 }
-assert.equal(expectedInventory.commands, expectedCommandCount);
 assert.match(inventory, new RegExp(`^skills: ${expectedSkillCount}$`, "m"));
 
 const skillRegistry = JSON.parse(run(["skills", "--json"]));
@@ -279,28 +266,41 @@ assert.equal(Object.hasOwn(devFeatureSkill, "body"), false);
 assert.equal(devFeatureSkill.targets["claude-code"], path.join(".claude", "skills", "dev-feature", "SKILL.md"));
 assert.equal(devFeatureSkill.targets.cline, path.join(".cline", "skills", "dev-feature", "SKILL.md"));
 
-for (const name of ["dev-feature", "dev-fix", "dev-pr-iterate", "lint-kernel", "ops-docs", "ops-swarm", "qa-review", "qa-trace", "verify-test"]) {
+for (const name of ["dev-feature", "dev-fix", "dev-plan", "dev-refactor", "dev-spec", "lint-kernel", "qa-review", "qa-trace", "verify-test"]) {
   assert.equal(skillRegistry.skills.find((skill) => skill.name === name)?.model_invocation, true, `${name} is canonical model-invocable skill`);
 }
-for (const retiredOrDemoted of ["ops-flow", "ops-ask", "dev-chore", "arch-contract", "workflow-boss", "dev-spec", "verify-readiness", "qa-sec", "verify-spec"]) {
+for (const retiredOrDemoted of ["ops-flow", "ops-ask", "dev-chore", "dev-pr-iterate", "ops-docs", "ops-swarm", "arch-contract", "workflow-boss", "verify-readiness", "qa-sec", "verify-spec"]) {
   assert.equal(skillRegistry.skills.find((skill) => skill.name === retiredOrDemoted), undefined, `${retiredOrDemoted} is not in canonical skills/`);
 }
 
 const registry = JSON.parse(run(["commands", "--json"]));
 assert.equal(registry.count, expectedCommandCount);
-const expectedCommands = [
+const expectedPublicCommands = [
+  "arch-contract",
+  "arch-diagram",
+  "arch-roadmap",
+  "boot-concept",
+  "boot-new",
+  "boot-report",
   "dev-converge",
-  "dev-plan",
-  "dev-spec",
   "ops-clean",
+  "ops-deps",
+  "ops-docs",
   "ops-nuke",
+  "ops-pentest-report",
   "ops-prune",
+  "ship-artifact",
+  "ship-cicd",
   "ship-commit",
   "ship-deploy",
   "ship-release",
   "verify-readiness",
   "workflow-orchestrator",
+];
+const expectedCommands = [
+  ...expectedPublicCommands,
   ...(hasLocalOpsServerCommand ? ["ops-server"] : []),
+  ...(hasLocalOpsSwarmCommand ? ["ops-swarm"] : []),
 ];
 assert.deepEqual(registry.commands.map((command) => command.name).sort(), expectedCommands.sort());
 assert.equal(registry.commands.every((command) => command.model_invocation === false), true);
@@ -313,8 +313,15 @@ if (hasLocalOpsServerCommand) {
 } else {
   assert.equal(registry.commands.some((command) => command.name === "ops-server"), false);
 }
+if (hasLocalOpsSwarmCommand) {
+  const opsSwarm = registry.commands.find((command) => command.name === "ops-swarm");
+  assert.equal(opsSwarm?.model_invocation, false);
+  assert.equal(opsSwarm?.lazy_body.path, "commands/ops-swarm/SKILL.md");
+} else {
+  assert.equal(registry.commands.some((command) => command.name === "ops-swarm"), false);
+}
 assert.equal(registry.commands.find((command) => command.name === "verify-readiness")?.phase, "verify");
-assert.equal(registry.commands.find((command) => command.name === "dev-spec")?.phase, "decide");
+assert.equal(registry.commands.find((command) => command.name === "boot-report")?.phase, "observe");
 
 const shipCommands = JSON.parse(run(["commands", "--phase", "ship", "--json"]));
 assert.equal(shipCommands.commands.every((command) => command.phase === "ship"), true);
@@ -344,19 +351,7 @@ try {
   const packagedCommands = await packagedCheck.exportableCommands();
   assert.deepEqual(
     packagedCommands.map((command) => command.name).sort(),
-    [
-      "dev-converge",
-      "dev-plan",
-      "dev-spec",
-      "ops-clean",
-      "ops-nuke",
-      "ops-prune",
-      "ship-commit",
-      "ship-deploy",
-      "ship-release",
-      "verify-readiness",
-      "workflow-orchestrator",
-    ],
+    expectedPublicCommands,
   );
 } finally {
   rmSync(consumerRoot, { recursive: true, force: true });

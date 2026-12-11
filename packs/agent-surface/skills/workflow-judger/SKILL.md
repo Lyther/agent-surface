@@ -82,7 +82,7 @@ Write the canonical `.agent-surface/workflows/<run_id>/rounds/round-<round_id>/j
       "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
     ],
-    "next_skill": "workflow-boss|dev-feature|dev-fix|workflow-worker|workflow-rescue|workflow-close"
+    "next_skill": "workflow-boss|dev-feature|dev-fix|dev-refactor|dev-chore|workflow-worker|workflow-rescue|workflow-close"
   }
 }
 ```
@@ -94,6 +94,6 @@ JUDGER file: `.agent-surface/workflows/<run_id>/judger.json`
 Verdict: MERGE|MERGE_PARTIAL|REWORK|RESPEC|RESCUE
 Accept: T1, T2, T3
 Rework: T7
-Next: workflow-boss|dev-feature|dev-fix|workflow-worker|workflow-rescue|workflow-close
+Next: workflow-boss|dev-feature|dev-fix|dev-refactor|dev-chore|workflow-worker|workflow-rescue|workflow-close
 Key finding: <short summary>
 ```

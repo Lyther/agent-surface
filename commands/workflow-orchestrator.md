@@ -15,12 +15,12 @@ Pick the lightest profile justified by the task and repository evidence:
 | Profile | Use for | Shape |
 |---|---|---|
 | `direct` | tiny, obvious, reversible edit with an obvious check | inspect -> edit -> focused check -> report |
-| `standard` (default) | ordinary bounded implementation | one owner runs the direct loop (`rules/core.md`); no BOSS, ledger, or external reviewer |
-| `reviewed` | security-sensitive changes, public/shared contracts, or high regression cost | one writer -> local verification -> one independent read-only `qa-review` (escalate if rework stops converging) |
-| `orchestrated` | >=2 independent writable workstreams or a multi-round dependency graph needing durable state | `workflow-boss` -> isolated worker sessions -> integration -> `workflow-reviewer` (`workflow.v3`) |
-| `release` | readiness, deployment, artifact, or formal acceptance claims | freeze candidate -> `ship-artifact` -> `verify-prove` -> `/verify-readiness` |
-| `audit` | read-only QA or analysis (`qa-review`, `qa-audit`, `qa-trace`, `ops-report`) | findings & evidence only; no implementation without a new task decision |
-| `parallel` | bounded read-only probes or isolated experiments (`ops-swarm`, `/dev-converge`) | independent packets; one owner synthesizes |
+| `standard` (default) | ordinary bounded implementation | one owner, the smallest in-scope change and its check (Standard in `rules/task.md`); no BOSS, ledger, or external reviewer |
+| `reviewed` | security-sensitive changes, public/shared contracts, or high regression cost | one writer -> local verification -> one independent read-only `reviewer` subagent running `qa-review` (escalate if rework stops converging) |
+| `orchestrated` | >=2 independent writable workstreams or a multi-round dependency graph that needs durable state; independent workstreams without that need use parallel worktrees (`rules/task.md`) | `workflow-boss` -> isolated worker sessions -> integration -> `workflow-reviewer` (`workflow.v3`) |
+| `release` | readiness, deployment, artifact, or formal acceptance claims | freeze candidate -> `/ship-artifact` -> `/verify-readiness` |
+| `audit` | read-only QA or analysis (`qa-review`, `qa-audit`, `qa-trace`, `/boot-report`) | findings & evidence only; no implementation without a new task decision |
+| `parallel` | bounded read-only probes or isolated experiments (`/dev-converge` or parallel worker packets) | independent packets; one owner synthesizes |
 | `ship` | committing, tagging, deploying accepted changes (`/ship-*`) | commit/release/deploy only |
 
 - `direct` or `standard`: collapse immediately; never open `.agent-surface/workflows/` merely because this command was invoked.
@@ -52,7 +52,7 @@ agent-surface workflow doctor --run <run_id>
 
 If neither `agent-surface` on `PATH` nor `src/cli.mjs` is available, do not start a formal run and never hand-edit `run.json`, `events.ndjson`, or `current.json` (fall back to `reviewed`).
 
-For `orchestrated` / `release` runs, spawn `workflow-boss` (sizing batches by coherence, isolation, and reviewability) only when >=2 writable tasks are genuinely independent/isolated or durable long-running/release state is required; otherwise downgrade to `reviewed`. Pair routed workers (`dev-feature`, `dev-fix`, or `workflow-worker`) with `workflow-worker` (Grimoire) so `worker.json` and evidence refs advance cleanly.
+For `orchestrated` / `release` runs, spawn `workflow-boss` (sizing batches by coherence, isolation, and reviewability) only when >=2 writable tasks are genuinely independent/isolated or durable long-running/release state is required; otherwise downgrade to `reviewed`. Pair routed workers (`dev-feature`, `dev-fix`, `dev-refactor`, `dev-chore`, or `workflow-worker`) with `workflow-worker` (Grimoire) so `worker.json` and evidence refs advance cleanly.
 
 ## 3. Minimum Worker Contract
 
@@ -70,7 +70,7 @@ Acceptance checks:
 ## 4. Runtime Selection & Preflight
 
 - Use the current runtime's native subagent or agent-manager tools first when they can select the required model, isolate the task, and materialize artifacts.
-- Use an external headless runtime when native delegation lacks a required model or when provider-family diversity materially improves independent high-risk review (`ops-swarm/references/runtime-catalog.md`).
+- Use an external headless runtime when native delegation lacks a required model or when provider-family diversity materially improves independent high-risk review (`workflow-runtime` in Grimoire).
 - Qualify newly configured, unverified, or recently failing external runtimes with `workflow-runtime` (Grimoire); reuse existing qualification evidence for known-working runtimes.
 - Inject only the credential the selected provider needs; never print secrets or unrelated repo content.
 

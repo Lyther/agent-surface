@@ -127,7 +127,7 @@ Trust boundary: one local user and cooperating agents. Nothing listens on the ne
   - It prints the context JSON or nothing, and exits 0.
   - On an internal error it exits 1 with one stderr line; on all three hosts the session goes on and the model does not see it (S0.1).
   - It never exits 2, which hosts treat as a blocking signal.
-- **`npm run install:synapse`**: cleans and rebuilds `dist`, and links `synapse-bridge` and `synapse-hook`.
+- **`npm run install:synapse`**: compiles a fresh build beside `dist` and swaps it in only once it succeeds, so a failed compile leaves the running build in place; then links `synapse-bridge` and `synapse-hook`.
   - Running host sessions keep their old server process until restarted.
 - **`agent-surface install --category mcps`** for `claude-code`, `codex` or `droid`: merges the Synapse MCP entry as today and, from S2, one PostToolUse hook entry.
 
@@ -174,9 +174,8 @@ mcps/synapse/
   package.json     - Bins `synapse-bridge` → dist/src/server.js and `synapse-hook` → dist/src/hook.js.
 
 scripts/agent-surface/
-  synapse-hook.mjs - The three hosts' hook-config locations and one idempotent JSON merge that adds or removes the Synapse PostToolUse entry and keeps every other hook. Owns the Droid file rule and doctor's per-host check. Handles no other kind of hook.
+  synapse-hook.mjs - The three hosts' hook-config locations and one idempotent JSON merge that adds or removes the Synapse PostToolUse entry and keeps every other hook. Owns the Droid file rule. Handles no other kind of hook.
   install.mjs      - Calls it wherever the mcps category installs Synapse for those targets; dry-run lists the change.
-  doctor.mjs       - Reports both bin links and each host's user-scope hook entry.
 registry/optional-services.json - The Synapse prerequisites (both launchers), validation hint and wiring notes.
 scripts/agent-surface/targets.mjs - The Codex entry approves Synapse's tools by default (`default_tools_approval_mode`), since the generated `approval_policy = "never"` refuses MCP calls that need approval, and passes the routing variables through (`env_vars`), since Codex withholds the shell's environment from MCP servers.
 ```
@@ -237,7 +236,7 @@ scripts/agent-surface/targets.mjs - The Codex entry approves Synapse's tools by 
   - Droid reads them when a session starts.
   - Codex needs its one-time trust through `/hooks` (ADR-17).
 - **Environment:** `SYNAPSE_DB_DIR`, `SYNAPSE_AGENT_ID`, `SYNAPSE_PROJECT`, `SYNAPSE_NAMESPACE`, `SYNAPSE_ROOTS`.
-- **Health:** `agent-surface doctor` reports the bin links and each host's hook entry. With no daemon, there is no health endpoint.
+- **Health:** with no daemon, there is no health endpoint. Rerunning `npm run install:synapse` and the mcps install restores the bin links and hook entries.
 - **Logs:** none on success. Hook failures show up as the host's hook-error notice, and server errors as tool errors.
 - **Cost:** one small process per host session, plus one short process per tool call on the three hook hosts (Q-04).
 

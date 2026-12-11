@@ -11,14 +11,12 @@ const workflowRuntimeCliRecipes = readFileSync(
 );
 const opsNukeCommand = readFileSync(path.join(root, "commands", "ops-nuke.md"), "utf8");
 
-// ops-nuke: isolated first-commit respawn with one informed arm gate and untouched rollback tree.
-assert.match(opsNukeCommand, /branch from the repository's first commit/i);
-assert.match(opsNukeCommand, /separate worktree/i);
-assert.match(opsNukeCommand, /original branch and worktree remain untouched/i);
-assert.match(opsNukeCommand, /## 4\. ARM GATE/);
-assert.match(opsNukeCommand, /One informed confirmation arms the run/i);
-assert.match(opsNukeCommand, /git worktree add -b respawn/);
-assert.match(opsNukeCommand, /Never run reset, clean, checkout-overwrite, or deletion in the original worktree/i);
+// ops-nuke: isolated orphan-worktree respawn with explicit user authorization and untouched rollback tree.
+assert.match(opsNukeCommand, /isolated orphan worktree/i);
+assert.match(opsNukeCommand, /original branch and worktree .* remain untouched/i);
+assert.match(opsNukeCommand, /### 4\. Explicit User Authentication/);
+assert.match(opsNukeCommand, /request the user's explicit approval/i);
+assert.match(opsNukeCommand, /Leave the original worktree untouched \(never run `stash push`, `reset`, `clean`, or `checkout` on it\)/i);
 
 assert.match(workflowRuntime, /^## PHASE GATE - EVALUATE FIRST$/m);
 assert.match(workflowRuntime, /Do not call any tool, including shell, file-read, MCP, search, or `echo`/);

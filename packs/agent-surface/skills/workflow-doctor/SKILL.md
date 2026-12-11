@@ -53,6 +53,6 @@ Verify by hand, because the command does not: `current.json`; branch and base co
   "issues": [
     { "severity": "blocker|major|minor", "check": "short check name", "evidence": "file/path/field", "fix": "concrete next action" }
   ],
-  "next_skill": "workflow-boss|dev-feature|dev-fix|workflow-worker|qa-trace|qa-review|workflow-reviewer|workflow-judger|workflow-rescue|workflow-close|null"
+  "next_skill": "workflow-boss|dev-feature|dev-fix|dev-refactor|dev-chore|workflow-worker|qa-trace|qa-review|workflow-reviewer|workflow-judger|workflow-rescue|workflow-close|null"
 }
 ```

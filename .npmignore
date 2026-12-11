@@ -7,12 +7,16 @@ dist/
 .vscode/
 mcps/*/node_modules/
 mcps/*/dist/
+mcps/*/dist.next/
+mcps/*/dist.prev/
 .DS_Store
 *.log
 
-# Private command and retired skill source; neither belongs in the package payload.
+# Private commands and retired skill sources; none belong in the package payload.
 commands/ops-server.md
+commands/ops-swarm/
 skills/ops-server/
+skills/ops-swarm/
 
 # MCP credential files must never enter the package payload.
 .env
@@ -26,12 +30,6 @@ external/**
 !external/archify/LICENSE
 !external/archify/archify/
 !external/archify/archify/**
-
-!external/codex-redteam-mode/
-!external/codex-redteam-mode/LICENSE
-!external/codex-redteam-mode/agents/
-!external/codex-redteam-mode/agents/skills/
-!external/codex-redteam-mode/agents/skills/**
 
 !external/diagram-design/
 !external/diagram-design/LICENSE
