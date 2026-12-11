@@ -599,21 +599,32 @@ function printProvisioningPlan(provisioning) {
 }
 
 async function selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps }) {
-  if (noMcps) return [];
   if (categoryFilter && !fullProfile && !categoryFilter.has("external") && selectedAssetCategories(categoryFilter).size === 0) {
     return [];
   }
   const registry = await readOptionalServices();
   const categories = await readAssetCategories();
   const selection = { mode: "install", categoryFilter, fullProfile };
+  const includeOptionalSkillPacks = fullProfile
+    || Boolean(categoryFilter?.has("external"))
+    || selectedAssetCategories(categoryFilter).size > 0;
   return Object.entries(registry.services)
-    .filter(([, service]) => service.kind === "source-pack" && service.provisioning)
+    .filter(([, service]) => {
+      if (!service.provisioning) return false;
+      if (service.kind === "source-pack") return !noMcps;
+      if (["skill-pack", "behavior-pack"].includes(service.kind)) {
+        const required = service.optional === false || service.status === "required";
+        return required || includeOptionalSkillPacks;
+      }
+      return false;
+    })
     .filter(([id]) => assetCategoryAllowed(selection, assetCategoryFor(categories, "services", id)));
 }
 
-function printOptionalPackWarnings(packEntries) {
-  if (packEntries.length === 0) return;
-  const status = provisioningStatus(packEntries);
+export function optionalPackWarningLines(packEntries, detectOptions = {}) {
+  if (packEntries.length === 0) return [];
+  const lines = [];
+  const status = provisioningStatus(packEntries, detectOptions);
   for (const service of status) {
     const entry = packEntries.find(([id]) => id === service.id)?.[1];
     const declared = entry?.provisioning?.prerequisites ?? [];
@@ -622,9 +633,21 @@ function printOptionalPackWarnings(packEntries) {
       const spec = declared.find((item) => item.id === prereq.id);
       const cli = spec?.detect?.command ?? prereq.id;
       const where = entry?.path ? ` (build from ${entry.path})` : "";
-      console.log(`warning: ${service.id}: optional CLI \`${cli}\` not found on PATH${where}`);
+      if (prereq.kind === "browser") {
+        lines.push(`warning: ${service.id}: optional browser \`${prereq.id}\` not found (install Chrome or Chromium for browser/visual checks)`);
+      } else if (prereq.kind === "runtime") {
+        const floor = spec?.detect?.node ? ` (${spec.detect.node})` : "";
+        lines.push(`warning: ${service.id}: optional runtime \`${cli}\`${floor} not found or below version floor`);
+      } else {
+        lines.push(`warning: ${service.id}: optional CLI \`${cli}\` not found on PATH${where}`);
+      }
     }
   }
+  return lines;
+}
+
+function printOptionalPackWarnings(packEntries) {
+  for (const line of optionalPackWarningLines(packEntries)) console.log(line);
 }
 
 // Ask once (interactive only) before running any recipe. Names sources + elevation; never a secret.

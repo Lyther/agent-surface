@@ -191,7 +191,7 @@ export async function check() {
   checkSkillMetadata(packSkills, errors);
   const procedureNames = new Set();
   for (const procedure of [...skills, ...commands, ...packSkills]) {
-    if (procedureNames.has(procedure.name)) errors.push(`duplicate procedure name across skills/, commands/, and packs/: ${procedure.name}`);
+    if (procedureNames.has(procedure.name)) errors.push(`duplicate procedure name across skills/, commands/, and mcps/grimoire/skills/: ${procedure.name}`);
     procedureNames.add(procedure.name);
   }
 

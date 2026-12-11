@@ -170,7 +170,7 @@
     "agent-surface-specialists": {
       "status": "required",
       "first_party": true,
-      "path": "packs/agent-surface",
+      "path": "mcps/grimoire",
       "kind": "source-pack",
       "optional": false,
       "served_by": [
@@ -181,7 +181,7 @@
         "Served just-in-time by Grimoire as agent-surface-specialists:<name>."
       ],
       "notes": [
-        "First-party specialist workflows, architecture, verification, language lint baselines, shipping, and formal-ledger role playbooks kept in packs/agent-surface/skills and served on demand via Grimoire."
+        "First-party specialist workflows, architecture, verification, language lint baselines, shipping, and formal-ledger role playbooks kept in mcps/grimoire/skills and served on demand via Grimoire."
       ]
     },
     "sanyuan-skills": {
@@ -218,12 +218,44 @@
         "external/archify/archify"
       ],
       "license_file": "external/archify/LICENSE",
+      "provisioning": {
+        "prerequisites": [
+          {
+            "id": "node-runtime",
+            "kind": "runtime",
+            "optional": true,
+            "detect": {
+              "command": "node",
+              "node": ">=20.12.0"
+            }
+          },
+          {
+            "id": "google-chrome",
+            "kind": "browser",
+            "optional": true,
+            "detect": {
+              "command": "google-chrome",
+              "paths": [
+                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                "/usr/bin/google-chrome",
+                "/usr/bin/google-chrome-stable",
+                "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+                "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+                "~/AppData/Local/Google/Chrome/Application/chrome.exe",
+                "/usr/bin/chromium",
+                "/usr/bin/chromium-browser"
+              ]
+            }
+          }
+        ]
+      },
       "local_wiring": [
         "All supported Agent Skills runtimes: mirror the Archify skill and its deterministic renderer into each target's native skill directory."
       ],
       "notes": [
         "Optional presentation-grade renderer for architecture, workflow, sequence, data-flow, and lifecycle diagrams.",
-        "Complements arch-diagram: the canonical skill owns architecture evidence and view selection; Archify renders validated interactive artifacts when selected."
+        "Complements arch-diagram: the canonical skill owns architecture evidence and view selection; Archify renders validated interactive artifacts when selected.",
+        "Requires Node (>=20.12.0); `finalize` and `browser-check` also use an optional local Chrome/Chromium installation. `install` checks both and warns without blocking or auto-installing."
       ]
     },
     "rev-skills": {
@@ -417,12 +449,34 @@
       "served_by": [
         "grimoire"
       ],
+      "provisioning": {
+        "prerequisites": [
+          {
+            "id": "node-runtime",
+            "kind": "runtime",
+            "optional": true,
+            "detect": {
+              "command": "node",
+              "node": ">=20.0.0"
+            }
+          },
+          {
+            "id": "playwright-cli",
+            "kind": "tool",
+            "optional": true,
+            "detect": {
+              "command": "playwright-cli"
+            }
+          }
+        ]
+      },
       "local_wiring": [
         "Not emitted to runtime skill roots by default.",
         "Served just-in-time by Grimoire as playwright-cli:<name>."
       ],
       "notes": [
-        "Apache-2.0 (github.com/microsoft/playwright-cli). Browser automation CLI workflow and Playwright reference guides served on demand."
+        "Apache-2.0 (github.com/microsoft/playwright-cli). Browser automation CLI workflow and Playwright reference guides served on demand.",
+        "Drives the `playwright-cli` CLI (Node >=20.0.0 + Playwright browsers). `install` checks for `playwright-cli` on PATH when development assets are selected and prints a non-blocking warning without auto-installing it."
       ]
     },
     "getsentry-skills": {

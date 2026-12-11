@@ -73,18 +73,18 @@ test("indexerArgv fail-closes a required pack whose skills dir is absent", () =>
 test("indexerArgv forwards include_skills, exclude_skills, and root '.' index_root", () => {
   const dir = mkdtempSync(join(tmpdir(), "grimoire-served-filters-"));
   try {
-    mkdirSync(join(dir, "packs", "agent-surface", "skills"), { recursive: true });
+    mkdirSync(join(dir, "mcps", "grimoire", "skills"), { recursive: true });
     mkdirSync(join(dir, "external", "filtered", "skills"), { recursive: true });
     const packs = servedPacksFromRegistry(dir, {
       services: {
-        "agent-surface-specialists": { kind: "source-pack", path: "packs/agent-surface", first_party: true, optional: false, served_by: ["grimoire"] },
+        "agent-surface-specialists": { kind: "source-pack", path: "mcps/grimoire", first_party: true, optional: false, served_by: ["grimoire"] },
         filtered: { kind: "source-pack", path: "external/filtered", index_root: ".", include_skills: ["a", "b"], exclude_skills: ["b"], served_by: ["grimoire"] },
       },
     });
     const { args, missingRequired } = indexerArgv(packs);
     assert.deepEqual(missingRequired, []);
     assert.deepEqual(args, [
-      "--pack", `agent-surface-specialists:${join(dir, "packs", "agent-surface")}`,
+      "--pack", `agent-surface-specialists:${join(dir, "mcps", "grimoire")}`,
       "--pack", `filtered:${join(dir, "external", "filtered")}`,
       "--skills-rel", ".",
       "--include-skills", "a,b",
