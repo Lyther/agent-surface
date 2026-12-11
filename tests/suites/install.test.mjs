@@ -10,6 +10,7 @@ import { parse as parseYaml } from "yaml";
 import { parseJsonc, removeJsoncValue } from "../../src/compiler/jsonc.mjs";
 import { detectPrerequisite } from "../../src/compiler/provision.mjs";
 import { reconcileExecuteBits } from "../../src/compiler/install.mjs";
+import { clineWindsurfExtensionMcpPath } from "../../src/compiler/roots.mjs";
 import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
 import { writeShims } from "../../src/compiler/mcp-shims.mjs";
 import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher } from "../../src/compiler/synapse-hook.mjs";
@@ -1654,6 +1655,51 @@ for (const scope of ["user", "project"]) {
     assert.equal(existsSync(path.join(strayDest, clineIdeUserDataRoot("Devin"))), false, "without Cline in Devin, an install creates no Devin user data");
     const strayManifest = JSON.parse(readFileSync(path.join(strayDest, ".agent-surface", "cline-manifest.json"), "utf8"));
     assert.ok(!strayManifest.config_entries.some((entry) => entry.path === perEditor("Cursor")), "the pruned route is no longer claimed");
+
+    // Retired Windsurf Cline MCP routes recorded in an existing user manifest prune on upgrade instead
+    // of blocking, and stay untouched under --no-mcps.
+    const windsurfDest = path.join(guardRoot, "windsurf-retired");
+    const windsurfRel = clineWindsurfExtensionMcpPath({ scope: "user", relocateExternalRoutes: true });
+    const windsurfFile = path.join(windsurfDest, windsurfRel);
+    const windsurfSeedConfig = `${JSON.stringify({
+      mcpServers: {
+        existing: { command: "local-existing", args: ["--keep"] },
+        grimoire: { command: "old-grimoire", args: [] },
+        synapse: { command: "old-synapse", args: [] },
+      },
+    }, null, 2)}\n`;
+    const windsurfSeedEntries = [{ path: windsurfRel, format: "mcpServers", ids: ["grimoire", "synapse"] }];
+    mkdirSync(path.dirname(windsurfFile), { recursive: true });
+    mkdirSync(path.join(windsurfDest, ".agent-surface"), { recursive: true });
+    writeFileSync(windsurfFile, windsurfSeedConfig);
+    writeFileSync(path.join(windsurfDest, ".agent-surface", "cline-manifest.json"), `${JSON.stringify({
+      target: "cline",
+      scope: "user",
+      managed: [],
+      config_entries: windsurfSeedEntries,
+    }, null, 2)}\n`);
+    run(["install", "--target", "cline", "--scope", "user", "--dest", windsurfDest, "--no-mcps"]);
+    assert.equal(readFileSync(windsurfFile, "utf8"), windsurfSeedConfig, "--no-mcps keeps Windsurf MCP config intact");
+    assert.deepEqual(
+      JSON.parse(readFileSync(path.join(windsurfDest, ".agent-surface", "cline-manifest.json"), "utf8")).config_entries,
+      windsurfSeedEntries,
+      "--no-mcps keeps Windsurf config_entries intact",
+    );
+    const windsurfPlan = plan(windsurfDest, []);
+    assert.match(windsurfPlan, new RegExp(`${escaped(windsurfRel)} MCP -= grimoire, synapse`));
+    assert.match(windsurfPlan, /^counts: .*blocked 0$/m);
+    run(["install", "--target", "cline", "--scope", "user", "--dest", windsurfDest]);
+    assert.deepEqual(
+      JSON.parse(readFileSync(windsurfFile, "utf8")).mcpServers,
+      { existing: { command: "local-existing", args: ["--keep"] } },
+      "Windsurf cleanup removes only owned servers",
+    );
+    assert.equal(existsSync(path.join(windsurfDest, ".cline", "data", "settings", "cline_mcp_settings.json")), true);
+    const windsurfManifest = JSON.parse(readFileSync(path.join(windsurfDest, ".agent-surface", "cline-manifest.json"), "utf8"));
+    assert.ok(
+      !windsurfManifest.config_entries.some((entry) => entry.path === windsurfRel),
+      "retired Windsurf route is released from cline-manifest.json",
+    );
   } finally {
     rmSync(guardRoot, { recursive: true, force: true });
   }
