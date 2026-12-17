@@ -1,4 +1,4 @@
-// Q-03: several real server processes share one DB directory. SQLite serializes their writers;
+// Several real server processes share one DB directory. SQLite serializes their writers;
 // a process killed with writes in flight takes nothing with it that it had acknowledged, and leaves
 // no half-written record: each write and its full-text entry commit together or not at all.
 import assert from "node:assert/strict";
@@ -133,7 +133,8 @@ test("a lease runs from when the write lock is won, not from when the call began
   try {
     const server = await spawnServer({ SYNAPSE_DB_DIR: dbDir, SYNAPSE_PROJECT: project, SYNAPSE_AGENT_ID: "waiter" });
     servers.push(server);
-    await server.call("lock_list", {});
+    await server.call("lock_acquire", { glob: "src/init.ts" });
+    await server.call("lock_release", { glob: "src/init.ts" });
     // Another process's long write: the server's acquire waits in busy_timeout until it commits.
     const holder = new DatabaseSync(projectDb(dbDir));
     holder.exec("BEGIN IMMEDIATE");

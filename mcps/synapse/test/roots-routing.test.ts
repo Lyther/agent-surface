@@ -1,8 +1,8 @@
-// P4.3: server MCP-roots routing. A host that launches the server outside the
-// workspace must still isolate to the right project. The server resolves the project
-// key from, in order: SYNAPSE_PROJECT env → the host's first MCP root (file:// URI) →
-// cwd git-root; SYNAPSE_ROOTS=ignore skips the roots step for hosts that cannot serve roots. This test proves a roots-provided workspace routes to the right DB
-// WITHOUT relying on the server process cwd, and that the explicit env override wins.
+// Server MCP-roots routing: a host that launches the server outside the workspace must still
+// isolate to the right project. Precedence is: SYNAPSE_PROJECT -> SYNAPSE_NAMESPACE -> first valid
+// local file:// MCP root -> startup cwd git-root; SYNAPSE_ROOTS=ignore skips the roots step for
+// hosts that cannot serve roots. This test proves a roots-provided workspace routes to the right
+// DB without relying on the server process cwd, and that explicit env overrides win.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ErrorCode, ListRootsRequestSchema, McpError } from "@modelcontextprotocol/sdk/types.js";
@@ -46,7 +46,7 @@ function hostWithRoots(roots: string[]): { client: Client; serverTransport: InMe
   return { client, serverTransport, ready };
 }
 
-test("P4.3: server routes to the host's first root (file://) regardless of server cwd", async () => {
+test("server routes to the host's first root (file://) regardless of server cwd", async () => {
   const dir = mkdtempSync(join(tmpdir(), "synapse-roots-"));
   try {
     // A workspace path that is NOT the server/test process cwd, and not a git repo, so
@@ -70,7 +70,7 @@ test("P4.3: server routes to the host's first root (file://) regardless of serve
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("P4.3: host root emitted as a raw absolute path (deprecated compat) routes correctly", async () => {
+test("host root emitted as a raw absolute path (deprecated compat) routes correctly", async () => {
   // Cline and Cursor answer roots/list with a raw absolute path instead of a file://
   // URI. The server must normalize it instead of dying on strict schema validation.
   const dir = mkdtempSync(join(tmpdir(), "synapse-roots-raw-"));
@@ -87,7 +87,7 @@ test("P4.3: host root emitted as a raw absolute path (deprecated compat) routes 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("P4.3: SYNAPSE_PROJECT override wins over roots and cwd", async () => {
+test("SYNAPSE_PROJECT override wins over roots and cwd", async () => {
   const dir = mkdtempSync(join(tmpdir(), "synapse-roots-ov-"));
   try {
     const override = "/tmp/explicit-override-project";
@@ -102,7 +102,7 @@ test("P4.3: SYNAPSE_PROJECT override wins over roots and cwd", async () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("P4.3: host without roots capability falls back to cwd git-root", async () => {
+test("host without roots capability falls back to cwd git-root", async () => {
   const dir = mkdtempSync(join(tmpdir(), "synapse-roots-fb-"));
   try {
     // host advertises NO roots capability → server must fall back to cwd without erroring
@@ -126,7 +126,7 @@ test("P4.3: host without roots capability falls back to cwd git-root", async () 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("P4.3: server fails closed when the downstream host never initializes", async () => {
+test("server fails closed when the downstream host never initializes", async () => {
   const [, serverTransport] = InMemoryTransport.createLinkedPair();
   await assert.rejects(
     startServer({
@@ -138,7 +138,7 @@ test("P4.3: server fails closed when the downstream host never initializes", asy
   );
 });
 
-test("P4.3: roots-capable host timeout fails closed instead of binding cwd", async () => {
+test("roots-capable host timeout fails closed instead of binding cwd", async () => {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const host = new Client(
     { name: "host-roots-timeout", version: "0.0.1" },
@@ -178,7 +178,7 @@ function hostWithFailingRoots(): { client: Client; serverTransport: InMemoryTran
   return { client, serverTransport, ready, rootsRequests: () => requests };
 }
 
-test("P4.3: a roots error reply fails closed by default", async () => {
+test("a roots error reply fails closed by default", async () => {
   const { client: host, serverTransport, ready, rootsRequests } = hostWithFailingRoots();
   try {
     await assert.rejects(
@@ -204,7 +204,53 @@ async function withRootsEnv<T>(value: string, fn: () => Promise<T>): Promise<T> 
   }
 }
 
-test("P4.3: SYNAPSE_ROOTS=ignore binds cwd without asking a roots-capable host", async () => {
+/** Run `fn` with SYNAPSE_NAMESPACE set, then restore it. */
+async function withNamespaceEnv<T>(value: string, fn: () => Promise<T>): Promise<T> {
+  const previous = process.env["SYNAPSE_NAMESPACE"];
+  process.env["SYNAPSE_NAMESPACE"] = value;
+  try {
+    return await fn();
+  } finally {
+    if (previous === undefined) delete process.env["SYNAPSE_NAMESPACE"];
+    else process.env["SYNAPSE_NAMESPACE"] = previous;
+  }
+}
+
+test("SYNAPSE_NAMESPACE wins without requesting roots even when roots/list fails", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "synapse-ns-override-"));
+  try {
+    const { client: host, serverTransport, ready, rootsRequests } = hostWithFailingRoots();
+    const expectedDb = join(dir, `${hashKey("qa-team")}.sqlite`);
+    const { close } = await withNamespaceEnv("qa-team", () =>
+      startServer({ dbDir: dir, downstream: serverTransport, negotiationTimeoutMs: 2000 }));
+    await ready;
+    try {
+      const w = parse<RememberOut>(await host.callTool({ name: "memory_remember", arguments: { content: "namespace beats failing roots" } }));
+      assert.ok(w.id > 0);
+      assert.ok(fileExists(expectedDb), "namespace-derived DB used when SYNAPSE_NAMESPACE is set");
+      assert.equal(rootsRequests(), 0, "server does not send roots/list when SYNAPSE_NAMESPACE is set");
+    } finally { await close(); await host.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("an unknown SYNAPSE_ROOTS still fails startup beside SYNAPSE_NAMESPACE", async () => {
+  const { client: host, serverTransport, ready } = hostWithFailingRoots();
+  try {
+    await withNamespaceEnv("qa-team", () => withRootsEnv("ignroe", () => assert.rejects(
+      startServer({
+        dbDir: unusedDbDir,
+        downstream: serverTransport,
+        negotiationTimeoutMs: 2000,
+      }),
+      /SYNAPSE_ROOTS must be "ignore" when set/,
+    )));
+    await ready;
+  } finally {
+    await host.close();
+  }
+});
+
+test("SYNAPSE_ROOTS=ignore binds cwd without asking a roots-capable host", async () => {
   const dir = mkdtempSync(join(tmpdir(), "synapse-roots-ignore-"));
   try {
     const { client: host, serverTransport, ready, rootsRequests } = hostWithFailingRoots();
@@ -219,7 +265,7 @@ test("P4.3: SYNAPSE_ROOTS=ignore binds cwd without asking a roots-capable host",
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("P4.3: SYNAPSE_PROJECT still wins over SYNAPSE_ROOTS=ignore", async () => {
+test("SYNAPSE_PROJECT still wins over SYNAPSE_ROOTS=ignore", async () => {
   const dir = mkdtempSync(join(tmpdir(), "synapse-roots-ignore-ov-"));
   try {
     const override = "/tmp/explicit-override-with-ignore";
@@ -235,7 +281,7 @@ test("P4.3: SYNAPSE_PROJECT still wins over SYNAPSE_ROOTS=ignore", async () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("P4.3: an unknown SYNAPSE_ROOTS fails startup even beside SYNAPSE_PROJECT", async () => {
+test("an unknown SYNAPSE_ROOTS fails startup even beside SYNAPSE_PROJECT", async () => {
   const { client: host, serverTransport, ready } = hostWithFailingRoots();
   try {
     await withRootsEnv("ignroe", () => assert.rejects(

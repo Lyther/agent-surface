@@ -3,7 +3,10 @@
 // instructions). Lock denials carry in-band hints.
 import { z } from "zod";
 import {
-  LIMITS, SynapseInputError, SynapsePayloadError, TOOLS, TOOL_DESCRIPTIONS,
+  LIMITS, SynapseInputError, SynapsePayloadError,
+} from "./constants.js";
+import {
+  TOOLS, TOOL_DESCRIPTIONS,
   type IStore,
   type LockAcquireArgs, type LockListArgs, type LockReleaseArgs,
   type MemoryForgetArgs, type MemoryGetArgs, type MemoryRecallArgs, type MemoryRememberArgs,
@@ -11,18 +14,37 @@ import {
 
 /** `agentId` is memory provenance; `lockOwner` (default: agentId) holds leases, one per server process. */
 export interface SessionCtx { agentId: string; projectDbPath: string; lockOwner?: string }
-export interface ToolSpec { name: string; description: string; inputSchema: Record<string, unknown> }
-export type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
+export interface ToolSpec {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations: { readOnlyHint: boolean; destructiveHint: boolean };
+}
+export type ToolResult = {
+  content: { type: "text"; text: string }[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+};
 
-const ok = (data: unknown): ToolResult => ({ content: [{ type: "text", text: JSON.stringify(data) }] });
+const ok = (data: Record<string, unknown>): ToolResult => ({
+  content: [{ type: "text", text: JSON.stringify(data) }],
+  structuredContent: data,
+});
 const fail = (code: string, message: string): ToolResult => ({ content: [{ type: "text", text: JSON.stringify({ code, message }) }], isError: true });
 
 export function toolSpecs(): ToolSpec[] {
-  return (Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map((name) => ({
-    name,
-    description: TOOL_DESCRIPTIONS[name]!,
-    inputSchema: z.toJSONSchema(TOOLS[name].input, { target: "draft-7", io: "input" }) as Record<string, unknown>,
-  }));
+  return (Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map((name) => {
+    const meta = TOOLS[name];
+    return {
+      name,
+      description: TOOL_DESCRIPTIONS[name]!,
+      inputSchema: z.toJSONSchema(meta.input, { target: "draft-7", io: "input" }) as Record<string, unknown>,
+      annotations: {
+        readOnlyHint: !meta.mutating,
+        destructiveHint: "destructive" in meta && Boolean(meta.destructive),
+      },
+    };
+  });
 }
 
 export function buildToolSet(store: IStore, ctx: SessionCtx): { specs: ToolSpec[]; call: (name: string, rawArgs: unknown) => ToolResult } {

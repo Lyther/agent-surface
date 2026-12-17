@@ -1,5 +1,5 @@
 // The built synapse-hook, run as each host runs it: one process per tool call, the host's recorded
-// PostToolUse event on stdin (test/fixtures/hooks, captured from real sessions in S0.1).
+// PostToolUse event on stdin (test/fixtures/hooks, captured from real sessions).
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -7,11 +7,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { SystemClock } from "../src/clock.js";
 import { LIMITS } from "../src/contract.js";
-import { HEADER } from "../src/hook.js";
+import { HEADER, readUtf8Stream, runHook } from "../src/hook.js";
 import { hashKey, projectKey } from "../src/namespace.js";
 import { Store } from "../src/store.js";
 import { HOOK_JS } from "./helpers.js";
@@ -84,7 +85,7 @@ for (const host of HOSTS) {
       t.hook(other);
       const own = t.write("written by this session");
       const peer = t.write("written by a peer");
-      // The recorded result names the spike's id; point it at the record this session just wrote.
+      // The recorded result names the fixture's id; point it at the record this session just wrote.
       const recorded = JSON.stringify(mine.tool_response);
       assert.match(recorded, /\\"id\\":\s*\d+/, "the fixture carries the remembered id");
       const response = recorded.replace(/(\\"id\\":\s*)\d+/, `$1${own}`);
@@ -182,7 +183,7 @@ test("a record longer than the budget arrives as a snippet that keeps its id", (
   } finally { t.cleanup(); }
 });
 
-test("concurrent runs for one receiver hand each record over once (Q-02)", async () => {
+test("concurrent runs for one receiver hand each record over once", async () => {
   const t = setup();
   try {
     t.write("seed");
@@ -204,7 +205,7 @@ test("concurrent runs for one receiver hand each record over once (Q-02)", async
   } finally { t.cleanup(); }
 });
 
-test("with nothing new the hook takes no write lock (Q-04)", () => {
+test("with nothing new the hook takes no write lock", () => {
   const t = setup();
   try {
     t.write("seed");
@@ -234,4 +235,133 @@ test("a malformed event exits 1 with one stderr line and prints nothing", () => 
     }
     assert.deepEqual(readdirSync(t.dbDir).filter((f) => f.endsWith(".sqlite")).length, 1, "nothing new was created");
   } finally { t.cleanup(); }
+});
+
+test("delivers unseen global records without creating a project DB, then transitions cleanly when project writes arrive", async () => {
+  const t = setup();
+  try {
+    const g0 = t.write("global before session", true);
+    assert.ok(g0 >= 1_000_000_000_000);
+    assert.equal(existsSync(t.projectDbPath), false, "global-only write left project DB absent");
+    assert.equal(contextOf(t.hook(t.event("codex-shell"))), "", "first hook sets global baseline without creating project DB");
+    assert.equal(existsSync(t.projectDbPath), false, "baseline still does not create project DB");
+
+    await delay(5);
+    const g1 = t.write("global after baseline", true);
+    const first = contextOf(t.hook(t.event("codex-shell")));
+    assert.deepEqual(deliveredIds(first), [g1]);
+    assert.equal(existsSync(t.projectDbPath), false, "delivering global record still creates no project DB");
+    assert.equal(contextOf(t.hook(t.event("codex-shell"))), "", "global record delivered once");
+
+    await delay(5);
+    const p1 = t.write("first project decision", false);
+    assert.equal(existsSync(t.projectDbPath), true);
+    const second = contextOf(t.hook(t.event("codex-shell")));
+    assert.deepEqual(deliveredIds(second), [p1], "delivers first project record without re-delivering prior global records");
+    assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
+  } finally { t.cleanup(); }
+});
+
+test("compiled hook hot-path modules do not import zod or contract", () => {
+  const srcDir = dirname(HOOK_JS);
+  for (const file of ["hook.js", "store.js", "model.js"]) {
+    const code = readFileSync(join(srcDir, file), "utf8");
+    assert.doesNotMatch(code, /["'](\.\/contract\.js|zod)["']/, `${file} stays free of runtime contract/zod imports`);
+  }
+});
+
+test("global-to-project cursor handoff delivers each global record once even under write-lock contention", async () => {
+  const t = setup();
+  try {
+    t.write("global baseline", true);
+    assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
+
+    await delay(5);
+    const gPending = t.write("global pending before project init", true);
+
+    // Simulate Hook A in flight holding global.sqlite's write lock before updating global_after,
+    // while a project write creates projectDbPath and Hook B starts concurrently for the same session.
+    const globalHolder = new DatabaseSync(join(t.dbDir, "global.sqlite"));
+    try {
+      globalHolder.exec("PRAGMA busy_timeout=5000");
+      globalHolder.exec("BEGIN IMMEDIATE");
+      const p1 = t.write("first project record", false);
+
+      const child = spawn(process.execPath, [HOOK_JS], { env: t.env, stdio: ["pipe", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8");
+      child.stderr.setEncoding("utf8");
+      child.stdout.on("data", (d) => { stdout += d; });
+      child.stderr.on("data", (d) => { stderr += d; });
+      const closed = new Promise<{ status: number | null }>((resolve) => child.on("close", (status) => resolve({ status })));
+      child.stdin.end(JSON.stringify(t.event("codex-shell")));
+
+      await delay(50);
+      const evt = t.event("codex-shell");
+      globalHolder.prepare("UPDATE hook_cursors SET global_after=?, updated_at=? WHERE receiver=?")
+        .run(gPending, Date.now(), evt.session_id);
+      globalHolder.exec("COMMIT");
+
+      const done = await closed;
+      const ctx = contextOf({ status: done.status, stdout, stderr });
+      assert.deepEqual(deliveredIds(ctx), [p1], "Hook B must wait for Hook A's global commit and never re-deliver the global record");
+      assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
+    } finally {
+      globalHolder.close();
+    }
+  } finally { t.cleanup(); }
+});
+
+test("hook stdin preserves multibyte UTF-8 characters split across chunk boundaries", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "synapse-hook-utf8-"));
+  const dbDir = join(dir, "db");
+  const project = join(dir, "项目测试");
+  mkdirSync(project, { recursive: true });
+  const projectDbPath = join(dbDir, `${hashKey(projectKey(project))}.sqlite`);
+  const store = new Store({ clock: new SystemClock(), dbDir, globalDbPath: join(dbDir, "global.sqlite") });
+  try {
+    store.remember({ projectDbPath, agentId: "writer", content: "baseline", global: false });
+    const fixture = JSON.parse(readFileSync(join(FIXTURES, "codex-shell.json"), "utf8")) as HookPayload;
+    const payload = { ...fixture, cwd: project };
+    const env = { PATH: process.env["PATH"] ?? "", HOME: dir, SYNAPSE_DB_DIR: dbDir };
+
+    // Set baseline normally.
+    const baseRun = spawnSync(process.execPath, [HOOK_JS], { input: JSON.stringify(payload), env, encoding: "utf8" });
+    assert.equal(contextOf(baseRun), "");
+
+    const p1 = store.remember({ projectDbPath, agentId: "writer", content: "utf8 split record", global: false }).id;
+    const buf = Buffer.from(JSON.stringify(payload), "utf8");
+    const splitAt = buf.indexOf(Buffer.from("项目测试", "utf8")) + 1; // inside a 3-byte UTF-8 sequence
+    assert.ok(splitAt > 1);
+
+    // Deterministic stream chunk boundary test: explicitly separated Buffers splitting a 3-byte
+    // UTF-8 sequence must decode identically without depending on OS pipe timing, and the real
+    // HOOK_JS binary must handle the split payload end-to-end too.
+    const splitStream = Readable.from([buf.subarray(0, splitAt), buf.subarray(splitAt)], { objectMode: true });
+    const rawDecoded = await readUtf8Stream(splitStream);
+    assert.equal(rawDecoded, buf.toString("utf8"));
+    const streamCtx = contextOf({ status: 0, stdout: runHook(rawDecoded, env), stderr: "" });
+    assert.deepEqual(deliveredIds(streamCtx), [p1]);
+
+    const p2 = store.remember({ projectDbPath, agentId: "writer", content: "utf8 split record cli", global: false }).id;
+    const child = spawn(process.execPath, [HOOK_JS], { env, stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (d) => { stdout += d; });
+    child.stderr.on("data", (d) => { stderr += d; });
+    const closed = new Promise<{ status: number | null }>((resolve) => child.on("close", (status) => resolve({ status })));
+
+    child.stdin.write(buf.subarray(0, splitAt));
+    child.stdin.end(buf.subarray(splitAt));
+
+    const done = await closed;
+    const ctx = contextOf({ status: done.status, stdout, stderr });
+    assert.deepEqual(deliveredIds(ctx), [p2]);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
