@@ -37,6 +37,24 @@ class WriteTaskTests(unittest.TestCase):
         self.assertIn("[agent]\ntimeout_sec = 1200.0", (dest / "task.toml").read_text())
         self.assertIn("timeout_sec = 900.0", (source / "task.toml").read_text())
 
+    def test_f011_agent_timeout_handles_comment_and_blank_lines_under_table_header(self):
+        cases = [
+            ("commented", '[metadata]\nx = 1\n\n[agent] # agent timeout settings\n# comment before key\n\ntimeout_sec = 600.0\n\n[environment]\ncpus = 1\n', 1500),
+            ("scientific-override", '[agent]\ntimeout_sec = 9e2\n\n[environment]\ncpus = 1\n', 1500),
+            ("scientific-retain", '[agent]\ntimeout_sec = 9e2\n\n[environment]\ncpus = 1\n', 900.0),
+            ("underscores", '[agent]\ntimeout_sec = 1_200.0\n\n[environment]\ncpus = 1\n', 1500),
+            ("indented", '  [agent]\n    timeout_sec = 900.0 # inline note\n[environment]\ncpus = 1\n', 1500),
+        ]
+        for name, toml_text, target_timeout in cases:
+            source = template(self.root, name, False)
+            (source / "task.toml").write_text(toml_text)
+            dest = write_task(source, HOST, self.root / f"out-{name}", None, None, target_timeout)
+            rendered = (dest / "task.toml").read_text()
+            parsed = tomllib.loads(rendered)
+            self.assertEqual(parsed["agent"]["timeout_sec"], float(target_timeout), msg=f"{name}: {rendered}")
+            if name == "indented":
+                self.assertIn("# inline note", rendered)
+
     def test_task_with_environment_runs_on_its_prebuilt_image_and_drops_the_dockerfile(self):
         source = template(self.root, "own", True)
         dest = write_task(source, HOST, self.root / "out", None, scenario_tag(source, "droid"))
@@ -123,6 +141,12 @@ class BenchLayerTests(unittest.TestCase):
             run_idx = next(i for i, line in enumerate(lines) if line.startswith("RUN "))
             self.assertLess(1, run_idx)
             self.assertEqual(lines[run_idx + 1], f"USER {user}")
+
+    def test_bench_layer_installs_ca_certificates_for_minimal_images(self):
+        codex_host = {"host": "codex", "tag": "sq-host/codex:1"}
+        for host in (HOST, codex_host):
+            dockerfile = bench_layer("vendor/bench:1", host)
+            self.assertIn("ca-certificates", dockerfile)
 
 
 if __name__ == "__main__":

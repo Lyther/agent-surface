@@ -1,6 +1,6 @@
 """End reason and applied output cap per attempt, from constructed trial results and host records shaped like the real ones.
 
-The codex lines are the real stream of a cut attempt (SQ1 codex diagnosis); the others are built from each host's documented event shape.
+The codex lines are a trimmed real stream of a cut attempt; the others are built from each host's documented event shape.
 """
 
 import json
@@ -19,7 +19,7 @@ CODEX_CUT = [
 ]
 
 
-# The real codex stream of an attempt the gateway's upstream provider refused with HTTP 429 after codex's own retries (SQ0.5 ramp), trimmed.
+# Trimmed real codex stream of an attempt the gateway's upstream provider refused with HTTP 429 after codex's own retries.
 CODEX_CAPACITY = [
     {"type": "error", "message": "exceeded retry limit, last status: 429 Too Many Requests"},
     {"type": "turn.failed", "error": {"message": "exceeded retry limit, last status: 429 Too Many Requests"}},

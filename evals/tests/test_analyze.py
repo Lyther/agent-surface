@@ -409,6 +409,46 @@ class CommandTest(unittest.TestCase):
         full_cost = next(c for c in result["cost"]["outcome"] if c["arm"] == "full")
         self.assertEqual(full_cost["factory_credits"], {"attempts_reporting": 0, "mean": None})
 
+    def test_f008_excluded_scenarios_skills_and_unrelated_pilot_rows_do_not_corrupt_denominators_or_abort(self):
+        rows = [
+            outcome_row("full", "dev-fix-s1", 1, 1, tokens_in=1000),
+            outcome_row("full", "excluded-scenario", 1, 0, tokens_in=9000),
+            trigger_row("A", "q1", "should-trigger", 1, ["dev-fix"], tokens_in=500),
+            trigger_row("A", "q9", "should-trigger", 1, [], skill="excluded-skill", tokens_in=9500),
+            trigger_row("A", "q0", "should-trigger", 1, [], prereg="sq1-t1-pilot", arm_sha256="0" * 64),
+        ]
+        _, result = self.run_main(rows)
+        self.assertEqual(result["rows"], {"trigger": 1, "outcome": 1, "other_cohorts_ignored": 3})
+        self.assertEqual(result["denominators"]["outcome"][0]["denominator"], 1)
+        self.assertEqual(result["cost"]["outcome"][0]["tokens_in"], {"attempts_reporting": 1, "mean": 1000.0})
+        self.assertEqual(result["denominators"]["trigger"][0]["denominator"], 1)
+        self.assertEqual(result["cost"]["trigger"][0]["tokens_in"], {"attempts_reporting": 1, "mean": 500.0})
+
+    def test_f008_pool_dev_queries_does_not_inflate_primary_cost_or_denominators(self):
+        rows = [
+            trigger_row("A", "q1", "should-trigger", 1, ["dev-fix"], split="held-out", tokens_in=100),
+            trigger_row("A", "d1", "should-trigger", 1, [], split="dev", tokens_in=900),
+        ]
+        raw = json.loads(PARAMS_FILE.read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            p_path = Path(tmp) / "p.json"
+            raw["pool_dev_queries"] = False
+            p_path.write_text(json.dumps(raw))
+            no_pool = analyse(rows, load_params(p_path))
+            raw["pool_dev_queries"] = True
+            p_path.write_text(json.dumps(raw))
+            pooled = analyse(rows, load_params(p_path))
+
+        for res in (no_pool, pooled):
+            self.assertEqual(len(res["denominators"]["trigger"]), 1)
+            denom = res["denominators"]["trigger"][0]
+            self.assertEqual((denom["split"], denom["completed"], denom["denominator"]), ("held-out", 1, 1))
+            self.assertEqual(res["cost"]["trigger"][0]["tokens_in"], {"attempts_reporting": 1, "mean": 100.0})
+            self.assertEqual(cell(res, "codex", "dev-fix", "A", "recall")["rate"], 1.0)
+        self.assertNotIn("v_all_queries_dev_and_held_out", no_pool["sensitivity"]["tables"])
+        sens = pooled["sensitivity"]["tables"]["v_all_queries_dev_and_held_out"]["trigger"]["codex"]["cells"]
+        self.assertEqual(next(c for c in sens if (c["skill"], c["arm"], c["metric"]) == ("dev-fix", "A", "recall"))["rate"], 0.5)
+
     def test_a_row_with_another_arm_hash_stops_the_analysis(self):
         code, result = self.run_main([trigger_row("A", "q1", "should-trigger", 1, [], arm_sha256="0" * 64)])
         self.assertEqual((code, result), (2, None))

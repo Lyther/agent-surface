@@ -1,10 +1,10 @@
-"""Analyse a cohort's ledgers as preregistration sections 9.1 and 10 specify, from the frozen parameter file and the ledgers and nothing else.
+"""Analyse a cohort's ledgers as specified in docs/contracts/skill-evaluation.md, from the frozen parameter file and the ledgers and nothing else.
 
 Usage: python -m evals.analyze --params analysis-params.json --ledger LEDGER.jsonl [--ledger ...] [--out result.json]
 
 The parameter file is the machine-readable part of the freeze (README, "Analysis"). The result is one JSON document: per host the denominators per
 attempt class, per-cell rates with Wilson intervals, the paired differences and the practical-effect rule with the reading of each contrast, the
-paired two-stage bootstrap, the `sq1-o1` per-scenario reading with Newcombe intervals and the load rate, and the labelled sensitivity tables.
+paired two-stage bootstrap, the outcome cohort's per-scenario reading with Newcombe intervals and the load rate, and the labelled sensitivity tables.
 Rows are read as the ledger wrote them (`evals/cohort.py`); a row's cohort is its `prereg` field. Exit status 2 means the ledgers do not match
 the frozen parameters (an arm hash or the `dev_fix_installed` field), and no table is written.
 """
@@ -29,7 +29,7 @@ SHOULD, NEAR = "should-trigger", "near-miss"
 METRIC_CLASS = {"recall": SHOULD, "false_trigger": NEAR, "misrouting": SHOULD}
 GOOD = {"recall": 1, "false_trigger": -1, "misrouting": -1, "reward": 1}
 POOLED = "pooled"
-# Attempt classes of section 9.1 that are in the denominator, and the one that is not.
+# Attempt classes included in the denominator, and the excluded classes (see docs/contracts/skill-evaluation.md).
 ATTEMPT_CLASSES = ("completed", "setup_failure", "agent_end_failure", "verifier_failure", "skipped", "group_incomplete", "quarantined")
 # A disagreement the audit cannot avoid (`evals/detect.py`): it cannot see a skill-tool load, and a catalogue rescan is reported as one entry.
 EXPECTED_DISAGREEMENT = "audit cannot see a load by"
@@ -108,8 +108,8 @@ def check_rows(rows: list[dict], p: Params) -> None:
         raise AnalysisError("; ".join(f"{text} ({count} rows)" for text, count in sorted(Counter(problems).items())))
 
 
-# ---- attempt classes (section 9.1) ----
-# Not attempts: a launch failure and a capacity end (O-14). Both are retried in a fresh job directory; a cell still capacity-ended after its retries has a `skipped` row.
+# ---- attempt classes ----
+# Not attempts: a launch failure and a capacity end. Both are retried in a fresh job directory; a cell still capacity-ended after its retries has a `skipped` row.
 
 def is_launch_failure(row: dict) -> bool:
     return row.get("harbor") is None and row.get("cli_version") is None and "status" not in row and "skipped" not in row
@@ -228,7 +228,7 @@ def bootstrap(pairs: list[tuple[list[int], list[int]]], seed: str, resamples: in
     return out
 
 
-# ---- the practical-effect rule (section 10.2) ----
+# ---- the practical-effect rule ----
 
 def need_better(n: int, p: Params) -> int:
     """ceil(2n/3), with the fraction from the parameters."""
@@ -409,7 +409,7 @@ def first_load(host: str, rows: list[dict], p: Params) -> list[dict]:
     return out
 
 
-# ---- outcome cohort (section 10.3) ----
+# ---- outcome cohort ----
 
 def reward(row: dict) -> int:
     """The verifier's reward; a row with none (skipped, quarantined, verifier failure, agent end without a verdict) counts 0."""
@@ -478,7 +478,7 @@ def outcome_report(rows: list[dict], p: Params) -> dict:
     return {host: outcome_host(host, [r for r in mine if r["host"] == host], p) for host in p.outcome["scenarios"]}
 
 
-# ---- cost beside the decisions, and sensitivity (section 10.5) ----
+# ---- cost beside the decisions, and sensitivity ----
 
 def cost(rows: list[dict], arm_of) -> list[dict]:
     """Per host and arm, the mean of each cost field over the attempts that report it, with how many did."""
@@ -536,17 +536,40 @@ def trigger_arm(p: Params):
     return lambda row: arm_entry(p, row).get("desc_arm")
 
 
+def is_eligible_trigger(row: dict, p: Params) -> bool:
+    if not is_cohort_row(row, p.trigger["cohort"]):
+        return False
+    host = row.get("host")
+    return (
+        host in p.trigger["skills"]
+        and row.get("target_skill") in p.trigger["skills"][host]
+        and bool(arm_entry(p, row))
+    )
+
+
+def is_eligible_outcome(row: dict, p: Params) -> bool:
+    if not is_cohort_row(row, p.outcome["cohort"]):
+        return False
+    host = row.get("host")
+    return (
+        host in p.outcome["scenarios"]
+        and row.get("scenario") in p.outcome["scenarios"][host]
+        and row.get("profile") in (p.outcome["with"], p.outcome["without"])
+    )
+
+
 def analyse(rows: list[dict], p: Params) -> dict:
-    check_rows(rows, p)
-    trigger = [r for r in rows if is_cohort_row(r, p.trigger["cohort"])]
-    outcome = [r for r in rows if is_cohort_row(r, p.outcome["cohort"])]
+    trigger = [r for r in rows if is_eligible_trigger(r, p)]
+    trigger_primary = [r for r in trigger if r.get("split") == HELD_OUT]
+    outcome = [r for r in rows if is_eligible_outcome(r, p)]
+    check_rows(trigger + outcome, p)
     return {
         "prereg": p.prereg, "queries_sha256": p.queries_sha256,
         "rows": {"trigger": len(trigger), "outcome": len(outcome), "other_cohorts_ignored": len(rows) - len(trigger) - len(outcome)},
-        "denominators": {"trigger": denominators(trigger, False, trigger_arm(p), lambda r: r.get("split")), "outcome": denominators(outcome, True, lambda r: r["profile"])},
-        "trigger": trigger_report(rows, p), "outcome": outcome_report(rows, p),
-        "cost": {"trigger": cost(trigger, trigger_arm(p)), "outcome": cost(outcome, lambda r: r["profile"])},
-        "sensitivity": sensitivity(rows, p),
+        "denominators": {"trigger": denominators(trigger_primary, False, trigger_arm(p), lambda r: r.get("split")), "outcome": denominators(outcome, True, lambda r: r["profile"])},
+        "trigger": trigger_report(trigger, p), "outcome": outcome_report(outcome, p),
+        "cost": {"trigger": cost(trigger_primary, trigger_arm(p)), "outcome": cost(outcome, lambda r: r["profile"])},
+        "sensitivity": sensitivity(trigger + outcome, p),
     }
 
 

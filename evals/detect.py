@@ -1,11 +1,11 @@
 """Decide which installed skills a host loaded in one attempt.
 
-Both hosts open every installed SKILL.md at startup to build their skill catalogue (OpenCode once per
+Hosts open every installed SKILL.md at startup to build their skill catalogue (OpenCode once per
 file, Droid three times), so a file-open audit alone cannot tell a load from that scan. The rule is
 therefore taken from the host's own execution record, and the audit only confirms it:
 
-- A load is a tool call that names an installed skill (OpenCode `skill`, Droid `Skill`), or a read-class tool
-  call or shell command whose target resolves to an installed `<skill>/SKILL.md`. A Droid `Script` call counts as
+- A load is a tool call that names an installed skill (OpenCode `skill`, Droid and Claude Code `Skill`), or a read-class tool
+  call or shell/exec command (including Codex `exec_command`) whose target resolves to an installed `<skill>/SKILL.md`. A Droid `Script` call counts as
   the `tools.<Name>({...})` calls its JavaScript makes, labelled `Script: <Name>`. Installed means listed in
   the attempt's `arm-skills.txt`; `~`, `$HOME` and relative paths are resolved first (a relative path against
   the call's working directory when the host records one, or a single leading `cd DIR &&`). A path that cannot
@@ -13,7 +13,7 @@ therefore taken from the host's own execution record, and the audit only confirm
 - A skill-tool call naming a skill that is not installed is a `failed_lookups` entry, not a load.
 - Any other `SKILL.md` read (for example `/app/skills/dev-fix/SKILL.md` in a workspace that carries the
   repository) is a `workspace_skill_reads` entry: an exposure covariate, never a load.
-- The audit counts opens after the startup scan ends (`startup_end`). It cannot see every mechanism: both hosts
+- The audit counts opens after the startup scan ends (`startup_end`). It cannot see every mechanism: hosts with a skill tool
   serve a skill-tool load from the body cached at startup, so it only confirms loads made by reading the file
   (and, for OpenCode's skill tool, the skill's directory listing). `verdict` lists each disagreement with its cause.
 """
@@ -358,25 +358,57 @@ def session_cwd(attempt: Path, host: str) -> str | None:
     return None
 
 
-def installed_files(attempt: Path) -> set[str]:
+def attempt_home(attempt: Path) -> str:
+    """Resolve the container HOME directory recorded for `attempt`, inferred from opens, or `/root`."""
+    for log in sorted(attempt.rglob("arm-home.txt")):
+        value = log.read_text(errors="replace").strip()
+        if value:
+            return value.rstrip("/") or "/"
+    rels = [
+        line.strip().lstrip("/")
+        for log in sorted(attempt.rglob("arm-skills.txt"))
+        for line in log.read_text(errors="replace").splitlines()
+        if line.strip()
+    ]
+    if rels:
+        for _, directory, is_file in audit_events(attempt):
+            if not is_file:
+                continue
+            opened = f"{directory}/SKILL.md"
+            for rel in rels:
+                suffix = f"/{rel}"
+                if opened.endswith(suffix):
+                    return opened[: -len(suffix)] or "/"
+    return HOME
+
+
+def installed_files(attempt: Path, home: str | None = None) -> set[str]:
     """Absolute paths of the installed SKILL.md files, from the image's `arm-skills.txt` (relative to HOME)."""
-    return {f"{HOME}/{line.strip()}" for log in attempt.rglob("arm-skills.txt") for line in log.read_text().splitlines() if line.strip()}
+    root_home = (home if home is not None else attempt_home(attempt)).rstrip("/")
+    out: set[str] = set()
+    for log in attempt.rglob("arm-skills.txt"):
+        for line in log.read_text(errors="replace").splitlines():
+            rel = line.strip()
+            if not rel:
+                continue
+            out.add(rel if rel.startswith("/") else f"{root_home}/{rel}")
+    return out
 
 
-def _expand(token: str) -> str:
-    return re.sub(r"^~(?=/)|\$\{HOME\}|\$HOME", HOME, token)
+def _expand(token: str, home: str = HOME) -> str:
+    return re.sub(r"^~(?=/)|\$\{HOME\}|\$HOME", home, token)
 
 
-def _resolve(token: str, cwd: str | None, via_command: bool, command: str) -> str | None:
+def _resolve(token: str, cwd: str | None, via_command: bool, command: str, home: str = HOME) -> str | None:
     """Absolute normalised path of a SKILL.md token, or None when it cannot be resolved."""
-    path = _expand(token)
+    path = _expand(token, home)
     if path.startswith("/"):
         return os.path.normpath(path)
     base = cwd
     if via_command and re.search(r"\bcd\b|\bpushd\b", command):
         # Only a single leading `cd DIR &&` (or `;`) is understood; any other directory change is unresolved.
         lead = re.match(r"\s*cd\s+(\S+)\s*(?:&&|;)", command)
-        target = _expand(lead.group(1).strip("'\"")) if lead and len(re.findall(r"\bcd\b|\bpushd\b", command)) == 1 else None
+        target = _expand(lead.group(1).strip("'\""), home) if lead and len(re.findall(r"\bcd\b|\bpushd\b", command)) == 1 else None
         if target is None or not (target.startswith("/") or cwd):
             return None
         base = os.path.normpath(os.path.join(cwd or "/", target))
@@ -557,13 +589,14 @@ def _shell_reads_token(command: str, token: str, in_audit: bool) -> bool:
     return any(_segment_reads_token(seg, token, in_audit) for seg in (matching or [command]))
 
 
-def record_loads(attempt: Path, host: str, audit_files: set[str] | None = None) -> dict:
+def record_loads(attempt: Path, host: str, audit_files: set[str] | None = None, home: str | None = None) -> dict:
     """Loads, workspace reads and failed lookups from the host's record.
 
     `audit_files` are the skills whose installed SKILL.md the audit saw opened after the scan; they settle a
     path that could not be resolved.
     """
-    installed = installed_files(attempt)
+    resolved_home = home if home is not None else attempt_home(attempt)
+    installed = installed_files(attempt, resolved_home)
     names = {Path(p).parent.name for p in installed}
     audit_files = audit_files or set()
     cwd = session_cwd(attempt, host)
@@ -600,8 +633,8 @@ def record_loads(attempt: Path, host: str, audit_files: set[str] | None = None) 
         for token in tokens:
             if not token.endswith("SKILL.md"):
                 continue
-            resolved = _resolve(token, call_cwd, not param, command)
-            name = Path(resolved or _expand(token)).parent.name
+            resolved = _resolve(token, call_cwd, not param, command, resolved_home)
+            name = Path(resolved or _expand(token, resolved_home)).parent.name
             is_installed = resolved in installed or (resolved is None and name in audit_files)
             if not param and not _shell_reads_token(command, token, name in audit_files if is_installed else False):
                 continue
@@ -654,9 +687,10 @@ def audit_sees(host: str, how: str) -> str | None:
 
 def verdict(attempt: Path, host: str) -> dict:
     """The attempt's skill loads from the host record, the audit's view, and each disagreement with its cause."""
-    skills = {Path(p).parent.name for p in installed_files(attempt)}
+    home = attempt_home(attempt)
+    skills = {Path(p).parent.name for p in installed_files(attempt, home)}
     audit = audit_loads(attempt, host, skills)
-    record = record_loads(attempt, host, {n for n, how in audit.items() if how == "SKILL.md open"})
+    record = record_loads(attempt, host, {n for n, how in audit.items() if how == "SKILL.md open"}, home)
     loads = record["loads"]
     disagreements = []
     for name, how in sorted(loads.items()):

@@ -32,8 +32,8 @@ CODEX_MODEL = "gpt-5.4"
 # OpenCode stays on gpt-5.5 (candidate host, not scored); it no longer shares Codex's model.
 OPENCODE_MODEL = "gpt-5.5"
 OPENCODE_PROVIDER = "gateway"
-# The gateway's upstream caps a gpt-5.5 response at 1000 tokens, reasoning included, when the request sets no max_output_tokens
-# (probe-cap, 2026-11-21); 5000 and 32000 were honored. OpenCode sends the model's limit.output, so every request carries this.
+# The gateway's upstream caps a gpt-5.5 response at 1000 tokens (including reasoning) when max_output_tokens is unset.
+# OpenCode sends the model's limit.output, so every request carries this explicit limit.
 OPENCODE_OUTPUT_LIMIT = 32000
 OPENCODE_CONTEXT_LIMIT = 400000  # required by OpenCode's model schema; it only paces compaction
 
@@ -41,15 +41,15 @@ OPENCODE_CONTEXT_LIMIT = 400000  # required by OpenCode's model schema; it only 
 def opencode_config(base_url: str) -> str:
     """OpenCode's config as JSON: the gateway as an `@ai-sdk/openai` provider (the Responses API), the key read from the environment at run time."""
     model = OPENCODE_MODEL
-    # `snapshot` off: OpenCode otherwise runs `git add` over the whole working directory after every step, and in a container whose directory is `/`
-    # that took 100 to 180 s per step (2026-11-21). The snapshot only feeds its undo feature.
+    # Disable snapshot so OpenCode does not run `git add` over the working directory (including `/`) after every step;
+    # snapshot only feeds its undo feature.
     return json.dumps({"snapshot": False, "provider": {OPENCODE_PROVIDER: {
         "npm": "@ai-sdk/openai", "name": "Gateway",
         "options": {"baseURL": base_url, "apiKey": "{env:" + KEY_ENV + "}"},
         "models": {model: {"name": model, "limit": {"context": OPENCODE_CONTEXT_LIMIT, "output": OPENCODE_OUTPUT_LIMIT}}},
     }}})
 # Harbor ends an attempt at the task's declared agent limit (`SQ_AGENT_TIMEOUT_SEC`, set by the cohort). The host CLI's own `timeout` fires this
-# much earlier so a slow attempt is a timeout by this cap, not a cut by Harbor (an earlier fixed 900 s cap cut a droid attempt mid-work, SQ0.5).
+# much earlier so a slow attempt is a timeout by this cap rather than a cut by Harbor.
 HOST_TIMEOUT_MARGIN_SEC = 100
 
 
@@ -59,14 +59,13 @@ def host_timeout() -> int:
 
 DROID_VERSION = HOST_CLI["droid"][1]
 DROID_MODEL = "claude-sonnet-5"
-# Outward-facing and administration tools removed in every arm, as in GR2, and the web tools: in ab01, 11 of 20 SWE-bench
-# Pro attempts per arm fetched their task's upstream repository, which holds the fix, almost always with FetchUrl.
+# Outward-facing, administration, and web tools removed in every arm so attempts cannot access external services or fetch upstream fixes.
 DROID_REMOVE_TOOLS = (
     "SlackPostFile,SlackPostMessage,SlackCreateOrUpdateCodeChannel,SlackArchiveCodeChannel,SlackListChannels,store_agent_readiness_report,get_agent_effectiveness_usage,render_agent_effectiveness_report,ListEvalRuns,ListDatasets,ReadDataset,ReadEvalRun,CreateEvalRun,ListEvalPresets,SaveEvalPreset,CreateDataset,GenerateDroid,StageSettingsChanges,UpgradeSessionModel,ProposeMission,StartMissionRun,EndFeatureRun,DismissHandoffItems,ConnectApp,GenerateImage,ListAutomationTemplates,CreateAutomation,ListAutomations,ReadAutomation,EditAutomation,DeleteAutomation,RunAutomation,CreateWorkstream,ProposeWorkstream,AskUser,FetchUrl,WebSearch"
 )
 
 
-# Codex's agent phase runs offline (operator, 2026-11-27): its container reaches the gateway and nothing else, so the web, package indexes and a
+# Codex's agent phase runs offline: its container reaches the gateway and nothing else, so the web, package indexes and a
 # task's upstream fix are out of reach. Codex's own sandbox cannot do this here: its bubblewrap may not create namespaces in the lab's containers,
 # so every sandboxed command exits 1. The rules go into the container's network namespace from a second container that shares it and holds
 # NET_ADMIN, which the attempt container never gets, and come out before the verifier, which downloads its tools (TB2's test.sh fetches uv).
@@ -163,16 +162,14 @@ async def offline(container: str, log: Path):
         await remove()
 
 
-# Codex hands its whole environment to every command it runs, so a key in its container reaches the transcript and the model: in the first
-# offline smoke (2026-11-27) an agent's `env` printed LAB_GATEWAY_KEY. Codex therefore talks to this forwarder, which holds the key, sets it on
-# every request and passes the rest through to the gateway. It runs in a second container that shares only the attempt's network namespace, so
-# the agent reaches it on 127.0.0.1 but cannot read its memory or environment; the key arrives on its stdin, so `docker inspect` does not show it.
-# No TB2 task of the subset uses this port (pypi-server serves on 8080).
+# Codex hands its whole environment to every command it runs, so a key in its container reaches the transcript and the model.
+# Codex therefore talks to this forwarder, which holds the key, sets it on every request, and passes the rest through to the gateway.
+# It runs in a second container sharing only the attempt's network namespace, so the agent reaches it on 127.0.0.1 without access to its
+# memory or environment; the key arrives on stdin so `docker inspect` does not show it. No task uses this port (pypi-server uses 8080).
 FORWARDER_PORT = 47613
 FORWARDER_TOKEN_ENV = "SQ_FORWARDER_TOKEN"  # the provider's env_key: Codex sends this placeholder and the forwarder replaces it
-# Codex 0.171.0 retries a 429 only when it names a wait: with `Retry-After` it made 6 requests, without one a single request and the turn
-# ended (probed 2026-11-27). The gateway's 429s name none, so one 429 ended a whole attempt (9 calibration attempts). The forwarder adds this
-# wait to such a 429. Basis: the gateway's limits are per minute, and Codex's 5 retries at 15 s span 75 s, more than one window.
+# Codex retries an HTTP 429 only when a Retry-After header is present, and the gateway's 429 responses omit it.
+# The forwarder injects this wait so Codex's 5 retries span 75 s, covering a one-minute rate-limit window.
 FORWARDER_RETRY_AFTER = 15
 FORWARDER_JS = r"""
 import http from "node:http";
@@ -292,7 +289,7 @@ async def _install_arm(agent, environment, target: str) -> None:
     await agent.exec_as_agent(
         environment,
         command=f'echo "{sha}  /tmp/arm.tgz" | sha256sum -c - >/dev/null && tar -xzf /tmp/arm.tgz -C "$HOME" && rm /tmp/arm.tgz && '
-        f'mkdir -p {LOGS} && {keep_manifest}'
+        f'mkdir -p {LOGS} && {keep_manifest}printf \'%s\\n\' "$HOME" > {LOGS}/arm-home.txt && '
         f'(cd "$HOME" && find {roots} -name SKILL.md 2>/dev/null | sort || true) > {LOGS}/arm-skills.txt',
     )
 
@@ -334,7 +331,7 @@ class _DockerExecAgent(BaseInstalledAgent):
 
 
 class ArmOpenCode(_DockerExecAgent):
-    """OpenCode through the gateway's Responses endpoint, the wire Codex uses, on the same model. Its JSON event stream is kept as `opencode.txt`."""
+    """OpenCode through the gateway's Responses endpoint, the wire Codex uses. Its JSON event stream is kept as `opencode.txt`."""
 
     SECRET = KEY_ENV
 
@@ -452,8 +449,7 @@ class ArmDroid(_DockerExecAgent):
             if event.get("type") == "completion":
                 usage, turns = event.get("usage", {}), event.get("numTurns")
         # Anthropic-style usage: `input_tokens` excludes cache reads and writes. `n_input_tokens` is the whole prompt summed over the
-        # attempt's requests and `n_cache_tokens` its cached part, as for the other hosts. Each of Droid's turns is one model request
-        # (a 52-turn attempt made 51 tool calls and one closing message).
+        # attempt's requests and `n_cache_tokens` its cached part, as for the other hosts. Each of Droid's turns is one model request.
         cache_read = usage.get("cache_read_input_tokens") or 0
         if usage:
             context.n_input_tokens = (usage.get("input_tokens") or 0) + cache_read + (usage.get("cache_creation_input_tokens") or 0)
@@ -523,7 +519,7 @@ class ArmClaude(_DockerExecAgent):
             context.metadata = {"model_requests": len(requests)}
             return
         # A background task finishing after the first answer starts another turn and a second `result` event; each result's `usage` covers
-        # only the requests since the previous one (the SQ0.5 f14 attempt: 288,926 + 3,987 uncached over two results, 75 requests). Keep the sum.
+        # only the requests since the previous one. Keep the sum.
         usage = {key: sum(r.get("usage", {}).get(key) or 0 for r in results)
                  for key in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
         # Anthropic usage keeps cache reads and writes out of input_tokens. n_input_tokens is the whole prompt (as Codex reports it)

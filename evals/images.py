@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -38,6 +39,8 @@ BUILD_MEMORY = "3g"
 BUILD_CONCURRENCY = 2
 TAG_PREFIX = "sq-host"
 APT_DEPS = "inotify-tools procps"
+# Minimal benchmark task images (e.g. dna-assembly, torch-tensor-parallelism) may omit system CA bundles required by static musl CLIs.
+BENCH_APT_DEPS = f"ca-certificates {APT_DEPS}"
 DROID_URL = "https://downloads.factory.ai/factory-cli/releases/{v}/linux/x64"
 # Hosts installed with npm, and the command each provides.
 NPM_CLIS = {"opencode": "opencode", "claude-code": "claude", "codex": "codex"}
@@ -131,7 +134,42 @@ def scenario_tag(template: Path, host: str) -> str:
 
 
 DOCKER_IMAGE_LINE = re.compile(r"^docker_image[ \t]*=.*$", flags=re.M)
-TABLE_HEADER = re.compile(r"^\[", flags=re.M)
+TABLE_HEADER = re.compile(r"^[ \t]*\[", flags=re.M)
+
+
+def with_agent_timeout(config: str, timeout: float, path: Path) -> str:
+    """`config` with `[agent].timeout_sec` set to `timeout`, independent of comments, indentation, or numeric format."""
+    value = float(timeout)
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{path} invalid timeout_sec value: {timeout}")
+    try:
+        before = tomllib.loads(config)
+    except tomllib.TOMLDecodeError as err:
+        raise ValueError(f"{path} contains invalid TOML: {err}") from err
+    if not isinstance(before.get("agent"), dict) or "timeout_sec" not in before["agent"]:
+        raise ValueError(f"{path} declares no [agent] timeout_sec to set")
+    header = re.search(r"^[ \t]*\[agent\][ \t]*(?:#[^\r\n]*)?\r?\n", config, flags=re.M)
+    if header is None:
+        raise ValueError(f"{path} declares no [agent] timeout_sec to set")
+    after = TABLE_HEADER.search(config, header.end())
+    end = after.start() if after else len(config)
+    table, changed = re.subn(
+        r"^([ \t]*timeout_sec[ \t]*=[ \t]*)([^#\r\n]*?)([ \t]*(?:#[^\r\n]*)?\r?)$",
+        rf"\g<1>{value}\g<3>",
+        config[header.end():end],
+        count=1,
+        flags=re.M,
+    )
+    if not changed:
+        raise ValueError(f"{path} declares no [agent] timeout_sec to set")
+    updated = config[:header.end()] + table + config[end:]
+    try:
+        parsed = tomllib.loads(updated)
+    except tomllib.TOMLDecodeError as err:
+        raise ValueError(f"{path} rewritten timeout_sec produced invalid TOML: {err}") from err
+    if parsed.get("agent", {}).get("timeout_sec") != value:
+        raise ValueError(f"{path} [agent].timeout_sec did not parse back as {value}")
+    return updated
 
 
 def named_image(config: str) -> str | None:
@@ -257,7 +295,7 @@ def bench_layer(base: str, host: dict, user: str = "") -> str:
         f"COPY {name} /usr/local/bin/{name}",
         f"COPY stamp.py {STAMP}",
         f"RUN set -e; chmod 755 /usr/local/bin/{name}; had=$(ls /var/lib/apt/lists 2>/dev/null | grep -v -x -e lock -e partial | head -1); "
-        f"apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends {APT_DEPS} >/dev/null; "
+        f"apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends {BENCH_APT_DEPS} >/dev/null; "
         f'[ -n "$had" ] || rm -rf /var/lib/apt/lists/*; for c in bash inotifywait pgrep {name}; do command -v $c >/dev/null; done; {name} --version',
         *restore_user,
         "",
@@ -312,9 +350,7 @@ def write_task(template: Path, host: dict, dest: Path, subs: dict[str, str] | No
         shutil.rmtree(dest / "environment")
     text = with_environment_image(text, image or host["tag"])
     if agent_timeout is not None:
-        text, changed = re.subn(r"(^\[agent\]\ntimeout_sec = )[0-9.]+", rf"\g<1>{float(agent_timeout)}", text, count=1, flags=re.M)
-        if not changed:
-            raise ValueError(f"{config} declares no [agent] timeout_sec to set")
+        text = with_agent_timeout(text, agent_timeout, config)
     config.write_text(text)
     instruction = dest / "instruction.md"
     text = instruction.read_text()

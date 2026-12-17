@@ -2,7 +2,7 @@
 
 Secret values come from stdin only, one per line, optionally as NAME=value (NAME becomes the label).
 Every regular file under the given paths is scanned as raw bytes for each value, and for the credential
-patterns below. Gzip streams and tar archives are also scanned decoded, because SQ0.1 receipts contain
+patterns below. Gzip streams and tar archives are also scanned decoded, because receipts may contain
 overlay tarballs. Output names the file, byte offset and label or pattern, never the matched bytes.
 
 A pattern hit carries the sha256 of the matched bytes (never the bytes). A frozen list of known input strings, made by a
@@ -46,8 +46,8 @@ PATTERNS: dict[str, re.Pattern[bytes]] = {
     "github-token": re.compile(rb"\bgh[pousr]_[A-Za-z0-9]{36,255}\b|\bgithub_pat_[A-Za-z0-9_]{22,255}"),
     "aws-access-key-id": re.compile(rb"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     "google-api-key": re.compile(rb"\bAIza[A-Za-z0-9_-]{35}\b"),
-    # Base64/base64url thinking signatures contain `-fk-` / `+fk-` / `/fk-` substrings, which triggered `\b` and caused
-    # false-positive quarantines in ab2 (2026-11-29); disallow token and base64url neighbors around `fk-...`.
+    # Base64/base64url thinking signatures can contain `-fk-` / `+fk-` / `/fk-` substrings that trigger `\b`;
+    # disallow token and base64url neighbors around `fk-...`.
     "factory-key": re.compile(rb"(?<![A-Za-z0-9_+/\-])fk-[A-Za-z0-9_-]{20,200}(?![A-Za-z0-9_+/\-])"),
     "pem-private-key": re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"),
     "authorization-bearer": re.compile(rb"(?i)authorization[\"']?\s*[:=]\s*[\"']?bearer\s+[A-Za-z0-9._~+/=-]{16,512}"),
@@ -90,7 +90,7 @@ def parse_secrets(lines: Iterator[str]) -> list[Secret]:
 
 def scan_stream(stream: BinaryIO, where: str, secrets: list[Secret]) -> list[Hit]:
     """Scan one byte stream in chunks; offsets are positions in that stream."""
-    carry = max([MAX_SPAN] + [len(s.value) for s in secrets])
+    carry = max([MAX_SPAN + 16] + [len(s.value) for s in secrets])
     hits: list[Hit] = []
     seen: set[tuple[str, int]] = set()
     tail, base = b"", 0
@@ -104,7 +104,11 @@ def scan_stream(stream: BinaryIO, where: str, secrets: list[Secret]) -> list[Hit
                 found.append(Hit("exact", secret.label, where, base + start))
                 start = data.find(secret.value, start + 1)
         for name, pattern in PATTERNS.items():
-            found.extend(Hit("pattern", name, where, base + m.start(), hashlib.sha256(m.group()).hexdigest()) for m in pattern.finditer(data))
+            for match in pattern.finditer(data):
+                # Defer matches touching a non-final chunk boundary so extending characters decide the full token and sha256.
+                if chunk and match.end() == len(data):
+                    continue
+                found.append(Hit("pattern", name, where, base + match.start(), hashlib.sha256(match.group()).hexdigest()))
         for hit in found:
             key = (hit.name, hit.offset)
             if key not in seen:

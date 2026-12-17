@@ -54,8 +54,8 @@ class PrepareSourceTest(unittest.TestCase):
 
 # SUBSTITUTE_JUSTIFICATION
 # - replaces: src/cli.mjs (the installer), for the codex host only
-# - necessity: the installer's `--no-mcps` mode is not on this branch's tree, so a real render cannot run here
-# - real-proof: BLOCKED: needs the branch that adds `install --no-mcps`; a render on a lab host with relative paths covers it
+# - necessity: RelativePathsTest builds a minimal temporary fixture tree (without the full repo registry) to isolate relative-path handling in prepare_all
+# - real-proof: python -m evals.images arms exercises prepare_all against the real repository and src/cli.mjs
 # It resolves --dest against its working directory, as the real installer does; everything else here is the real arm-building path.
 FAKE_INSTALLER = """import fs from 'node:fs';
 import path from 'node:path';

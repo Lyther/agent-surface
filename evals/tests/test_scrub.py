@@ -249,6 +249,23 @@ class CliTest(unittest.TestCase):
         self.assertTrue((vault / "attempt" / "f.txt").exists())
         self.assertNotIn(FAKE, done.stdout + done.stderr)
 
+    def test_f010_pattern_straddling_chunk_boundary_keeps_full_sha256_and_echo_match(self):
+        fixture = "sk-ant-api03-" + "A" * 40
+        (self.root / "straddle.txt").write_bytes(b" " * (scrub.CHUNK - 35) + fixture.encode() + b"\n")
+        hits, _, _ = scrub.scan_paths([self.root / "straddle.txt"], [])
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].name, "anthropic-key")
+        self.assertEqual(hits[0].digest, hashlib.sha256(fixture.encode()).hexdigest())
+
+        inputs = Path(self._tmp.name) / "inputs"
+        inputs.mkdir()
+        (inputs / "fixture.txt").write_text(fixture + "\n")
+        known = Path(self._tmp.name) / "known.json"
+        self.assertEqual(run_cli(["--fingerprint", str(known), str(inputs)], "").returncode, scrub.EXIT_CLEAN)
+        done = run_cli(["--known", str(known), str(self.root / "straddle.txt")], "")
+        self.assertEqual(done.returncode, scrub.EXIT_CLEAN, done.stdout + done.stderr)
+        self.assertIn("input_echoes=1", done.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

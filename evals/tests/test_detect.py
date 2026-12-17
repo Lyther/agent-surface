@@ -1,7 +1,9 @@
-"""Detector tests: fixtures are trimmed real control trajectories (SQ0.2) plus constructed workspace-read cases."""
+"""Detector tests: fixtures are trimmed real control trajectories plus constructed workspace-read cases."""
 
 import json
+import os
 import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -48,7 +50,7 @@ class RealControls(unittest.TestCase):
         self.check("droid", "no-skill", [])
 
     def test_droid_use_inside_script(self):
-        # gpt-6-sol in the ab01 skill probe: every call goes through Droid's Script tool, two of them `tools.Skill(...)`.
+        # Droid Script tool: every call goes through Script, two of them `tools.Skill(...)`.
         got = verdict(fixture("droid", "use-in-script"), "droid")
         self.assertEqual(got["evidence"], {"dev-fix": "Script: Skill tool call", "lint-python": "Script: Skill tool call"})
         self.assertEqual(got["first_load"]["calls_before"], 0)
@@ -379,17 +381,68 @@ class Constructed(unittest.TestCase):
         skill_text = (repo_root / "skills" / "dev-fix" / "SKILL.md").read_text()
         assert skill_text.startswith("---\n")
         _, frontmatter, body = skill_text.split("---\n", 2)
+        heading_match = re.search(r"^## (Phase 2: .+)$", body, re.MULTILINE)
+        self.assertIsNotNone(heading_match, "skills/dev-fix/SKILL.md must declare a Phase 2 heading")
+        current_heading = heading_match.group(1).strip()
+        self.assertNotIn(current_heading, frontmatter, "Phase 2 heading must stay body-only")
+        obsolete_heading = "Phase 2: Lock Regression Test & Original Case"
+        self.assertNotEqual(current_heading, obsolete_heading)
+
         for control in ("use-by-name", "use-by-file"):
             instruction = (repo_root / "evals" / "scenarios" / "controls" / control / "instruction.md").read_text()
-            test_sh = (repo_root / "evals" / "scenarios" / "controls" / control / "tests" / "test.sh").read_text()
-            match = re.search(r'grep -q "([^"]+)"', test_sh)
-            self.assertIsNotNone(match, f"{control}: missing grep -q pattern in test.sh")
-            marker = match.group(1)
-            self.assertIn(marker, body, f"{control}: verifier marker {marker!r} missing from dev-fix SKILL.md body")
-            self.assertNotIn(marker, frontmatter, f"{control}: verifier marker {marker!r} must stay absent from frontmatter")
+            test_sh = repo_root / "evals" / "scenarios" / "controls" / control / "tests" / "test.sh"
             self.assertIn("Phase 2", instruction)
-            self.assertIn("Phase 2: Lock Regression Test & Original Case", body)
-            self.assertRegex("Phase 2: Lock Regression Test & Original Case", re.escape(marker))
+
+            cases = [
+                ("current heading", f"{current_heading}\n", "1"),
+                ("current heading with markdown prefix", f"## {current_heading}\r\n", "1"),
+                ("obsolete heading", f"{obsolete_heading}\n", "0"),
+                ("unrelated answer", "Unrelated answer\n", "0"),
+                ("multi-line body dump", f"## {current_heading}\nExtra line\n", "0"),
+                ("missing control file", None, "0"),
+            ]
+            for label, content, want in cases:
+                with tempfile.TemporaryDirectory() as tmp:
+                    control_file = Path(tmp) / "CONTROL.txt"
+                    reward_file = Path(tmp) / "verifier" / "reward.txt"
+                    if content is not None:
+                        control_file.write_text(content)
+                    env = {**os.environ, "CONTROL_FILE": str(control_file), "REWARD_FILE": str(reward_file)}
+                    res = subprocess.run(["bash", str(test_sh)], env=env, capture_output=True, text=True, check=False)
+                    self.assertEqual(res.returncode, 0, f"{control} ({label}) exited {res.returncode}: {res.stderr}")
+                    self.assertEqual(reward_file.read_text().strip(), want, f"{control} ({label})")
+
+    def test_f009_non_root_home_resolved_from_arm_home_or_audit_events(self):
+        for with_arm_home in (True, False):
+            with tempfile.TemporaryDirectory() as tmp:
+                attempt = Path(tmp)
+                agent = attempt / "agent"
+                sessions = agent / "codex-sessions"
+                sessions.mkdir(parents=True)
+                if with_arm_home:
+                    (agent / "arm-home.txt").write_text("/home/appuser\n")
+                (agent / "arm-skills.txt").write_text(".agents/skills/dev-fix/SKILL.md\n")
+                (agent / "skill-opens.log").write_text(
+                    "1000.0 OPEN /home/appuser/.agents/skills/dev-fix/SKILL.md\n"
+                    "1002.0 OPEN /home/appuser/.agents/skills/dev-fix/SKILL.md\n"
+                )
+                rollout = [
+                    {"timestamp": "1970-01-01T00:16:40.500Z", "type": "turn_context", "payload": {"cwd": "/app"}},
+                    {
+                        "timestamp": "1970-01-01T00:16:41.000Z",
+                        "type": "response_item",
+                        "payload": {"type": "function_call", "name": "exec_command", "arguments": json.dumps({"cmd": "ls -la /app"})},
+                    },
+                    {
+                        "timestamp": "1970-01-01T00:16:42.000Z",
+                        "type": "response_item",
+                        "payload": {"type": "function_call", "name": "exec_command", "arguments": json.dumps({"cmd": "cat $HOME/.agents/skills/dev-fix/SKILL.md"})},
+                    },
+                ]
+                (sessions / "rollout-x.jsonl").write_text("".join(json.dumps(e) + "\n" for e in rollout))
+                got = verdict(attempt, "codex")
+                self.assertEqual(got["loaded"], ["dev-fix"], f"with_arm_home={with_arm_home}")
+                self.assertEqual(got["workspace_skill_reads"], [], f"with_arm_home={with_arm_home}")
 
 
 if __name__ == "__main__":
