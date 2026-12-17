@@ -1,13 +1,17 @@
-# DSH adapter
+# DSH
 
-DSH (DeepSeek Harness) is supported at its stable Developer Preview boundary: native Agent Skills only. Canonical and reviewed external skills render to `~/.dsh/skills/<name>/SKILL.md` or `.dsh/skills/<name>/SKILL.md`.
+Target for DeepSeek Harness (DSH) Developer Preview at user (`~`) and project (`.`) scopes, limited to native Agent Skills while profile and MCP contracts remain unstable. See [docs/reference/targets.md](../../reference/targets.md) for category selection and shared external-pack rules.
 
-Security: [CVE-2026-82533](https://cveawg.mitre.org/api/cve/CVE-2026-82533) (critical) affects DSH builds before `0.1.2-alpha.1`. Read the installed package version without launching the client, and upgrade an affected build before using it. This adapter has not been requalified on a fixed build. Install and build plans show the `DSH_REQUALIFY_AFTER_SECURITY_UPDATE` notice.
+## Outputs
 
-Manual commands, Cordis profiles, subagents, and MCP are not generated. Those contracts are still changing, and DSH's workspace-scoped MCP design is unresolved. Add them only after the runtime publishes stable file formats and a real discovery run passes.
+- **Skills** (canonical and reviewed external skills only): `~/.dsh/skills/<name>/SKILL.md` (user), `.dsh/skills/<name>/SKILL.md` (project)
+- Manual commands, Cordis profiles, subagents, and MCP are intentionally not generated.
 
-References:
+## Runtime notes
 
-- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
-- [DSH skills](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.md)
-- [Workspace MCP discussion](https://github.com/deepseek-ai/deepseek-harness/discussions/941)
+- **Security (`DSH_REQUALIFY_AFTER_SECURITY_UPDATE`)**: [CVE-2026-82533](https://cveawg.mitre.org/api/cve/CVE-2026-82533) (critical) affects builds before `0.1.2-alpha.1`. Check the installed package version without launching the client and upgrade any affected build before use. Install and build plans print this notice without inspecting the installed binary.
+
+## Qualification & references
+
+- This adapter has not been requalified on fixed builds (`0.1.2-alpha.1` or newer).
+- [DSH skills](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.md) · [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) · [Workspace MCP discussion](https://github.com/deepseek-ai/deepseek-harness/discussions/941)

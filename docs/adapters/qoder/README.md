@@ -1,17 +1,23 @@
-# Qoder adapter
+# Qoder
 
-Qoder CLI receives native Agent Skills (including explicit-only manual workflows with `disable-model-invocation: true`), `AGENTS.md` instructions, custom subagents, JSON settings, first-party MCP wiring, and reviewed external skills.
+Targets Qoder CLI across `--scope user` (`~/.qoder`) and `--scope project` (`.qoder` and root `AGENTS.md`). Qoder CLI requires Node.js 20 or newer on `PATH` before reading any generated files.
 
-Qoder CLI requires Node.js 20 or newer. If an older `node` appears first on `PATH`, its launcher fails before reading agent-surface output.
+## Outputs
 
-User paths are under `~/.qoder`; project paths use `.qoder` except project instructions, which use root `AGENTS.md`. Full installs deep-merge `skills.loadFromAgentsDirectory: false` and `mcpServers` into `settings.json`, preserving sibling settings; `general.defaultPermissionMode` stays the user's. Disabling the default `.agents/skills` compatibility scan prevents duplicate warnings because agent-surface already installs the complete native `.qoder/skills` catalog. Explicit-only manual workflows render under `~/.qoder/skills/<name>/SKILL.md` (project: `.qoder/skills/<name>/SKILL.md`) with `disable-model-invocation: true` alongside canonical skills.
+- User: `~/.qoder/skills/<name>/SKILL.md`, `~/.qoder/AGENTS.md`, `~/.qoder/agents/<name>.md`, and `~/.qoder/settings.json` (deep-merges `mcpServers` stdio entries without `type` plus `skills.loadFromAgentsDirectory: false`).
+- Project: `.qoder/skills/<name>/SKILL.md`, root `AGENTS.md`, `.qoder/agents/<name>.md`, and `.qoder/settings.json`.
+- Shared skill catalog, external packs, and first-party MCP details live in [targets.md](../../reference/targets.md).
 
-Custom subagents list no `tools`, which Qoder reads as the current tool set, and set no `permissionMode`, so each inherits the session's mode. MCP entries omit `type` because stdio is inferred from `command` and `args`.
+## Runtime notes
 
-References:
+- Explicit-only commands render into the skill roots with `disable-model-invocation: true`.
+- Full installs merge `skills.loadFromAgentsDirectory: false` to disable Qoder's fallback `.agents/skills` scan and prevent duplicate skill warnings alongside co-installed hosts. `general.defaultPermissionMode` and sibling settings stay user-owned.
+- Custom subagents omit `tools` and `permissionMode`, so Qoder grants the session's current tool set and inherits the session mode.
 
-- [Settings](https://docs.qoder.com/cli/settings-reference)
-- [Skills and compatibility source](https://docs.qoder.com/cli/Skills)
-- [Commands](https://docs.qoder.com/cli/commands)
-- [Subagents](https://docs.qoder.com/cli/subagent)
-- [MCP](https://docs.qoder.com/cli/mcp-reference)
+## Qualification & references
+
+Surface mappings follow Qoder CLI documentation (with Node.js >= 20 required for the CLI launcher); live Qoder CLI sessions have no runtime test here yet.
+
+- [Qoder settings](https://docs.qoder.com/cli/settings-reference)
+- [Qoder skills](https://docs.qoder.com/cli/Skills)
+- [Qoder subagents](https://docs.qoder.com/cli/subagent)

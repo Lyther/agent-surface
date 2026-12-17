@@ -1,24 +1,26 @@
-# Zed Adapter
+# Zed
 
-Generates Zed-compatible Agent Skills and instruction files.
+Targets Zed's native agent across `--scope user` (`~/.agents/skills/`, `~/.config/zed` on macOS and Linux, `~/AppData/Roaming/Zed` on Windows) and `--scope project` (`.agents/skills/`, root `AGENTS.md`, `.zed/settings.json`). `agent-surface` ignores Linux `XDG_CONFIG_HOME`, redirected `%APPDATA%`, Flatpak roots, and `--user-data-dir`.
 
 ## Outputs
 
-- `.agents/skills/<name>/SKILL.md`
-- `.agents/skills/<external-skill>/...`
-- User: `<zed config>/AGENTS.md`
-- User merge: `<zed config>/settings.json` `context_servers.{synapse,grimoire}`
-- Project: `AGENTS.md`
-- Project merge: `.zed/settings.json` `context_servers.{synapse,grimoire}`
+- User: `~/.agents/skills/<name>/SKILL.md`, `~/.config/zed/AGENTS.md` (Windows: `~/AppData/Roaming/Zed/AGENTS.md`), and `~/.config/zed/settings.json` (Windows: `~/AppData/Roaming/Zed/settings.json`, merges `context_servers`).
+- Project: `.agents/skills/<name>/SKILL.md`, root `AGENTS.md`, and `.zed/settings.json` (merges `context_servers`).
+- Shared skill catalog, external packs, and first-party MCP details live in [targets.md](../../reference/targets.md).
 
-## Notes
+## Runtime notes
 
-- Zed discovers Agent Skills from `.agents/skills/` and `~/.agents/skills/`. A project's skills and its `.zed/settings.json`, MCP servers included, load only once the worktree is trusted; the user-level skills and `settings.json` are not gated.
-- At a project root Zed's native agent reads only the first regular file it finds of `.rules`, `.cursorrules`, `.windsurfrules`, `.clinerules`, `.github/copilot-instructions.md`, `AGENT.md`, `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`, so a file with any of the earlier names keeps it off the generated `AGENTS.md`; a `.clinerules` directory, which a project `cline` install creates, is skipped, and External Agents read their own files. The `.github/copilot-instructions.md` a project `copilot` install writes is such a file. It carries the same always-on rules.
-- `<zed config>` is Zed's per-OS config directory: `~/.config/zed` on macOS and Linux (`XDG_CONFIG_HOME`, which Linux Zed honors, is not followed) and the roaming AppData `Zed` directory on Windows (`%APPDATA%\Zed` by default), resolved from the profile home like the VS Code root; a redirected `%APPDATA%` is not followed. Zed reads the personal `AGENTS.md` as instructions for its native agent only. The Windows route is not natively qualified.
-- Windows installs made before the per-OS route wrote `~/.config/zed`, which Windows Zed never reads. The next full install prunes its servers from that `settings.json` and removes the old scoped rule references; an install that writes the new personal `AGENTS.md` retires the old one with it.
-- A personal `%APPDATA%\Zed\AGENTS.md` you wrote yourself blocks the install as `UNOWNED_DESTINATION`; move or remove it, then rerun.
-- External skill packs render into Zed skill roots only when the optional-service entry declares `skill_roots`; Grimoire `source-pack` entries (`served_by: ["grimoire"]`) stay deferred and are served on demand via Grimoire instead.
-- First-party MCP wiring (Synapse and Grimoire) is generated and safely merged. External or secret-bearing MCPs remain opt-in.
-- Available high-impact commands use explicit-invocation compatibility skills with `disable-model-invocation: true`, which Zed honors for model-driven loading: it leaves them out of the skill catalog the model sees and its skill tool refuses them, while typing the slash command still runs them. Its file tools can still read the `SKILL.md`, so the flag is not a hard barrier.
-- These notes were read from Zed's v1.24.2 source (macOS, Linux and Windows code paths), not from a live session: the config directory, `context_servers` entry shape, worktree trust, rules-file order and skill loading match what agent-surface writes in a default install. A Flatpak build, `XDG_CONFIG_HOME` on Linux and `--user-data-dir` move Zed's config directory elsewhere.
+- Zed loads project `.agents/skills/` and `.zed/settings.json` only after the user trusts the worktree; user-scope files load without a trust gate.
+- Explicit-only commands carry `disable-model-invocation: true`. Zed leaves them out of the model's skill catalog and rejects them in the skill tool while allowing `/` slash invocation, though file tools can still read `SKILL.md`.
+- At a project root, Zed's native agent reads only the first regular file among `.rules`, `.cursorrules`, `.windsurfrules`, `.clinerules`, `.github/copilot-instructions.md`, `AGENT.md`, `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` (skipping a `.clinerules` directory). A project `copilot` install writes `.github/copilot-instructions.md` ahead of `AGENTS.md` with identical rules; External Agents read their own files.
+- Personal `AGENTS.md` applies to Zed's native agent only. On Windows, `movedRoutes` retires managed legacy `~/.config/zed/AGENTS.md` when writing `~/AppData/Roaming/Zed/AGENTS.md`, and full installs prune legacy `~/.config/zed/settings.json` MCP entries; an unowned personal `AGENTS.md` blocks with `UNOWNED_DESTINATION`.
+
+## Qualification & references
+
+Config roots, `context_servers` schema, worktree trust, rules precedence, and `disable-model-invocation` enforcement come from reading Zed `v1.24.2` source across macOS, Linux, and Windows code paths. Live Zed sessions and Windows installs have no runtime test yet.
+
+- [Zed instructions](https://zed.dev/docs/ai/instructions.html)
+- [Zed skills](https://zed.dev/docs/ai/skills)
+- [Zed MCP](https://zed.dev/docs/ai/mcp.html)
+- [Zed settings file locations (source)](https://github.com/zed-industries/zed/blob/bd747337d7be138834e20972b9e203c7b239cc47/docs/src/configuring-zed.md)
+- [Zed config_dir per OS (source)](https://github.com/zed-industries/zed/blob/bd747337d7be138834e20972b9e203c7b239cc47/crates/paths/src/paths.rs)

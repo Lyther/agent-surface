@@ -1,28 +1,24 @@
-# Claude Code adapter
+# Claude Code
 
-Canonical skills are emitted unchanged to Claude Code. Available high-impact commands use the same skill surface with `disable-model-invocation: true`; always-on rules become one document that `CLAUDE.md` imports; normalized subagents use Claude Code subagent files.
+Native target for Claude Code at user (`~`) and project (`.`) scopes. See [docs/reference/targets.md](../../reference/targets.md) for category selection and shared MCP/external-pack rules.
 
-Implemented target paths:
+## Outputs
 
-- user: `~/.claude/skills/<name>/SKILL.md`
-- project: `.claude/skills/<name>/SKILL.md`
-- user: `~/.claude/agent-surface/rules.md`
-- project: `.claude/agent-surface/rules.md`
-- user: `~/.claude/agents/<name>.md`
-- project: `.claude/agents/<name>.md`
-- user merge: `~/.claude.json` `mcpServers.{synapse,grimoire}`
-- user merge: `~/.claude/settings.json` `attribution`
-- project merge: `.mcp.json` `mcpServers.{synapse,grimoire}`
-- project merge: `.claude/settings.json` `attribution`
+- **Skills & explicit commands** (`disable-model-invocation: true` on manual workflows): `~/.claude/skills/<name>/SKILL.md` (user), `.claude/skills/<name>/SKILL.md` (project)
+- **Rules**: `~/.claude/agent-surface/rules.md` (user), `.claude/agent-surface/rules.md` (project)
+- **Subagents** (6 roles): `~/.claude/agents/<name>.md` (user), `.claude/agents/<name>.md` (project)
+- **MCP merge** (`mcpServers.{synapse,grimoire}`): `~/.claude.json` (user), `.mcp.json` (project)
+- **Settings & hook merge**: `~/.claude/settings.json` (user), `.claude/settings.json` (project). Merges `attribution: { "commit": "", "pr": "" }` on general installs (untouched by `--category mcps`) and `hooks.PostToolUse` running `~/.local/bin/synapse-hook` whenever Synapse is wired.
 
-Claude Code loads the rules document through an import: add `@agent-surface/rules.md` to `.claude/CLAUDE.md` (`~/.claude/CLAUDE.md` for a user install) once; the install plan prints `CLAUDE_RULES_IMPORT_MISSING` until it is there. `CLAUDE.md` stays yours: agent-surface never writes it. The rules stay out of `.claude/rules`, which VS Code also applies to every request, so a co-installed vscode target does not attach them twice.
+## Runtime notes
 
-General installs also merge `"attribution": {"commit": "", "pr": ""}` into `.claude/settings.json` (`~/.claude/settings.json` for user installs, `.claude/settings.json` for project installs) while keeping your sibling keys, comments, and the Synapse `PostToolUse` hook; `--category mcps` leaves `attribution` untouched.
+- Add `@agent-surface/rules.md` once to your user-owned `~/.claude/CLAUDE.md` or `.claude/CLAUDE.md` (or `@.claude/agent-surface/rules.md` in a repo-root `CLAUDE.md`). `agent-surface` never writes `CLAUDE.md` and prints `CLAUDE_RULES_IMPORT_MISSING` until the import is present. Rules stay out of `.claude/rules` so a co-installed `vscode` target does not attach them twice.
+- Project `.mcp.json` servers require interactive user approval before Claude Code connects them; user `~/.claude.json` servers connect directly.
+- Canonical skills auto-trigger or run via `/<name>`; manual workflows run only via `/<name>`.
+- Subagents omit `model`, `permissionMode`, and `tools`, so each role follows `CLAUDE_CODE_SUBAGENT_MODEL` or the parent model, inherits the session permission mode, and receives all session and MCP tools.
 
-Claude Code connects a project's `.mcp.json` servers only after the user approves them: on 2.1.292, `claude mcp list` showed the generated project entries as `Pending approval`, and connected Synapse and Grimoire once approved, while user-scope entries connected directly.
+## Qualification & references
 
-Canonical skills may be selected automatically or invoked as `/<name>`. Manual commands remain user-invocable but cannot be selected by the model.
-
-The current subagent batch emits `subagents/{explorer,researcher,reviewer,specifier,verifier,worker}.md` to `.claude/agents/*.md`. The files set no `model`, so Claude Code picks one by its [subagent model order](https://code.claude.com/docs/en/sub-agents#choose-a-model): a model passed in the call, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the main conversation's model. A `model` line, even `model: inherit`, would outrank `CLAUDE_CODE_SUBAGENT_MODEL`. They set no `permissionMode` either, so each agent [inherits the session's permission mode](https://code.claude.com/docs/en/sub-agents#permission-modes), and no `tools`, so each [inherits every tool the session offers](https://code.claude.com/docs/en/sub-agents#available-tools), MCP tools included. First-party MCP wiring (Synapse and Grimoire) is generated and safely merged; external or secret-bearing MCPs remain opt-in.
-
-External skill packs render into Claude Code skill roots only when the optional-service entry declares `skill_roots`; Grimoire `source-pack` entries (`served_by: ["grimoire"]`) stay deferred and are queried on demand via Grimoire instead.
+- Claude Code `2.1.292`: `claude mcp list` showed generated project `.mcp.json` servers as `Pending approval` and connected Synapse and Grimoire after approval; user entries connected directly.
+- Claude Code `2.1.311` (2026-11-07): passed headless Synapse `PostToolUse` hook acceptance (`claude -p`; see [mcps/synapse/README.md](../../../mcps/synapse/README.md)).
+- [Claude Code skills](https://code.claude.com/docs/en/slash-commands) · [Claude Code subagents](https://docs.anthropic.com/en/docs/claude-code/sub-agents) · [Claude Code MCP](https://docs.anthropic.com/en/docs/claude-code/mcp) · [Claude Code memory](https://code.claude.com/docs/en/memory)

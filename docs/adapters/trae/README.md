@@ -1,27 +1,23 @@
-# Trae adapter
+# Trae
 
-The `trae` target covers the Trae international IDE (TraeCode), which reads `~/.trae`, the documented `~/.trae-cn/agents` and the project's `.trae` directory. The CN IDE (`trae-cn`) and Trae CLI 2.0 (`trae-cli`) read other roots and are separate targets.
+Targets the Trae international IDE (TraeCode). Home-only by default (`--scope user` writes `~/.trae`, `~/.trae-cn/agents`, and the IDE's `User/mcp.json`); `--scope project` requires `--dest`. Separate adapters handle [trae-cn](../trae-cn/README.md) and [trae-cli](../trae-cli/README.md).
 
-User scope:
+## Outputs
 
-- skills and explicit-only compatibility skills: `~/.trae/skills/<name>/SKILL.md`
-- rules: `~/.trae/user_rules.md`
-- subagents: `~/.trae-cn/agents/<name>.md`
-- MCP: `mcp.json` beside the IDE's per-OS `User` settings (`~/Library/Application Support/Trae/User/mcp.json` on macOS, `%APPDATA%\Trae\User\mcp.json` on Windows), written only once the IDE has created that `User` directory
+- User: `~/.trae/skills/<name>/SKILL.md` (co-owned with [trae-cli](../trae-cli/README.md)), `~/.trae/user_rules.md`, `~/.trae-cn/agents/<name>.md` (co-owned with [trae-cn](../trae-cn/README.md)), and per-OS `mcp.json` (`~/Library/Application Support/Trae/User/mcp.json` on macOS, `%APPDATA%\Trae\User\mcp.json` on Windows, computed `~/.config/Trae/User/mcp.json` on Linux).
+- Project (`--dest`): `.trae/skills/<name>/SKILL.md`, `.trae/rules/agent-surface-<rule>.md`, `.trae/agents/<name>.md`, and `.trae/mcp.json` (co-owned with [trae-cn](../trae-cn/README.md); skills, rules, and agents also co-owned with [trae-cli](../trae-cli/README.md)).
+- Shared skill catalog, external packs, and first-party MCP details live in [targets.md](../../reference/targets.md).
 
-Project scope (`--dest`): `.trae/skills`, `.trae/agents`, `.trae/rules/agent-surface-<rule>.md` and `.trae/mcp.json`. Both IDE editions read these project paths, so `trae` and `trae-cn` co-own them; `trae-cli` writes the project rules, skills and agents but no project MCP file.
+## Runtime notes
 
-Notes:
+- Installs merge per-OS user `mcp.json` only after the IDE creates its `User` directory, and prune managed entries from the unread legacy `~/.trae/mcp.json`.
+- User rules target `~/.trae/user_rules.md` because build 3.5.25 loads it alongside the documented `~/.trae/user_rules/` folder, which would duplicate rules if both existed.
+- Subagents omit `tools` so Trae grants every available tool; IDE discovery may require the Subagents directory beta toggle. Explicit-only commands carry `disable-model-invocation: true`, with host enforcement unproven.
+- Manifest co-ownership keeps shared `~/.trae/skills/` and `~/.trae-cn/agents/` files intact across narrow reinstalls and hands pre-split `~/.trae-cn/user_rules` and `traecli.toml` claims over once [trae-cn](../trae-cn/README.md) or [trae-cli](../trae-cli/README.md) claims them.
 
-- The IDE documents a `~/.trae/user_rules/` folder. The locally installed 3.5.25 build also loads the single `~/.trae/user_rules.md` (read from its app bundle), which is the route this target keeps; newer builds are unverified. Loading both would duplicate the rules.
-- The international subagents page documents `~/.trae-cn/agents`, the same text as the CN page, so `trae` and `trae-cn` co-own it. IDE discovery may need the Subagents directory beta toggle. Not runtime-tested.
-- The user `mcp.json` route comes from the 3.5.25 app bundle, not from the documentation; the Linux location is unverified. Project MCP in `.trae/mcp.json` is documented.
-- `~/.trae/skills` is shared with `trae-cli`; installing both co-owns those files, so a narrower reinstall of one keeps the files the other still claims.
-- Before the split this target also wrote the CN IDE's `~/.trae-cn/user_rules`, Trae CLI 1.0's `~/.traecli` copies, the CLI's `~/.trae/traecli.toml` servers and a user `~/.trae/mcp.json` that neither the macOS nor the Windows build reads. The `~/.trae-cn/user_rules` files and the `traecli.toml` servers stay claimed and untouched until `trae-cn` or `trae-cli` itself claims each file or server; this target then lets go of it without removing or pruning it. A successor installed only for skills takes over nothing. The CLI 1.0 copies, project ones included, are removed as stale, and the servers in `~/.trae/mcp.json` are pruned.
-- In a project installed before the split with optional MCP servers, run `--target trae --scope project --dest <project>` once before a joint `--target all --scope project --dest <project>`; otherwise `trae` and `trae-cn` plan different `.trae/mcp.json` merges and the joint run stops with `also planned by`.
-- High-impact workflows stay explicit-invocation compatibility skills; enforcement remains unproven.
+## Qualification & references
 
-References:
+User `user_rules.md` and `User/mcp.json` paths come from inspecting the locally installed macOS `3.5.25` app bundle. Linux (`~/.config/Trae/User/mcp.json`), newer IDE builds, and live subagent or skill discovery remain unverified.
 
 - [Trae rules](https://docs.trae.ai/ide/rules)
 - [Trae skills](https://docs.trae.ai/ide/skills)

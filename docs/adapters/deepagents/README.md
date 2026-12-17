@@ -1,34 +1,20 @@
-# Deep Agents adapter
+# Deep Agents Code
 
-Deep Agents Code target for `agent-surface`: the `dcode` binary from the PyPI package `deepagents-code` ([PyPI](https://pypi.org/project/deepagents-code/)). `deepagents-cli` is a separate deployment tool, deprecated upstream in 0.3.0 (2026-08-24) in favour of managed-deepagents (`mda`) ([PyPI](https://pypi.org/project/deepagents-cli/)); this target uses neither.
+Target for Deep Agents Code (`dcode`, PyPI [`deepagents-code`](https://pypi.org/project/deepagents-code/)); unrelated to deprecated `deepagents-cli` or `mda`. Supports user (`~/.deepagents/<agent>/`, where `<agent>` defaults to `agent` and can be set with `--agent <name>`) and project (`.deepagents/`) scopes. See [docs/reference/targets.md](../../reference/targets.md) for category selection and shared MCP/external-pack rules.
 
-## Generated surfaces
+## Outputs
 
-- `skills/*/SKILL.md` -> Deep Agents Code skills:
-  - user: `~/.deepagents/<agent>/skills/<name>/SKILL.md`
-  - project: `.deepagents/skills/<name>/SKILL.md`
-- `rules/*.md` -> Deep Agents Code instructions:
-  - user: `~/.deepagents/<agent>/AGENTS.md`
-  - project: `.deepagents/AGENTS.md`
-- `subagents/*.md` -> Deep Agents Code subagents:
-  - user: `~/.deepagents/<agent>/agents/<name>/AGENTS.md`
-  - project: `.deepagents/agents/<name>/AGENTS.md`
-- first-party Synapse and Grimoire MCP -> `.deepagents/.mcp.json` by default; external MCP services render with their asset category (for example `--category development` adds chrome-devtools) or with `--category mcps --service <id>`.
+- **Skills & explicit commands** (`skills/` and `commands/`; explicit commands set `disable-model-invocation: true`): `~/.deepagents/<agent>/skills/<name>/SKILL.md` (user), `.deepagents/skills/<name>/SKILL.md` (project)
+- **Rules**: `~/.deepagents/<agent>/AGENTS.md` (user), `.deepagents/AGENTS.md` (project; leaves repo-root `AGENTS.md` user-owned)
+- **Subagents** (6 roles): `~/.deepagents/<agent>/agents/<name>/AGENTS.md` (user), `.deepagents/agents/<name>/AGENTS.md` (project)
+- **MCP merge** (`mcpServers`): `~/.deepagents/.mcp.json` (user), `.deepagents/.mcp.json` (project; installs not rooted at `$HOME` set `SYNAPSE_ROOTS="ignore"` on `synapse`)
 
-`<agent>` defaults to `agent` and can be changed with `--agent <name>`.
+## Runtime notes
 
-## Intentional limits
+- Subagent files accept `name`, `description`, optional `model`, and prompt body with no per-subagent tool allowlist, so every role inherits session tools. Enforcement of `disable-model-invocation: true` remains unproven.
+- `dcode` mounts MCP servers through FastMCP's proxy, which advertises MCP roots it cannot serve outside a request. Project installs add `SYNAPSE_ROOTS="ignore"` because `dcode` starts trusted project servers in the session directory; user-level servers start in `dcode`'s server work directory, so user-scope Synapse fails closed and does not connect (use a project install for Synapse).
 
-Deep Agents Code subagent files support `name`, `description`, optional `model`, and a markdown system prompt, and no per-subagent tool settings, so every role runs with the tools it inherits.
+## Qualification & references
 
-External skill packs render into Deep Agents Code skill roots only when the optional-service entry declares `skill_roots`; Grimoire `source-pack` entries (`served_by: ["grimoire"]`) stay deferred and are queried on demand via Grimoire instead.
-
-Available high-impact commands use explicit-invocation compatibility skills with `disable-model-invocation: true`; Deep Agents Code enforcement remains unproven.
-
-dcode 0.1.86 mounts every MCP server through FastMCP's proxy, which advertises MCP roots and then answers `roots/list` with an error, so Synapse's bridge cannot route by roots and fails closed. A project install not rooted at the home directory sets `SYNAPSE_ROOTS=ignore` on Synapse: dcode starts trusted project servers in the session directory, so the bridge keys the project by cwd. User-level servers start in dcode's server work directory instead, so a user-scope Synapse does not connect; use a project install for Synapse. With dcode's own `get_mcp_tools` (macOS arm64, 2026-10-19), the project config connected Synapse (7 tools) and Grimoire (4), and the user config connected only Grimoire.
-
-## References
-
-- Deep Agents Code overview: <https://docs.langchain.com/oss/python/deepagents/code/overview>
-- Data locations: <https://docs.langchain.com/oss/python/deepagents/code/data-locations>
-- MCP tools: <https://docs.langchain.com/oss/python/deepagents/code/mcp-tools>
+- `dcode` `0.1.86` (macOS arm64, 2026-10-19, `get_mcp_tools`): project config connected Synapse (7 tools) and Grimoire (4 tools under Grimoire v1; live Grimoire v2.1 exposes 2 tools), while user config connected only Grimoire.
+- [Deep Agents Code overview](https://docs.langchain.com/oss/python/deepagents/code/overview) · [Data locations](https://docs.langchain.com/oss/python/deepagents/code/data-locations) · [MCP tools](https://docs.langchain.com/oss/python/deepagents/code/mcp-tools)

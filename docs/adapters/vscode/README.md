@@ -1,28 +1,27 @@
-# VS Code adapter
+# VS Code
 
-VS Code uses native Agent Skills for both safe reusable procedures and available high-impact manual workflows. The target is the default profile of stable VS Code, read by the built-in Local agent harness; other profiles, Agent Host and cloud harnesses, Insiders and agent plugins (`chat.plugins.enabled`) are not targeted.
+Targets stable VS Code's default profile for the built-in Local agent. Home-only by default (`--scope user`); `--scope project` requires `--dest`. Excludes other profiles, Agent Host and cloud agents, VS Code Insiders, and agent plugins (`chat.plugins.enabled`).
 
-Implemented user-profile surfaces:
+## Outputs
 
-- `prompts/agent-surface.instructions.md` (Local agent only; Agent Host sessions read their harness folders, such as `~/.copilot/instructions`, instead, and a co-installed `copilot` target writes the same document)
-- `mcp.json` with `servers.{synapse,grimoire}`
+- Skills: `~/.agents/skills/<name>/SKILL.md` (shared with Codex, Droid, Goose, and Zed).
+- Profile instructions (`applyTo: "**"`): `<Code/User>/prompts/agent-surface.instructions.md` (shared with [copilot](../copilot/README.md)).
+- MCP: `<Code/User>/mcp.json` (merges `servers` at user scope only).
+- `<Code/User>` resolves to `~/Library/Application Support/Code/User` on macOS, `~/.config/Code/User` on Linux, and `~/AppData/Roaming/Code/User` on Windows (profile-home relative; ignores `%APPDATA%`).
+- Shared skill catalog, external packs, and first-party MCP details live in [targets.md](../../reference/targets.md).
 
-Canonical skills, manual workflows, and reviewed external skill packs install under `~/.agents/skills/`, which the current VS Code documentation lists as a personal skill location without naming a harness. Manual workflows carry `disable-model-invocation: true`, which the documentation defines as invocable through the `/` slash command only.
+## Runtime notes
 
-Prompt files are no longer generated. They were the legacy Local-agent route, current Agent Host sessions do not load them, and the files agent-surface wrote used a `<name>.md` suffix that route does not recognize either. Existing ones are removed by the normal manifest cleanup on the next install.
+- Explicit-only commands render into `~/.agents/skills/` with `disable-model-invocation: true` (defined by VS Code as `/` slash-only) and omit runtime-specific prefix syntax because several hosts share that directory.
+- VS Code discovers profile instructions in `Code/User/prompts` (`promptsHome`), so `movedRoutes` retires managed legacy `Code/User/instructions/agent-surface.instructions.md` on install.
+- Agent Host sessions read their own agent folders (such as `~/.copilot/instructions`) instead of `Code/User/prompts`, while VS Code forwards non-interactive `mcp.json` servers to them.
+- Installs leave VS Code `settings.json`, keybindings, and extension settings untouched, and omit legacy prompt files.
 
-Because `~/.agents/skills/` is read by several runtimes that spell explicit invocation differently, the generated body names no invocation syntax; the explicit-only guarantee is carried by the metadata each host reads. Installation and the retirement of the prompt route are verified; discovery and invocation inside a live VS Code session are not yet.
+## Qualification & references
 
-These paths are relative to the VS Code user data directory:
+Skill roots and `promptsHome` discovery come from inspecting stable VS Code `1.116.0` and upstream documentation. Live skill discovery, explicit `/` invocation, and Agent Host MCP forwarding have no runtime test yet.
 
-- macOS: `~/Library/Application Support/Code/User`
-- Linux: `~/.config/Code/User`
-- Windows: `~/AppData/Roaming/Code/User` (resolved from the profile home; `%APPDATA%` is not consulted)
-
-Settings, keybindings, and extension recommendations are not merged automatically. First-party MCP wiring (Synapse and Grimoire) is generated and safely merged into the profile `mcp.json`, at user scope only; external or secret-bearing MCPs remain opt-in. Agent Host sessions receive forwarded VS Code MCP config except servers that need interactive input, which is unverified for these entries.
-
-VS Code and Copilot have native MCP and Agent Skills support. Policy-gated extension activation remains outside agent-surface.
-
-`prompts` is the profile folder VS Code discovers (its `promptsHome`), appended to the `chat.instructionsFilesLocations` defaults `.github/instructions`, `.claude/rules`, `~/.claude/rules` and `~/.copilot/instructions`. `Code/User/instructions`, written until 1.116 was read for this, is not a discovery location, and only `*.instructions.md`, `copilot-instructions.md` and `.claude/rules/*.md` are loaded from one.
-
-`applyTo: "**"` on the generated instructions is the host's always-attach pattern.
+- [VS Code Copilot customization](https://code.visualstudio.com/docs/copilot/copilot-customization)
+- [VS Code MCP servers](https://code.visualstudio.com/docs/copilot/chat/mcp-servers)
+- [VS Code Agent Skills](https://code.visualstudio.com/docs/agent-customization/agent-skills)
+- [VS Code custom instructions](https://code.visualstudio.com/docs/agent-customization/custom-instructions)

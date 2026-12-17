@@ -1,31 +1,24 @@
-# Poolside Adapter
+# Poolside
 
-Generates Poolside local skills and instruction files.
+Targets Poolside CLI (`pool`) across `--scope user` (`~/.config/poolside`) and `--scope project` (`.poolside` and root `AGENTS.md`). Poolside honors `XDG_CONFIG_HOME`, which `agent-surface` ignores.
 
 ## Outputs
 
-- User: `.config/poolside/skills/<name>/SKILL.md`, `.config/poolside/AGENTS.md`
-- Project: `.poolside/skills/<name>/SKILL.md`, `AGENTS.md`
-- External skills mirror into the same skill root.
+- User: `~/.config/poolside/skills/<name>/SKILL.md`, `~/.config/poolside/AGENTS.md`, and `~/.config/poolside/settings.yaml` (merges YAML `mcp_servers` while preserving sibling keys and comments).
+- Project: `.poolside/skills/<name>/SKILL.md`, root `AGENTS.md`, and `.poolside/settings.yaml` (merges YAML `mcp_servers`).
+- `install` auto-provisions missing first-party MCP binaries and expands `~/` to `$HOME/.local/bin/...` in merged configs; shared catalog details live in [targets.md](../../reference/targets.md).
 
-## Notes
+## Runtime notes
 
-- Poolside scans local Agent Skills directories including `~/.config/poolside/skills/`, `.poolside/skills/`, and `.agents/skills/`.
-- External skill packs render into Poolside skill roots only when the optional-service entry declares `skill_roots`; Grimoire `source-pack` entries (`served_by: ["grimoire"]`) stay deferred and are served on demand via Grimoire instead.
-- Personal instructions go to Poolside's documented default, `~/.config/poolside/AGENTS.md`. Poolside honors `XDG_CONFIG_HOME` but agent-surface does not follow it, so a profile that sets it to anything other than `~/.config` will not discover this file. Earlier installs wrote `.config/poolside/.poolside`, which pool 1.0.16 still reads beside `AGENTS.md`; an install that writes `AGENTS.md` retires the old file with it, so the rules load once. A narrower selection than the one that wrote `.poolside`, such as `--category rules` after a development install, stops instead of dropping that contribution; rerun the wider selection. A Poolside build that reads only `.poolside` never loads the personal `AGENTS.md`: a pool 1.0.2 capture in standalone mode sent `.poolside` and never the personal `AGENTS.md`, so such a build is left without personal instructions.
-- Available high-impact commands use explicit-invocation compatibility skills with `disable-model-invocation: true`; Poolside enforcement remains unproven, and the pool 1.0.16 binary contains no `disable-model-invocation` string.
-- pool 1.0.16 (macOS arm64, 2026-10-19, no sign-in): `pool mcp list` lists the servers merged into the user `settings.yaml`, but it reads only global settings: after a project install alone it prints `No MCP servers configured` although `.poolside/settings.yaml` holds them. `pool acp` `session/new` requires `pool login`, so whether a session loads the project file, skills or `AGENTS.md` is not runtime-tested.
+- Personal `~/.config/poolside/AGENTS.md` requires `pool` 1.0.7 or newer (`pool` 1.0.2 read only `.poolside`). When an install writes `~/.config/poolside/AGENTS.md`, `movedRoutes` retires any managed legacy `~/.config/poolside/.poolside` so rules load once.
+- Profiles pointing `XDG_CONFIG_HOME` away from `~/.config` miss the generated user files.
+- Explicit-only commands render into the skill roots with `disable-model-invocation: true`; enforcement remains unproven, and the `pool` 1.0.16 binary contains no `disable-model-invocation` string.
+- Poolside also scans `.agents/skills/`, so co-installing a `.agents/skills` host exposes skills from both directories.
 
-## First-party MCP (generated)
+## Qualification & references
 
-Poolside configures MCP as YAML under `mcp_servers` in `~/.config/poolside/settings.yaml` (user) or `.poolside/settings.yaml` (project). agent-surface generates and **non-destructively merges** Synapse + Grimoire there: existing keys, comments, and your other servers are preserved; re-running is a no-op. External or secret-bearing MCPs remain opt-in. Run `npm run install:synapse` / `npm run install:grimoire` first. The merged block looks like:
+Local checks on macOS arm64 with `pool` `1.0.16` (2026-10-19, no sign-in) confirmed `pool mcp list` reads servers merged into user `~/.config/poolside/settings.yaml` while ignoring project `.poolside/settings.yaml`. Because `pool acp` requires `pool login`, live session loading of project MCP, skills, and `AGENTS.md` remains untested.
 
-```yaml
-mcp_servers:
-  grimoire:
-    command: ~/.local/bin/grimoire-server
-    args: []
-  synapse:
-    command: ~/.local/bin/synapse-bridge
-    args: []
-```
+- [Poolside skills](https://docs.poolside.ai/skills)
+- [Poolside agent instructions](https://docs.poolside.ai/agent-instructions)
+- [Poolside MCP servers](https://docs.poolside.ai/mcp-servers)
