@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // A skill is a directory, and its companion files are part of what gets installed. The half of that
-// contract this suite covers is the destructive half: what happens when a companion DISAPPEARS from
+// contract this suite covers is the destructive half: what happens when a companion disappears from
 // the source. Proving it requires deleting a tracked file between two installs, so everything here
-// runs against a DISPOSABLE COPY of the checkout. Mutating the real one would be unsafe in a shared
+// runs against a disposable copy of the checkout. Mutating the real one would be unsafe in a shared
 // tree — a killed process skips any restore, and a concurrent edit would be clobbered by it.
 //
 // The installer, the registry, and the skill sources are the real ones; only their location differs.
@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { root } from "../lib/helpers.mjs";
 
-// Copy the WORKING TREE's tracked sources (not HEAD — the point is to exercise the current code),
+// Copy the working tree's tracked sources (not HEAD — the point is to exercise the current code),
 // minus the external submodules, which are large and read-only here and so are linked instead.
 function disposableCheckout() {
   const checkout = mkdtempSync(path.join(os.tmpdir(), "as-skill-pkg-"));
@@ -61,7 +61,7 @@ try {
     return path.join(dest, path.dirname(entry.output));
   };
 
-  // Two adapters with DIFFERENT skill roots, so what this proves is the ownership layer's behavior
+  // Two adapters with different skill roots, so what this proves is the ownership layer's behavior
   // rather than one adapter's arrangement.
   for (const target of ["codex", "copilot"]) {
     install(target);

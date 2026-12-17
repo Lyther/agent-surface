@@ -87,7 +87,7 @@ const holdsLauncher = (groups, launcher) =>
  * an insertion re-indents an entry that shares its line. Returns the new text; a file whose hook keys
  * hold the wrong types is refused, never rewritten.
  */
-export function mergeSynapseHook(text, eventPath, { launcher, command }, enabled, label) {
+export function mergeSynapseHook(text, eventPath, { launcher, command }, enabled, label, previousLaunchers = []) {
   const source = text ?? "{}";
   const root = parseJsonc(source, label);
   if (!isObject(root)) throw new Error(`${label}: the root must be an object`);
@@ -99,12 +99,38 @@ export function mergeSynapseHook(text, eventPath, { launcher, command }, enabled
   }
   const groups = parent?.[EVENT];
   if (groups !== undefined && !Array.isArray(groups)) throw new Error(`${label}: ${eventPath.join(".")} must be an array`);
-  const present = holdsLauncher(groups, launcher);
+  const launchers = [...new Set([launcher, ...previousLaunchers].filter((value) => typeof value === "string" && value.length > 0))];
+  const isManaged = (hook) => launchers.some((item) => runsLauncher(hook, item));
+  const present = Array.isArray(groups) && groups.some((group) => Array.isArray(group?.hooks) && group.hooks.some(isManaged));
   if (enabled && present) {
+    let firstG = -1;
+    let firstH = -1;
+    for (let g = 0; g < groups.length && firstG === -1; g += 1) {
+      const hooks = groups[g]?.hooks;
+      if (!Array.isArray(hooks)) continue;
+      const h = hooks.findIndex(isManaged);
+      if (h !== -1) {
+        firstG = g;
+        firstH = h;
+      }
+    }
     let next = source;
-    groups.forEach((group, g) => group?.hooks?.forEach?.((hook, h) => {
-      if (runsLauncher(hook, launcher) && hook.command !== command) next = setJsoncPath(next, [...eventPath, g, "hooks", h, "command"], command);
-    }));
+    // Remove any duplicate/stale managed entries from the end back so (firstG, firstH) stays valid.
+    for (let g = groups.length - 1; g >= firstG; g -= 1) {
+      const hooks = groups[g]?.hooks;
+      if (!Array.isArray(hooks) || !hooks.some(isManaged)) continue;
+      if (g > firstG && hooks.every(isManaged)) {
+        next = removeJsoncValue(next, [...eventPath, g]);
+        continue;
+      }
+      const stopH = g === firstG ? firstH + 1 : 0;
+      for (let h = hooks.length - 1; h >= stopH; h -= 1) {
+        if (isManaged(hooks[h])) next = removeJsoncValue(next, [...eventPath, g, "hooks", h]);
+      }
+    }
+    if (groups[firstG].hooks[firstH].command !== command) {
+      next = setJsoncPath(next, [...eventPath, firstG, "hooks", firstH, "command"], command);
+    }
     return next;
   }
   if (enabled) {
@@ -119,14 +145,14 @@ export function mergeSynapseHook(text, eventPath, { launcher, command }, enabled
   let kept = groups.length;
   for (let g = groups.length - 1; g >= 0; g -= 1) {
     const hooks = groups[g]?.hooks;
-    if (!Array.isArray(hooks) || !hooks.some((hook) => runsLauncher(hook, launcher))) continue;
-    if (hooks.every((hook) => runsLauncher(hook, launcher))) {
+    if (!Array.isArray(hooks) || !hooks.some(isManaged)) continue;
+    if (hooks.every(isManaged)) {
       next = removeJsoncValue(next, [...eventPath, g]);
       kept -= 1;
       continue;
     }
     for (let h = hooks.length - 1; h >= 0; h -= 1) {
-      if (runsLauncher(hooks[h], launcher)) next = removeJsoncValue(next, [...eventPath, g, "hooks", h]);
+      if (isManaged(hooks[h])) next = removeJsoncValue(next, [...eventPath, g, "hooks", h]);
     }
   }
   if (kept > 0) return next;
@@ -147,12 +173,60 @@ function mergedSynapseEnv(merge) {
   return isObject(env) ? env : {};
 }
 
+function legacySynapseBridgePath(entry) {
+  if (!isObject(entry)) return null;
+  const pathApi = process.platform === "win32" ? path.win32 : path;
+  const isBridge = (value) => {
+    if (typeof value !== "string" || value.length === 0) return false;
+    const base = pathApi.basename(value).toLowerCase();
+    return base === "synapse-bridge" || base === "synapse-bridge.cmd";
+  };
+  if (isBridge(entry.command)) return entry.command;
+  if (Array.isArray(entry.args)) {
+    const sep = entry.args.indexOf("--");
+    if (sep !== -1 && isBridge(entry.args[sep + 1])) return entry.args[sep + 1];
+  }
+  return null;
+}
+
+// Pre-`hook_entries` manifests recorded Synapse MCP ownership in `config_entries` without saving the
+// hook launcher path. Recover that retired launcher from the matching pre-merge config's `synapse`
+// server command (direct or wrapped after `--`) so migrating a project between HOME directories
+// still replaces the previous Synapse hook in place while leaving user hooks untouched.
+function legacySynapseHookLaunchers(configMerges, previousConfigEntries) {
+  if (!Array.isArray(previousConfigEntries) || previousConfigEntries.length === 0) return [];
+  const pathApi = process.platform === "win32" ? path.win32 : path;
+  const ownedRoutes = new Set(
+    previousConfigEntries
+      .filter((entry) => Array.isArray(entry?.ids) && entry.ids.includes("synapse") && typeof entry?.path === "string" && typeof entry?.format === "string")
+      .map((entry) => `${entry.path}\0${entry.format}`),
+  );
+  if (ownedRoutes.size === 0) return [];
+  const launchers = [];
+  for (const merge of configMerges) {
+    if (typeof merge?.previousContent !== "string") continue;
+    if (!ownedRoutes.has(`${merge.relativeOutput}\0${merge.format}`)) continue;
+    let parsed;
+    try {
+      parsed = merge.format === "codex-toml" ? TOML.parse(merge.previousContent) : parseJsonc(merge.previousContent, merge.relativeOutput);
+    } catch {
+      continue;
+    }
+    const serverEntry = parsed?.[merge.format === "codex-toml" ? "mcp_servers" : "mcpServers"]?.synapse;
+    const bridgePath = legacySynapseBridgePath(serverEntry);
+    if (bridgePath && pathApi.isAbsolute(bridgePath)) {
+      launchers.push(pathApi.join(pathApi.dirname(bridgePath), shimFileName("synapse-hook")));
+    }
+  }
+  return launchers;
+}
+
 /**
  * The hook change one target's install plan makes, or null when the plan leaves Synapse alone: the
  * entry follows the synapse MCP server, added where a config merge wires it and removed where one
  * prunes it.
  */
-export async function planSynapseHook({ target, installRoot, configMerges, home = os.homedir() }) {
+export async function planSynapseHook({ target, installRoot, configMerges, home = os.homedir(), previousLaunchers = [], previousConfigEntries = [] }) {
   if (!SYNAPSE_HOOK_TARGETS.has(target)) return null;
   const wiring = configMerges.find((merge) => (merge.entries ?? merge.mcpEntries ?? []).some(([id]) => id === "synapse"));
   const prunes = configMerges.some((merge) => (merge.removeMcpServers ?? []).includes("synapse"));
@@ -164,10 +238,14 @@ export async function planSynapseHook({ target, installRoot, configMerges, home 
   const hook = { launcher: synapseHookLauncher(home), command: synapseHookCommand(home, wiring ? mergedSynapseEnv(wiring) : {}) };
   const current = typeof prior?.content === "string" ? prior.content : await readText(output);
   const wires = wiring !== undefined;
-  const content = mergeSynapseHook(current, route.eventPath, hook, wires, route.relativeOutput);
+  const legacyLaunchers = legacySynapseHookLaunchers(configMerges, previousConfigEntries);
+  const priorLaunchers = [...previousLaunchers, ...legacyLaunchers];
+  const content = mergeSynapseHook(current, route.eventPath, hook, wires, route.relativeOutput, priorLaunchers);
   return {
     output,
     relativeOutput: route.relativeOutput,
+    launcher: hook.launcher,
+    retiredLaunchers: wires ? legacyLaunchers.filter((candidate) => candidate !== hook.launcher) : legacyLaunchers,
     change: wires ? "add" : "remove",
     action: content === (current ?? "{}") ? "skip" : "write",
     content: content.endsWith("\n") ? content : `${content}\n`,

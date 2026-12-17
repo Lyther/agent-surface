@@ -13,9 +13,7 @@ import { commandRelativeOutput, skillRelativeOutput, targets } from "./compiler/
 import { argValue, fail, helpRequested, rejectUnknownArgs } from "./compiler/util.mjs";
 import { workflow } from "./compiler/workflow.mjs";
 
-// Every subcommand and option each command reads. An unread option or word is a typo or a stale
-// invocation, and running on without it can do something else entirely: `install --categroy
-// development` was a general install, and `check bogus` the full check.
+// Declared subcommands and flags for strict CLI argument validation.
 const COMMAND_FLAGS = {
   inventory: {},
   commands: { values: ["--phase"], switches: ["--json"] },
@@ -138,8 +136,7 @@ async function inventory() {
   const counts = {
     rules: (await files("rules", [".md"])).length,
     commands: (await readCommands()).length,
-    // Skills are DIRECTORIES, counted through the same loader everything else uses. Counting .md
-    // files here would report a skill's companion references as if each were another skill.
+    // Count skill directories via readSkills() so companion files under skills/ are excluded.
     skills: (await readSkills()).length,
     subagents: (await files("subagents", [".md"])).length,
     mcps: (await files("mcps", [".json", ".toml", ".yaml", ".yml"])).length,

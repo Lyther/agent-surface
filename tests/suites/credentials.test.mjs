@@ -124,7 +124,7 @@ try {
   assert.deepEqual(second.appended, ["NEWKEY"], "existing key not overwritten; only new key appended");
   assert.equal((await readEnvFile(envPath)).TOKEN, "abc123", "prior value preserved");
 
-  // ---- filling an existing EMPTY assignment (F004) ----------------------
+  // ---- filling an existing empty assignment ------------------------------
   const fillPath = path.join(dir, "fill", ".env");
   await mkdir(path.dirname(fillPath), { recursive: true });
   await writeFile(fillPath, "# creds\nEXISTING=keep-me\nACME_TOKEN=\nDOLLAR1=\nDOLLARAMP=\n", { mode: 0o600 });
@@ -143,7 +143,7 @@ try {
   assert.equal(afterFill.DOLLARAMP, "review$&token", "credential containing $& round-trips literally");
   assert.equal(afterFill.EXISTING, "keep-me", "unrelated key preserved");
 
-  // ---- .gitignore / .npmignore hygiene (F002: never create a fresh .npmignore) --
+  // ---- .gitignore / .npmignore hygiene (never create a fresh .npmignore) --
   const repo = path.join(dir, "repo");
   await mkdir(repo, { recursive: true });
   await writeFile(path.join(repo, ".gitignore"), "node_modules/\n");
@@ -165,7 +165,7 @@ try {
   assert.match(npmignore, /^dist\/$/m, "existing .npmignore entry preserved");
   assert.match(npmignore, /^\.env$/m);
 
-  // ---- secret-file exclusion derives from the actual file (F003) ---------
+  // ---- secret-file exclusion derives from the actual file ---------------
   assert.deepEqual(
     secretIgnorePatterns(path.join("/proj", ".env"), "/proj"),
     [".env", ".env.*", "!.env.example"],
@@ -229,7 +229,7 @@ try {
     assert.ok(!captured.includes("s3cr3t-value"), "typed secret is never echoed");
   }
 
-  // ---- hidden prompt settles cleanly on cancellation (F005) -------------
+  // ---- hidden prompt settles cleanly on cancellation --------------------
   {
     const input = new PassThrough();
     const output = new Writable({ write(_chunk, _enc, cb) { cb(); } });

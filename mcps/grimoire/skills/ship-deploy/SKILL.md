@@ -1,12 +1,13 @@
 ---
 name: ship-deploy
-phase: ship
 description: "Deploy verified artifacts with target identity and rollback gates."
 ---
 
 ## OBJECTIVE
 
-Make the target environment match the verified artifact from `ship-artifact` (Grimoire `agent-surface-specialists`) exactly: zero-drift rollout, fast rollback. Kernel and mailing-list patch flows send patches instead of deploying; use `ship-commit` in kernel mode for them.
+**Authorization Boundary**: Consulting this playbook via Grimoire never authorizes deploying, promoting, rolling back, or announcing releases to staging, preview, production, or store channels—execute live deployment actions only when the user's request explicitly asks for them (`rules/hitl.md`).
+
+Make the target environment match the verified artifact from `ship-artifact` (Grimoire `agent-surface-specialists:ship-artifact`) exactly: zero-drift rollout, fast rollback. Kernel and mailing-list patch flows send patches instead of deploying; use `/ship-commit` in kernel mode for them.
 
 ## Rules
 
@@ -37,7 +38,7 @@ Deploy OCI images as `image@sha256:...` and non-OCI packages by signed checksum,
 ## 3. Landing Verification
 
 1. Poll readiness/health on the new instances; roll back on timeout.
-2. Run minimal shipped-artifact proof (`/verify-readiness`) against the new revision.
+2. Run minimal shipped-artifact proof (`verify-readiness` in Grimoire `agent-surface-specialists:verify-readiness`) against the new revision.
 3. Confirm the running digest matches the frozen record, `/health`, `/version`, or `--version` reports the expected version or build SHA, and the expected schema version, config family, or license ID is present when applicable.
 4. Watch error rate, latency, and saturation for a hold window; roll back on breach.
 
@@ -66,7 +67,7 @@ Deploy OCI images as `image@sha256:...` and non-OCI packages by signed checksum,
 > - Config diff reviewed: OK
 > - Readiness checks: PASS
 > - Live digest match: PASS
-> - Shipped proof (`/verify-readiness`): PASS
+> - Shipped proof (`verify-readiness`): PASS
 > - SLO hold window: PASS
 > - **STATUS**: SUCCESS
 ```

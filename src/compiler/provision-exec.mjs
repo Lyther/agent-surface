@@ -1,8 +1,8 @@
-// Prerequisite provisioning EXECUTOR: the side-effecting half of provisioning. provision.mjs is
+// Prerequisite provisioning executor: the side-effecting half of provisioning. provision.mjs is
 // pure detection + planning; this module decides whether an install is authorized to run the
 // recipes (interactive asks once, -y authorizes, headless never prompts, --dry-run never reaches
 // here) and then runs them, re-detecting afterward so the wire/no-wire decision is proven by the
-// filesystem — not by a recipe's exit code alone. A service whose REQUIRED prerequisite is still
+// filesystem — not by a recipe's exit code alone. A service whose required prerequisite is still
 // missing after execution is reported as failed so the caller can skip wiring it while leaving its
 // existing config untouched (working installs are preserved; completed prerequisites are reused).
 import { spawnSync } from "node:child_process";
@@ -11,7 +11,7 @@ import path from "node:path";
 import { launchSpec } from "./mcp-env-launch.mjs";
 import { launchNameOf, PLATFORM, provisioningActions, provisioningStatus, whichSync } from "./provision.mjs";
 
-// Resolve a recipe's command to an absolute path when a prerequisite installed EARLIER in this run
+// Resolve a recipe's command to an absolute path when a prerequisite installed earlier in this run
 // now provides it — so `uv tool install …` runs the uv just installed into an off-PATH directory
 // (e.g. ~/.local/bin on a fresh HOME) instead of a bare `uv` that spawn cannot find. A command that
 // already carries a path is used verbatim; otherwise fall back to a normal PATH lookup, or the bare
@@ -44,10 +44,10 @@ export function dedupeActions(actions) {
 }
 
 // Decide what an install should do about missing prerequisites, without side effects, so the policy
-// is unit-testable in isolation. `actions` are missing prerequisites that HAVE a recipe; `blockers`
-// are missing REQUIRED prerequisites with NO recipe for this platform (unsatisfiable here).
+// is unit-testable in isolation. `actions` are missing prerequisites that have a recipe; `blockers`
+// are missing required prerequisites with no recipe for this platform (unsatisfiable here).
 //
-// A blocker only removes ITS OWN service: that service cannot be provisioned here, so the caller
+// A blocker only removes its own service: that service cannot be provisioned here, so the caller
 // drops it and its recipes are not run — but it must not suppress a sibling's runnable recipe. An
 // install of Chrome DevTools plus Synapse on native Windows still provisions Chrome DevTools.
 //   proceed                 — no runnable recipe is needed; wire what is satisfied.
@@ -64,12 +64,12 @@ export function provisioningDecision({ actions, blockers = [], interactive, auth
   if (dryRun) return { kind: "proceed", unprovisionable };
   if (authorized) return { kind: "install", actions: runnable, unprovisionable };
   if (interactive) return { kind: "confirm", actions: runnable, mustAuthorize: requiredActions.length > 0, unprovisionable };
-  // Headless without -y: only REQUIRED gaps stop the recipes; optional-only gaps are just skipped.
+  // Headless without -y: only required gaps stop the recipes; optional-only gaps are just skipped.
   if (requiredActions.length > 0) return { kind: "block", reason: "needs-authorization", actions: requiredActions, unprovisionable };
   return { kind: "proceed", unprovisionable };
 }
 
-// Run the missing prerequisites' recipes (deduped), then RE-DETECT so readiness reflects the real
+// Run the missing prerequisites' recipes (deduped), then re-detect so readiness reflects the real
 // filesystem. Returns per-run results plus the set of service ids whose required prerequisites are
 // still unsatisfied afterward. `spawnFn` is injected in tests; recipes inherit stdio in production so
 // interactive elevation (sudo/npm) can prompt. Detection stays real (existsSync/version), so a recipe

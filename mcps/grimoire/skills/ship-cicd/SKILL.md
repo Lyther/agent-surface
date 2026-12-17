@@ -1,10 +1,11 @@
 ---
 name: ship-cicd
-phase: ship
-description: "Use when creating, fixing, or hardening CI/CD workflows, caching, secrets handling, and release gates."
+description: "Use when creating, fixing, or hardening CI/CD workflows, caching, secrets handling, and release gates, including GitHub Actions, OIDC, provenance, and pinned actions."
 ---
 
 ## Objective
+
+**Authorization Boundary**: Consulting this playbook via Grimoire never authorizes modifying remote CI/CD settings, branch protection, secrets, or live deployments—apply outward-facing CI/CD or deployment mutations only when the user's request explicitly asks for them (`rules/hitl.md`).
 
 Build automation that enforces the full release chain, source -> artifact -> bundle -> deployment, and promotes only the exact artifact it tested: if the promoted digest is not the tested digest, CI lied.
 
@@ -39,7 +40,7 @@ Check out with deterministic setup, then run lint, import verification (phantom 
 
 ## 5. Deployment Gate
 
-Deploy the exact tested digest or checksum to preview or staging; verify the live running digest, version or build SHA, and bundle or manifest checksum; run clean-room shipped-artifact proof (`/verify-readiness`) on the deployed revision; then run a short concurrency and SLO smoke. Promote nothing until live identity is proven.
+Deploy the exact tested digest or checksum to preview or staging; verify the live running digest, version or build SHA, and bundle or manifest checksum; run clean-room shipped-artifact proof (`verify-readiness` in Grimoire `agent-surface-specialists:verify-readiness`) on the deployed revision; then run a short concurrency and SLO smoke. Promote nothing until live identity is proven.
 
 ## 6. Reporting and Policy
 

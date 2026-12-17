@@ -237,6 +237,7 @@
               "command": "google-chrome",
               "paths": [
                 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                "~/.local/bin/google-chrome",
                 "/usr/bin/google-chrome",
                 "/usr/bin/google-chrome-stable",
                 "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
@@ -610,7 +611,7 @@
             "id": "google-chrome",
             "kind": "browser",
             "launch_arg": "--executablePath",
-            "detect": { "command": "google-chrome", "paths": ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe", "~/AppData/Local/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium", "/usr/bin/chromium-browser"] },
+            "detect": { "command": "google-chrome", "paths": ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "~/.local/bin/google-chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe", "~/AppData/Local/Google/Chrome/Application/chrome.exe", "/usr/bin/chromium", "/usr/bin/chromium-browser"] },
             "recipes": {
               "darwin": [{ "requires": "brew", "run": ["brew", "install", "--cask", "google-chrome"], "source": "Homebrew cask google-chrome" }],
               "linux": [

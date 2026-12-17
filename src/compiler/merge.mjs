@@ -10,12 +10,7 @@ import { canonicalJson, fail } from "./util.mjs";
 
 export const YAML_MCP_FORMATS = new Set(["goose-extensions", "poolside-mcp"]);
 
-// Every wired MCP server launches through this shared env-loader wrapper (linked at
-// ~/.local/bin/agent-surface-mcp-env). It loads the credential env-file (ambient env wins), then
-// execs the real command with stdio + working directory preserved. Secrets live only in the
-// env-file; host config references solely the launcher, the `--` terminator, and the real command
-// + args — never a value. The wrap is applied once at the entry source (selectedMcpServiceEntries),
-// so the renderers below just serialize the already-wrapped command/args per host format.
+// Default POSIX path of the shared MCP env/PATH launcher wrapper (used in build previews and wrapped POSIX installs).
 export const MCP_ENV_LAUNCHER = "~/.local/bin/agent-surface-mcp-env";
 
 // The shipped launcher module. An install copies it to a per-user path and every wrapped server runs
@@ -29,11 +24,10 @@ export function mcpLaunchScriptCopy(home = os.homedir()) {
 
 // How a wrapped server is actually invoked on a given platform.
 //   POSIX  — the materialized ~/.local/bin stub (a `#!/bin/sh` script that execs the pinned Node).
-//   win32  — there is no shebang, and a `.cmd`/`.bat` stub is worse than useless: Node-based hosts
-//            (which is nearly all of them) refuse to spawn one without a shell and fail EINVAL. So
-//            the config invokes the install-pinned `node.exe` — a real executable every host can
-//            spawn — with the launcher copy as its first argument. No stub file, no PATHEXT
-//            question, no PATH dependency.
+//   win32  — there is no shebang, and Node-based hosts cannot spawn a `.cmd`/`.bat` stub without a
+//            shell (EINVAL), so the config invokes the install-pinned `node.exe` — a real
+//            executable every host can spawn — with the launcher copy as its first argument. No
+//            stub file, no PATHEXT question, no PATH dependency.
 // Only used at INSTALL time; build/dist keeps the machine-agnostic POSIX constant so generated
 // output never embeds a host's Node path (or its platform).
 export function mcpLauncherInvocation({ platform = process.platform, execPath = process.execPath, launchScript = mcpLaunchScriptCopy() } = {}) {

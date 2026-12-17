@@ -1,6 +1,5 @@
 ---
 name: workflow-orchestrator
-phase: arbitrate
 description: "Coordinate multi-step, reviewed, or formal orchestrated workflows with runtime preflight, bounded retries, liveness checks, and formal workflow.v3 ledger handoffs."
 ---
 
@@ -18,10 +17,10 @@ Pick the lightest profile justified by the task and repository evidence:
 | `standard` (default) | ordinary bounded implementation | one owner, the smallest in-scope change and its check (Standard in `rules/task.md`); no BOSS, ledger, or external reviewer |
 | `reviewed` | security-sensitive changes, public/shared contracts, or high regression cost | one writer -> local verification -> one independent read-only `reviewer` subagent running `qa-review` (escalate if rework stops converging) |
 | `orchestrated` | >=2 independent writable workstreams or a multi-round dependency graph that needs durable state; independent workstreams without that need use parallel worktrees (`rules/task.md`) | `workflow-boss` -> isolated worker sessions -> integration -> `workflow-reviewer` (`workflow.v3`) |
-| `release` | readiness, deployment, artifact, or formal acceptance claims | freeze candidate -> `/ship-artifact` -> `/verify-readiness` |
+| `release` | readiness, deployment, artifact, or formal acceptance claims | freeze candidate -> `ship-artifact` -> `verify-readiness` (Grimoire `agent-surface-specialists`) |
 | `audit` | read-only QA or analysis (`qa-review`, `qa-audit`, `qa-trace`, `/boot-report`) | findings & evidence only; no implementation without a new task decision |
-| `parallel` | bounded read-only probes or isolated experiments (`/dev-converge` or parallel worker packets) | independent packets; one owner synthesizes |
-| `ship` | committing, tagging, deploying accepted changes (`/ship-*`) | commit/release/deploy only |
+| `parallel` | bounded read-only probes or isolated experiments (`dev-converge` in Grimoire or parallel worker packets) | independent packets; one owner synthesizes |
+| `ship` | committing, tagging, deploying accepted changes (`/ship-commit`, `/ship-release`, or `ship-*` in Grimoire) | commit/release/deploy only |
 
 - `direct` or `standard`: collapse immediately; never open `.agent-surface/workflows/` merely because this command was invoked.
 - `reviewed`: handoff is the Git diff and check output; create no BOSS, judger, or rescue artifacts.
@@ -78,7 +77,7 @@ Acceptance checks:
 
 - Track per-run monitor budgets in `.agent-surface/workflows/<run_id>/agents.json` (`workflow.monitor.v2`), sizing `time_to_first_output_ms`, `no_progress_timeout_ms`, and `role_timeout_ms` to actual model latency and build/test duration rather than fixed short defaults.
 - Real progress includes active tool/process execution as well as inspected files, materialized diffs/artifacts, or check results. On timeout: poll, interrupt if stalled, retry or switch to another healthy runtime on transient stalls, and escalate when stalls repeat for the same cause. Mark late superseded outputs `stale`.
-- Parallel writers need separate worktrees and disjoint files, generated outputs, lockfiles, migrations, ports, databases, and fixtures. Reconcile worker outputs via one integration owner (`/dev-converge` when comparing competing patches).
+- Parallel writers need separate worktrees and disjoint files, generated outputs, lockfiles, migrations, ports, databases, and fixtures. Reconcile worker outputs via one integration owner (`dev-converge` in Grimoire `agent-surface-specialists:dev-converge` when comparing competing patches).
 - Run `workflow doctor` before each formal transition. Use `workflow-judger` when rework fails to converge or hits a disputed/high-risk impasse; use `workflow-rescue` only for concrete spec/context/runtime breakdowns; close runs cleanly with `workflow-close`.
 - Stop only when the selected lightweight profile passed checks/review, `workflow-close` closed/aborted the formal run, a role set `requires_human: true`, an external prerequisite blocked acceptance, or quarantine triggered.
 

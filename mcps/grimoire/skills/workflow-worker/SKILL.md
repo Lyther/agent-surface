@@ -5,7 +5,7 @@ description: "Use as the worker ledger playbook when executing tasks inside an a
 
 # Formal Workflow Worker Ledger (v3)
 
-Execute queued tasks inside an active `/workflow-orchestrator` run alongside `dev-feature`, `dev-fix`, `dev-refactor`, or `dev-chore`, record structured verification and blocker evidence, and advance the workflow ledger safely.
+Execute queued tasks inside an active `workflow-orchestrator` (`agent-surface-specialists:workflow-orchestrator`) run alongside `dev-feature`, `dev-fix`, `dev-refactor`, or `dev-chore`, record structured verification and blocker evidence, and advance the workflow ledger safely.
 
 ## Activation
 
@@ -56,7 +56,7 @@ Stop the round cleanly:
 2. Write the canonical `.agent-surface/workflows/<run_id>/rounds/round-<round_id>/worker.json` and root compatibility copy `.agent-surface/workflows/<run_id>/worker.json` using temp-file-and-rename. Copy `boss.workflow.run_id` into `workflow.run_id`, set `worker` and `workflow.owner` to the dispatched role (`dev-feature`, `dev-fix`, `dev-refactor`, `dev-chore`, or `workflow-worker`), and set `workflow.next_skill = "workflow-reviewer"`.
 3. Before handing off to `workflow-reviewer`, advance the ledger with:
    `agent-surface workflow apply --role <worker-role> --run <run_id> --artifact .agent-surface/workflows/<run_id>/worker.json`
-   Never hand-edit `run.json`, `events.ndjson`, or `current.json`. If the `agent-surface` CLI (`/workflow-orchestrator`) is absent, write the artifacts, skip `apply`, and report the ledger as not advanced.
+   Never hand-edit `run.json`, `events.ndjson`, or `current.json`. If the `agent-surface` CLI (see `workflow-orchestrator` in Grimoire) is absent, write the artifacts, skip `apply`, and report the ledger as not advanced.
 4. Modify only this round's worker artifacts and evidence files; never edit, repair, or truncate other role files. Do not commit unless the user explicitly asks.
 
 In chat, report concisely without dumping JSON:

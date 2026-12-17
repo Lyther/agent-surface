@@ -1,6 +1,5 @@
 ---
 name: verify-readiness
-phase: verify
 description: "Certify or reject high-level readiness claims (production-ready, release-ready, E2E passed, shipped artifact proof) against an explicit matrix, clean-room checks, and severity gate."
 ---
 

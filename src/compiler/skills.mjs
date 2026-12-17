@@ -22,15 +22,50 @@ export function insideRepo(dir) {
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
+// Private operator skills are intentionally excluded from Git and npm, while a maintainer checkout
+// may distribute its local copies under `--category private`. Each overlay declares its exact
+// companion payload narrowly so unrelated local notes, drafts, or editor files are never opened or copied.
+export const localSkillOverlayCompanions = new Map([
+  ["skills/ops-server/SKILL.md", new Set()],
+  ["skills/ops-swarm/SKILL.md", new Set([
+    "references/report-template.md",
+    "references/runtime-catalog.md",
+    "references/runtime-launch.md",
+  ])],
+]);
+export const localSkillOverlays = new Set(localSkillOverlayCompanions.keys());
+
 export async function readSkills() {
-  return readSkillsUnder(path.join(root, "skills"), { filterIgnored: true });
+  return readSkillsUnder(path.join(root, "skills"), { filterIgnored: true, allowLocalOverlays: true });
 }
 
 export async function readPackSkills(packSkillRoot = path.join(root, "mcps", "grimoire", "skills")) {
   return readSkillsUnder(packSkillRoot, { filterIgnored: insideRepo(packSkillRoot) });
 }
 
-async function readSkillsUnder(skillRoot, { filterIgnored = false } = {}) {
+async function readDeclaredOverlayResources(directory, declaredPaths) {
+  const resources = [];
+  for (const resourcePath of [...declaredPaths].sort()) {
+    const file = path.join(directory, ...resourcePath.split("/"));
+    let text;
+    try {
+      text = await readFile(file, "utf8");
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    resources.push({
+      file,
+      relativePath: relative(file),
+      resourcePath,
+      text,
+      executable: ((await stat(file)).mode & 0o111) !== 0,
+    });
+  }
+  return resources;
+}
+
+async function readSkillsUnder(skillRoot, { filterIgnored = false, allowLocalOverlays = false } = {}) {
   const skills = [];
 
   let directories;
@@ -49,7 +84,10 @@ async function readSkillsUnder(skillRoot, { filterIgnored = false } = {}) {
 
   for (const directory of directories) {
     const file = path.join(directory, "SKILL.md");
-    if (filterIgnored && (ignored.has(`${toRepoPosix(directory)}/`) || ignored.has(toRepoPosix(file)))) {
+    const relDir = `${toRepoPosix(directory)}/`;
+    const relFile = toRepoPosix(file);
+    const isLocalOverlay = allowLocalOverlays && localSkillOverlays.has(relFile);
+    if (filterIgnored && !isLocalOverlay && (ignored.has(relDir) || ignored.has(relFile))) {
       continue;
     }
     let text;
@@ -59,7 +97,10 @@ async function readSkillsUnder(skillRoot, { filterIgnored = false } = {}) {
       if (error.code === "ENOENT") continue;
       throw error;
     }
-    skills.push({ ...parseSkill(file, text), resources: await readSkillResources(directory, file, { filterIgnored }) });
+    const resources = isLocalOverlay
+      ? await readDeclaredOverlayResources(directory, localSkillOverlayCompanions.get(relFile))
+      : await readSkillResources(directory, file, { filterIgnored });
+    skills.push({ ...parseSkill(file, text), resources });
   }
 
   return skills.sort((left, right) => left.name.localeCompare(right.name));

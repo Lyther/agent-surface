@@ -62,4 +62,4 @@ Stop once the evidence answers the requested depth. `inspect` allows reads, `rg`
 ```
 Include `## 7 / 30 / 90 Day Plan` only when planning or executive audience asks for a time-phased roadmap.
 
-Use specialist commands/skills for deep dives (`/arch-roadmap`, `qa-review`, `verify-performance`, `/ops-prune`, `/ops-docs`, `/ops-deps`); a document meant to travel outside the repository goes to `/ops-docs`, and an authorized security engagement report to `/ops-pentest-report`.
+Use specialist commands/skills for deep dives (`/arch-roadmap`, `qa-review`, `verify-performance`, `/ops-instruction-prune`, `/ops-docs`, `/ops-deps`); a document meant to travel outside the repository goes to `/ops-docs`, and an authorized security engagement report to `ops-pentest-report` (Grimoire `agent-surface-specialists:ops-pentest-report`).

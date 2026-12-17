@@ -1,7 +1,10 @@
 node_modules/
+node_modules.prev/
 dist/
+dist-test/
 dist.next/
 dist.prev/
+.npm-stage/
 .DS_Store
 *.log
 !evals/tests/fixtures/*/agent/skill-opens.log

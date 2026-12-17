@@ -213,3 +213,42 @@ taught us beyond these documents is in `lkml-lessons.md`.
   (`Documentation/ABI/`, `kernel-parameters.rst`, `MODULE_PARM_DESC()`); never break user-space ABI.
   [submit-checklist; 4.Coding]
 - New files start with an SPDX line; modules declare `MODULE_LICENSE()`. [license-rules]
+
+## UAPI, ioctls and syscalls (`botching-up-ioctls.rst`, `adding-syscalls.rst`)
+
+- Use only fixed-width types (`__u8`, `__u16`, `__u32`, `__u64`, `__s*`) in `include/uapi/`; align
+  64-bit integers with `__aligned_u64` so 32-bit x86 and 64-bit x86_64 agree on struct offsets
+  without needing a `compat_ioctl` translation layer. No pointers embedded in ioctl structs (use
+  `__aligned_u64` cast via `u64_to_user_ptr()`). [botching-up-ioctls]
+- Eliminate implicit compiler padding holes (verify with `pahole`); make all padding explicit
+  (`__u8 pad[N]` or `__u32 reserved`) and **reject nonzero values with `-EINVAL` on entry**, and
+  reject unknown flag bits (`if (flags & ~ KNOWN_FLAGS) return -EINVAL;`), or future kernels can
+  never safely assign meaning to those bits. Zero the entire kernel struct (`memset`) before
+  `copy_to_user` so stack padding bytes never leak. [botching-up-ioctls; adding-syscalls]
+- User-space API changes CC `linux-api@vger.kernel.org` and document new interfaces under
+  `Documentation/ABI/` or man-pages. Never break existing user-space ABI/behavior ("WE DO NOT BREAK
+  USERSPACE"). [submitting-patches; adding-syscalls]
+
+## Language, types and portability (`programming-language.rst`, `printk-formats.rst`)
+
+- The kernel compiles as GNU C11 (`-std=gnu11`). Never use floating-point or SIMD types/instructions
+  in kernel code without explicit architecture FPU guards (`kernel_fpu_begin()`/`end()` and Kconfig
+  dependencies). [programming-language]
+- Never divide or modulo `u64`/`s64` with `/` or `%` directly: 32-bit architectures fail linking
+  with undefined `__udivdi3`. Use `<linux/math64.h>` (`div_u64`, `div64_u64`, `do_div`,
+  `DIV_ROUND_UP_ULL`). Keep stack frames below `-Wframe-larger-than` limits (`< 1024` bytes).
+  [coding-style; submit-checklist]
+- Match exact `printk` format specifiers: `%zu`/`%zd` for `size_t`/`ssize_t`, `%pap`/`%pad` for
+  `phys_addr_t`/`dma_addr_t`, `%pe` for symbolic `ERR_PTR` names, never raw unhashed `%px` in
+  normal logs. [core-api/printk-formats]
+
+## Other major subsystem trees (`maintainer-tip.rst`; `mm` workflow)
+
+- **tip tree (`arch/x86`, `kernel/sched`, `kernel/locking`, `kernel/irq`, `kernel/time`)**:
+  Subject prefix uses specific area (`x86/mm:`, `locking/mutex:`, `sched/fair:`) followed by a
+  **Capitalized** imperative sentence (`locking/rwsem: Prevent ...` — unlike netdev/wireless
+  lowercase!). Changelogs follow strict problem -> root cause -> solution narrative; no `typedef`s;
+  explicit hardware/CPU state context required. [maintainer-tip]
+- **mm tree (Andrew Morton)**: target `mm-hotfixes-unstable` for urgent regressions/bug fixes with
+  concrete user-visible impact (oops, hang, leak, regression) and `mm-unstable` (`mm-new`) for
+  cleanups, refactorings, and non-urgent work. Quantify memory/performance effects with real data.

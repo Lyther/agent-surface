@@ -1,5 +1,5 @@
 ---
-name: ops-prune
+name: ops-instruction-prune
 phase: improve
 description: "Audit unstructured agent-facing text (skills, commands, references, architecture/spec docs; optional project-local AGENTS.md/rules), move enforceable claims into code/lints/tests, and gate cuts with blinded ablation."
 ---

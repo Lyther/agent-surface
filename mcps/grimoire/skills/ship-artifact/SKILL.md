@@ -1,10 +1,11 @@
 ---
 name: ship-artifact
-phase: ship
 description: "Use when packaging immutable release artifacts, container images, checksums, SBOMs, or provenance manifests."
 ---
 
 ## Objective
+
+**Authorization Boundary**: Consulting this playbook via Grimoire never authorizes pushing container images, publishing packages, signing/attesting releases, or mutating remote registries—execute outward-facing publication or signing actions only when the user's request explicitly asks for them (`rules/hitl.md`).
 
 Turn code into a portable artifact that records its exact repo, full Git commit, builder, and build time; ships the smallest practical runtime; and carries digests, checksums, signatures, SBOM, and provenance that a consumer can verify independently. Never promote an unsigned, unscanned, or unverifiable artifact. Claim "same source, same artifact" only after pinning inputs and comparing repeated builds.
 

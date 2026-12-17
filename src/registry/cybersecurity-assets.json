@@ -1,9 +1,7 @@
 {
   "category": "cybersecurity",
   "skills": [],
-  "commands": [
-    "ops-pentest-report"
-  ],
+  "commands": [],
   "subagents": [],
   "services": [
     "fenjing",

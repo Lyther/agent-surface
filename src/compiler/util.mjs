@@ -1,5 +1,4 @@
-// Foundational primitives shared across the compiler. No module-global state, so any
-// other module can import these without coupling back into agent-surface.mjs.
+// Foundational path, hash, CLI argument, and JSON helpers with no module-global state.
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import path from "node:path";
@@ -29,8 +28,7 @@ export async function exists(file) {
   }
 }
 
-// What a command was given, in order: options, the values that follow their flags, and the words that
-// are neither. A value follows its flag even when it starts with `-`, and `--` is an option like any other.
+// Tokenize raw argv into ordered flag/value and positional tokens.
 function givenArgs(args, { values = [] }) {
   const given = [];
   for (let index = 0; index < args.length; index += 1) {
@@ -49,9 +47,7 @@ export function helpRequested(args, spec = {}) {
   return givenArgs(args, spec).some(({ kind, arg }) => kind === "option" && (arg === "--help" || arg === "-h"));
 }
 
-// Rejects the first argument the command would not read: an unknown option, a word after its
-// subcommand, or a one-value option given again. An option takes one value, so `--target a b` and
-// `--target a --target b` each read `a` alone where the option is not a list.
+// Validate parsed tokens against a command's allowed options and arity.
 export function rejectUnknownArgs(command, args, spec = {}) {
   const { values = [], switches = [], lists = [] } = spec;
   const given = givenArgs(args, spec);
@@ -89,9 +85,7 @@ export function argValues(args, name) {
   return values;
 }
 
-// Every comma-separated value given to the named list options, in order. A value that names nothing
-// (`""`, `,`) fails instead of reading as the option left out: `--category ""` would otherwise run the
-// general install, which removes the opt-in categories installed earlier.
+// Parse repeatable or comma-separated flag values, failing on empty values.
 export function splitArgValues(args, ...names) {
   return names.flatMap((name) => argValues(args, name).flatMap((value) => {
     const tokens = value.split(",").map((token) => token.trim()).filter(Boolean);

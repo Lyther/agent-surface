@@ -33,24 +33,28 @@ export function gitValue(args) {
   return result.stdout.trim() || null;
 }
 
-export function gitIgnoredPaths(paths) {
-  if (paths.length === 0) return new Set();
+let cachedRepoRootMatch;
+
+function isRepoRoot() {
+  if (cachedRepoRootMatch !== undefined) return cachedRepoRootMatch;
   const topLevel = spawnSync("git", ["rev-parse", "--show-toplevel"], {
     cwd: root,
     encoding: "utf8",
   });
-  if (topLevel.status !== 0) return new Set();
-  let topReal;
-  let rootReal;
+  if (topLevel.status !== 0) {
+    cachedRepoRootMatch = false;
+    return false;
+  }
   try {
-    topReal = realpathSync(topLevel.stdout.trim());
-    rootReal = realpathSync(root);
+    cachedRepoRootMatch = realpathSync(topLevel.stdout.trim()) === realpathSync(root);
   } catch {
-    return new Set();
+    cachedRepoRootMatch = false;
   }
-  if (topReal !== rootReal) {
-    return new Set();
-  }
+  return cachedRepoRootMatch;
+}
+
+export function gitIgnoredPaths(paths) {
+  if (paths.length === 0 || !isRepoRoot()) return new Set();
   const result = spawnSync("git", ["check-ignore", "--stdin", "-z"], {
     cwd: root,
     encoding: "utf8",

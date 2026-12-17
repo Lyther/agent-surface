@@ -1,65 +1,107 @@
 ---
 name: qa-review
-description: "Use when reviewing an existing diff, PR, or set of changed files before merge or handoff. Do NOT use for multi-hop adversarial security/taint tracing (qa-trace), test-suite discrimination audits alone (verify-test), or whole-product release sign-off (/verify-readiness)."
+description: "Use when reviewing or auditing a diff, PR, changed file set, directory/module, or entire repository for requirement completion, bugs, security flaws, architecture/design soundness, and code taste."
 ---
 
 ## Objective
 
-Review like the maintainer who will inherit the code: stop wrong, unproven, unreviewable, or scope-confused changes. Be direct and precise; no praise padding. Report defects against the stated task, each shown by a failing input, a broken requirement, or a violated contract; a suggestion that adds a requirement, guard, test, or follow-up is a non-blocking note, never an approval condition.
+Review like the maintainer who inherits every regression and 3 AM page: stop broken, incomplete, over-engineered, or premise-flawed code without drowning valid work in false-positive nitpicks. Zero praise padding.
 
-## Input & Scope
+Every review must answer four distinct questions:
 
-- Target: file, directory, or diff; Focus: `security`, `logic`, `config`, `quality`, `perf`, `tests`, `docs`, `deps`, or `all`.
-- Classify every non-ignored path in the target/diff as in scope (including config, IaC, CI, scripts, docs, manifests, tests, migrations). Skip build/cache/vendor directories (`node_modules/`, `vendor/`, `.venv/`, `dist/`, `build/`, `target/`, `.git/`, `*.min.*`, `.terraform/`) unless inspecting anomaly risk specifically in scope.
+1. **Fulfillment**: Are all promised features, edge behaviors, and sibling call sites genuinely wired end-to-end, or partially stubbed?
+2. **Defects**: What reachable inputs, state transitions, races, or trust-boundary crossings break correctness, security, or existing contracts?
+3. **Good Taste & Optimization**: Are core data structures clean enough that control flow stays simple? What indirection, duplication, or hot-path waste can be deleted or tightened?
+4. **Premise & Architecture**: Is the underlying design right, or is the code patching symptoms of a broken abstraction / locking in the wrong interface?
 
-## Passes
+**Orthogonal Verdict Principle**: Keep *merge-blocking defects* separate from *design, taste, and optimization advice*. Working code that honors every stated requirement and contract is NOT rejected over refactoring preferences or hypothetical hardening—unless a design flaw itself violates a requirement or locks in an unsafe/incompatible external contract.
 
-Without a narrow focus, always run `logic` and `tests`; add `security` when changing parsing, auth, secrets, paths, permissions, or network; add others when touched. Order: patch -> security -> logic -> config -> quality -> perf -> tests -> docs -> deps.
+## Reviewer Independence & Deterministic Gates
 
-### Patch
-- Description names a real problem and impact; patch fixes root cause on the real path (error paths, races, ordering, lifetime, retries, partial writes), plus sibling call sites and alternate entry points.
-- Touched contracts stay compatible (API/ABI/UAPI, wire, schema, storage, CLI, config, permissions, output) or migration is scoped/documented.
-- One logical change per patch; design is the smallest invariant-preserving fix (flag clever/global/speculative hacks).
-- **Adversarial test check**: reject relaxed assertions, deleted negative cases, new skips, "test mode" switches, or unjustified substitutes (`rules/test.md`).
-- **Kernel diffs**: for Linux kernel trees/patches, use the `lint-kernel` skill for checkpatch/sparse/locking/UAPI/DCO rules.
+- **Cold Review Isolation**: If this session authored or planned the code, delegate review passes to fresh zero-history subagents via host delegation under session model/permission defaults (`rules/tool.md`) unless the user explicitly requested cross-family review. When delegation is unavailable, run an explicit sequential cold-check pass and disclose the lack of independence. Give reviewers *only* the original user request, mid-session user corrections, settled contract decisions, target scope/diff, deterministic gate output, and repo rules—never the author's reasoning trace, narrative excuses, or preferred verdict.
+- **Deterministic Gates & Executable Probes First**: When shell access exists, run fast non-mutating checks first (`git status`/`git diff --cached`/`git diff`, build/typecheck, format/lint dry-run, targeted tests, `npm audit`, `pip-audit`, `cargo audit`, and native `lint-kernel` for Linux kernel trees or `lint-*` from Grimoire), plus fast read-only executable probes when a behavior can be exercised directly. Feed real tool output into the review instead of guessing by eye; report unrun checks honestly and never imply skipped checks passed.
 
-### Security
-- No secrets/PII in code, config, or logs; validate untrusted input server-side with allow-lists; context-aware output encoding.
-- Guard SQL/command/path/template/NoSQL/LDAP injection and SSRF (allow-lists + metadata block).
-- Auth/crypto: CSPRNG tokens, secure cookie flags, generic auth errors, server-side authorization on every resource (no IDOR), verified JWT alg/sig/exp, no MD5/SHA-1/DES/RC4/ECB or reused nonces, strong password hashes (`bcrypt`/`scrypt`/`argon2`), no untrusted deserialization. Actions pinned to SHA; images to digests.
+## Scope & Execution Modes
 
-### Logic & Config & Quality & Perf
-- **Logic**: edge cases (empty, boundary, overflow, off-by-one), races/TOCTOU, complete state transitions, explicit error handling (`rules/code.md`), behavior when deps fail.
-- **Config**: minimal non-root Dockerfiles with `.dockerignore`; least-privilege CI without `pull_request_target` + PR checkout; locked/encrypted IaC; non-blocking reversible migrations (`ops-db-migrate` in Grimoire).
-- **Quality & Toolchain**: check against repo language conventions (`rules/code.md`); run repo format/lint/type checks if shell access exists (`SHOULD-FIX` on drift; fetch `lint-*` in Grimoire for deep toolchain baselines). Flag duplicated logic and dead/commented code.
-- **Perf & Deps**: N+1 queries, missing indexes/timeouts, unbounded collections/allocations, lock contention/blocking async, quadratic paths; pinned lockfiles and real `npm audit`/`pip audit`/`cargo audit` output when shell access exists.
+Classify every non-ignored path in the target/diff as in scope (source, config, IaC, CI, scripts, manifests, migrations, tests, docs). Skip generated/vendor paths (`node_modules/`, `vendor/`, `.venv/`, `dist/`, `build/`, `target/`, `.git/`, `*.min.*`, `.terraform/`) unless explicitly auditing dependency/build anomalies.
 
-### Tests & Docs
-- Critical paths, edge cases, and failure paths covered by independent, isolated assertions; docs/README/changelog match real behavior.
+Select the execution mode by boundary and contract risk rather than raw file count alone (use the higher mode whenever risk demands it):
 
-## Severity & Rounds
+- **Single-Pass**: Self-contained edits (even across several files, e.g., mechanical renames or localized module updates) that do not alter external/public contracts, auth/security boundaries, concurrency/locking, or persisted schemas/migrations. Run one cold pass: check deliverables -> hunt defects -> self-disprove reachability -> assess data shapes & taste. Read `references/domain-heuristics.md` when touching auth, parsing, concurrency, crypto, CI, or migrations.
+- **Multi-Lens**: Changes modifying external/public contracts, auth/security, concurrency/state lifecycles, persistence/migrations, or coupled cross-subsystem invariants (when a full-repo audit is not requested). Read `references/subagent-lenses.md` and `references/domain-heuristics.md`. Run parallel cold subagents for **(1) Spec + Defect Hunting** and **(2) Architecture & Good-Taste Critique**, then run the **Skeptic Disprover** pass before synthesizing.
+- **Full Audit (Manifest Ledger)**: Large multi-subsystem diffs, directory audits, or whole-repository sign-off. Read both `references/subagent-lenses.md` and `references/domain-heuristics.md` and enforce the **Manifest Ledger Protocol** below.
 
-| Level | Meaning | Verdict |
+### Manifest Ledger Protocol (Mandatory for Full Audit / Whole-Repo)
+
+Never skim a handful of files or `grep` keywords and claim full coverage:
+
+1. **Build Manifest**: Deterministically enumerate all in-scope files and exact line counts (`manifest_files: [{path, total_lines}]`) before reading code.
+2. **Cohesive Sharding**: Partition `manifest_files` into non-overlapping cohesive module/subsystem shards sized to available context and runtime budget (keeping coupled types/interfaces with their implementations), plus one **Cross-Boundary Pass** covering public entrypoints, shared schemas/contracts, auth/config middleware, and build/CI files.
+3. **Line-Span Coverage Gate**: Each shard subagent reads its assigned files completely (or declared chunk spans for huge files) and returns `inspected_files: [{path, lines_read, total_lines}]`. For every file in `manifest_files`, subtract `union(lines_read)` from `1..total_lines` and dispatch follow-up passes until no unread spans remain. List any remaining unread ranges as `{path}:{start}-{end}` under `Uninspected Scope`—never claim full-scope sign-off while unread spans remain.
+
+## Falsification & Severity Gate
+
+Treat every candidate bug from discovery passes as an *unproven hypothesis* until verified against the real call graph, upstream guards, and trust boundaries (`Entrypoint -> Path -> Concrete Trigger -> Violated Contract`).
+
+Establish the supported caller contract for the reviewed component: documented library APIs, package exports intended for external/consumer modules, SDK methods, and registered callbacks/hooks **are** real entrypoints without requiring a colocated HTTP server or CLI app (whereas test-only or package-private composition helpers are evaluated through their real callers). Score proven violations of the component's own contract directly; state additional blast radius that depends on an unverified downstream deployment conditionally rather than downgrading a proven component-contract defect.
+
+| Level | Criteria | Verdict Impact |
 |---|---|---|
-| 🔴 REJECT-BLOCKING | security vulnerability, correctness/data-loss bug, broken contract, test sabotage, committed secret | any one rejects |
-| 🟡 SHOULD-FIX | smell, missing error handling, config/lint drift, or test gap without a demonstrated failure | author fixes or declines cleanly |
-| 🔵 NIT | style, naming, minor docs | never blocks |
+| 🔴 `REJECT-BLOCKING` | Reachable security vulnerability; correctness, crash, deadlock, or data-loss bug; missing/stubbed promised deliverable; broken backward contract (API/ABI/UAPI, wire, schema, storage, CLI, config, permissions) without scoped migration; committed secret; test sabotage (`rules/test.md`); or foundational design flaw locking in a broken/unsafe public contract. **Must include all 3 proof elements: reachable entrypoint + concrete trigger + violated guarantee.** | Any one valid 🔴 rejects |
+| 🟡 `SHOULD-FIX` | Concrete code smell, missing error context/timeout, config/lint/convention drift (`rules/code.md`), fragile coupling, meaningful test gap without a demonstrated failure on stated requirements, or high-leverage simplification/perf fix. | Author fixes or declines cleanly; does not block |
+| 🔵 `NIT` | Naming, local readability, minor docs/comments. | Never blocks |
+| ⚪ `UNVERIFIED` | Plausible runtime, concurrency, or environment hazard depending on external deployment state not provable from repo code or local checks. | Surfaced for human confirmation; never blocks |
 
-Track rounds concisely when iterating. From round 2, inspect the live diff independently rather than blocking on missing prior metadata, and report `delta` (`fixed | open | regressed`) against prior IDs (`F001`, …). Escalate remaining 🔴 items with failing inputs to the user if rework stops converging or repeats the same unresolved defect.
+### Lead Pushback & Anti-Overreach Rules
 
-## Output
+Your job as Lead Reviewer includes **killing false positives and reviewer overreach**. Downgrade or drop candidate findings that hit any of these traps:
 
-Write each finding as one evidence-backed chain (`defect -> impact -> specific fix`):
+1. **Unreachable or Guarded Upstream**: Invariants already enforced by static types, schema parsers, middleware, or all live callers along the call graph -> `DROP`.
+2. **No Trust-Boundary Crossing**: "Injection", permissive flags, or non-crypto checksums inside unit tests, local build scripts, or trusted operator-only startup configs where untrusted input cannot reach -> `DROP` (or 🔵 if confusing).
+3. **Speculative Future Drift**: Claims hinging on *"if someone later modifies X"* or *"at 100x traffic"* when current contracts and scope hold -> cap at 🔵 or `Design & Optimization`, never 🔴.
+4. **Scope Creep as Defect**: Demands for unrequested features, extra caching/metrics, or redundant inner-function validation behind an already-validated boundary -> `DROP` or 🔵.
+5. **Working Code with Ugly Style**: Verbose branches or suboptimal abstractions that still satisfy every behavioral contract -> put in `Design, Good Taste & Optimization` (or 🟡), never 🔴.
+
+## Multi-Round Iteration
+
+From Round 2 onward:
+
+- Inspect the live diff/tree directly rather than blocking on missing prior review state.
+- Track prior IDs (`F001`, …) as `fixed | open | regressed`, and inspect newly added fix code for secondary regressions or test-weakening shortcuts.
+- Challenge closure claims: for each material fix, verify what existing checks prove versus leave unexercised, replay the original failing input or a fast counterexample probe when available, and check adjacent transition, compatibility, and failure paths most likely to invalidate the fix. Distinguish working code from a weak regression test that passes on broken behavior (use `verify-test` when deeper fault-discrimination auditing is needed).
+- Do not change severity without new evidence, a changed requirement, or a change in reachable behavior; when severity changes, state the new evidence.
+- If rework fails to converge or repeats the same unresolved 🔴 defect, escalate directly to the user with the minimal failing input.
+
+## Output Format
 
 ```markdown
 ## qa-review Round {N} — {ACCEPTED | REJECTED}
-Scope: {files, count} · Passes: {domains} · Summary: {one line}
+Scope: {target · X/Y files inspected · LOC · Mode: Single-Pass|Multi-Lens|Full-Audit} · Gates: {executed checks; skipped checks}
+Summary: {1-2 direct sentences on merge verdict and architectural health; if REJECTED, state whether due to confirmed 🔴 defects, missing required real-path verification evidence, or both}
 
-### 🔴 REJECT-BLOCKING
-- [F001] {file}:{line} {defect, impact, fix}
-### 🟡 SHOULD-FIX
-### 🔵 NIT
-### Delta (round 2+): | ID | Prior finding | Status | Notes |
+### 1. Deliverable & Contract Audit
+- [{VERIFIED | PARTIAL | MISSING}] {promised requirement or touched contract} — `{code anchor}` / `{test anchor}` {or specific gap}
+
+### 2. Defects
+#### 🔴 REJECT-BLOCKING
+- [F001] `{file}:{line}` — **{short defect title}**
+  - Proof: `{entrypoint}` -> `{trace / missing guard}` -> `{concrete failing input or state}`
+  - Impact: {broken requirement, contract, or security boundary}
+  - Fix: {smallest invariant-preserving change}
+
+#### 🟡 SHOULD-FIX
+- [F002] `{file}:{line}` — {defect -> concrete consequence -> specific fix}
+
+#### 🔵 NIT / ⚪ UNVERIFIED
+- [F003] `{file}:{line}` — {concise note or external runtime assumption to confirm}
+
+### 3. Design, Good Taste & Optimization
+- **Premise & Architecture**: {whether the underlying abstraction/design is sound; boundary leaks, wrong premise, or structural debt}
+- **Data Shapes & Simplification**: {how reshaping types/structs/state removes special cases, indirection, or dead wrappers}
+- **Performance & Operational Leverage**: {material algorithmic, allocation, I/O, lock, or query improvements}
+
+### 4. Coverage & Falsification Ledger
+- **Dropped Hypotheses**: {count} disproved ({brief reasons, e.g., "2 guarded at API parser, 1 unreachable helper"})
+- **Uninspected Scope**: `none` {or explicit `{path}:{start}-{end}` unread spans / uninspected paths}
+- **Delta (Round 2+)**: | ID | Prior Finding | Status | Notes |
 ```
-
-Report unrun tool-gated checks honestly; never pretend skipped checks ran.

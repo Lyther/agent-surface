@@ -4,9 +4,10 @@
 import { existsSync, statSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import {
-  LIMITS, type FileGetResult, type GetResult, type ListResult, type SearchResult, type StatusError,
+  LIMITS, SLUG_RE, type FileEntry, type FileManifestEntry, type GetArgs, type GetResult, type SearchArgs,
+  type SearchResult, type SkillHit, type StatusError, type WindowSlice,
 } from "./contract.js";
-import { CATEGORY_ALIASES, SCHEMA_VERSION, decId, rowToFull, rowToHit, rowToRef, type SkillRow } from "./model.js";
+import { CATEGORY_ALIASES, SCHEMA_VERSION, decId, rowToFull, rowToHit, type HitRow, type SkillRow } from "./model.js";
 import { resolvePaths, type GrimoirePaths } from "./namespace.js";
 
 const REBUILD = "run: npm run install:grimoire";
@@ -20,20 +21,6 @@ const FILLER = new Set(["a", "an", "the", "and", "or", "for", "to", "of", "in", 
 // "out" and "off" stay searchable on purpose: dropping them collapses a spaced technique name
 // such as "out of band" or "off by one" to one weak word, and both appear in indexed skills.
 
-// Quote each token so user text can never be FTS5 query syntax; "" matches nothing safely.
-// Terms are OR-ed, not AND-ed: FTS5 reads space-separated terms as a conjunction, which
-// discards a relevant skill the moment a caller adds one word its text happens to lack
-// ("configure tls 1.3 for a service" lost the TLS skill on "service"). Weighted BM25 then orders
-// the candidates by each matched term's rarity and frequency, document length and column, not by
-// how many terms matched: an unmatched term adds nothing to a skill's score and no longer
-// excludes it, though it can lift other skills that contain it. The trade is deliberate: a query about an uncovered topic now returns its best
-// lexical matches rather than nothing, so a caller must judge a hit's summary against its own
-// task. Nothing is padded — a query whose every term is absent from the index still matches no
-// row.
-// Whitespace and the separators written between alternatives ("tls/ssl", "xss,csrf") split
-// terms, so each alternative is a candidate on its own. "." and "-" do not split: inside a
-// term they join a version, CVE ID or compound name, which the tokenizer then matches as an
-// adjacent phrase ("1.3", "cve-2021-44228").
 const TERM_SPLIT = /[\s/,;|]+/;
 // An all-caps word is a name, not filler, even when its lowercase form is: "CAN" bus, "IT" forensics.
 const isFiller = (t: string): boolean =>
@@ -47,10 +34,72 @@ export const ftsQuery = (q: string): string => {
 
 const encodeCursor = (id: string): string => Buffer.from(id, "utf8").toString("base64url");
 function decodeCursor(c: string): string | null {
-  try {
-    const s = Buffer.from(c, "base64url").toString("utf8");
-    return s.length ? s : null;
-  } catch { return null; }
+  if (!c || !/^[A-Za-z0-9_-]+$/.test(c)) return null;
+  const decoded = Buffer.from(c, "base64url").toString("utf8");
+  if (!decoded || encodeCursor(decoded) !== c || !decId(decoded)) return null;
+  return decoded;
+}
+
+// Keep serialized hit pages strictly inside BROWSE_MAX_BYTES so clients with ~12 KB MCP tool budgets
+// never middle-truncate results and silently drop entries before nextCursor. Measures the exact JSON
+// envelope + encoded nextCursor for each candidate page, and always emits at least one complete hit
+// so pagination is guaranteed to make forward progress.
+function fitHitsBudget(candidates: readonly SkillHit[], maxCount: number, allowCursor: boolean): SkillHit[] {
+  const page: SkillHit[] = [];
+  const capCount = Math.max(1, Math.min(maxCount, LIMITS.K_MAX));
+  const baseOverhead = Buffer.byteLength('{"status":"ok","hits":[]}', "utf8");
+  let hitsBytes = 0;
+  for (let i = 0; i < candidates.length && page.length < capCount; i++) {
+    const hit = candidates[i]!;
+    const itemBytes = Buffer.byteLength(JSON.stringify(hit), "utf8") + (page.length > 0 ? 1 : 0);
+    const nextCount = page.length + 1;
+    const willHaveCursor = allowCursor && candidates.length > nextCount;
+    const cursorBytes = willHaveCursor
+      ? Buffer.byteLength(`,"nextCursor":${JSON.stringify(encodeCursor(hit.id))}`, "utf8")
+      : 0;
+    if (page.length > 0 && baseOverhead + hitsBytes + itemBytes + cursorBytes > LIMITS.BROWSE_MAX_BYTES) break;
+    page.push(hit);
+    hitsBytes += itemBytes;
+  }
+  return page;
+}
+
+function fitManifestBudget(
+  entries: readonly FileManifestEntry[],
+  startIndex: number,
+  maxBytes: number,
+): { files: FileManifestEntry[]; nextFilesOffset?: number } {
+  const files: FileManifestEntry[] = [];
+  let usedBytes = 2; // []
+  for (let i = startIndex; i < entries.length; i++) {
+    const entry = entries[i]!;
+    const itemBytes = Buffer.byteLength(JSON.stringify(entry), "utf8") + (files.length > 0 ? 1 : 0);
+    if (files.length > 0 && usedBytes + itemBytes > maxBytes) {
+      return { files, nextFilesOffset: i };
+    }
+    files.push(entry);
+    usedBytes += itemBytes;
+  }
+  return { files };
+}
+
+function sliceUtf8(content: string, offset: number): Omit<WindowSlice, "id" | "path"> | StatusError {
+  const buf = Buffer.from(content, "utf8");
+  if (!Number.isInteger(offset) || offset < 0 || offset > buf.length || (offset < buf.length && (buf[offset]! & 0xc0) === 0x80)) {
+    return { status: "INVALID_INPUT", hint: "offset must start on a valid UTF-8 character boundary within the content" };
+  }
+  let end = Math.min(offset + LIMITS.WINDOW_BYTES, buf.length);
+  while (end < buf.length && (buf[end]! & 0xc0) === 0x80) end--;
+  if (end === offset && offset < buf.length) {
+    end = offset + 1;
+    while (end < buf.length && (buf[end]! & 0xc0) === 0x80) end++;
+  }
+  return {
+    size: buf.length,
+    offset,
+    content: buf.subarray(offset, end).toString("utf8"),
+    ...(end < buf.length ? { nextOffset: end } : {}),
+  };
 }
 
 export class Store {
@@ -109,59 +158,221 @@ export class Store {
     return this._db ?? { status: "INDEX_STALE", hint: `index unreadable; ${REBUILD}` };
   }
 
-  search(query: string, k: number = LIMITS.K_DEFAULT): SearchResult {
-    const db = this.readyDb();
-    if ("status" in db) return db;
-    const rows = db.prepare(
-      `SELECT s.id, s.pack, s.name, s.description, -bm25(skills_fts, 10.0, 5.0, 1.0) AS score
-       FROM skills_fts JOIN skills s ON s.rowid = skills_fts.rowid
-       WHERE skills_fts MATCH ? ORDER BY score DESC LIMIT ?`,
-    ).all(ftsQuery(query), k) as unknown as (Pick<SkillRow, "id" | "pack" | "name" | "description"> & { score: number })[];
-    return { status: "ok", hits: rows.map((r) => rowToHit(r, r.score)) };
-  }
-
-  list(category?: string, cursor?: string): ListResult {
-    const db = this.readyDb();
-    if ("status" in db) return db;
-    let after = "";
-    if (cursor !== undefined) {
-      const d = decodeCursor(cursor);
-      if (d === null) return { status: "INVALID_INPUT", hint: "cursor is not a valid grimoire_list cursor" };
-      after = d;
+  private resolveSkillId(db: DatabaseSync, idOrName: string): { id: string } | StatusError {
+    if (idOrName.includes(":")) {
+      if (!decId(idOrName)) return { status: "INVALID_INPUT", hint: 'id must be "<skillName>" or "<pack>:<skillName>"' };
+      const exact = db.prepare("SELECT id FROM skills WHERE id=?").get(idOrName) as { id: string } | undefined;
+      if (!exact) return { status: "NOT_FOUND", hint: "unknown skill id" };
+      return exact;
     }
-    const mappedCategory = category === undefined ? undefined : (CATEGORY_ALIASES.get(category) ?? category);
-    const rows = (mappedCategory
-      ? db.prepare("SELECT id,pack,name,description FROM skills WHERE category=? AND id>? ORDER BY id LIMIT ?").all(mappedCategory, after, LIMITS.PAGE + 1)
-      : db.prepare("SELECT id,pack,name,description FROM skills WHERE id>? ORDER BY id LIMIT ?").all(after, LIMITS.PAGE + 1)
-    ) as unknown as Pick<SkillRow, "id" | "pack" | "name" | "description">[];
-    const hasMore = rows.length > LIMITS.PAGE;
-    const page = rows.slice(0, LIMITS.PAGE);
-    const out: ListResult = { status: "ok", items: page.map(rowToRef) };
-    const last = page[page.length - 1];
-    if (hasMore && last) out.nextCursor = encodeCursor(last.id);
-    return out;
+    if (!SLUG_RE.test(idOrName)) {
+      return { status: "INVALID_INPUT", hint: 'id must be "<skillName>" or "<pack>:<skillName>"' };
+    }
+    const matches = db.prepare("SELECT id FROM skills WHERE name=? ORDER BY id").all(idOrName) as unknown as { id: string }[];
+    if (matches.length === 0) return { status: "NOT_FOUND", hint: "unknown skill id" };
+    if (matches.length > 1) {
+      return {
+        status: "INVALID_INPUT",
+        hint: `ambiguous skill name "${idOrName}"; choose one of: ${matches.map((m) => m.id).join(", ")}`,
+      };
+    }
+    return matches[0]!;
   }
 
-  get(id: string): GetResult {
+  search(args: SearchArgs = {}): SearchResult {
     const db = this.readyDb();
     if ("status" in db) return db;
-    if (!decId(id)) return { status: "INVALID_INPUT", hint: 'id must be "<pack>:<skillName>"' };
+    const requestedK = args.k ?? LIMITS.K_DEFAULT;
+    if (!Number.isInteger(requestedK) || requestedK < LIMITS.K_MIN || requestedK > LIMITS.K_MAX) {
+      return { status: "INVALID_INPUT", hint: `k must be an integer between ${LIMITS.K_MIN} and ${LIMITS.K_MAX}` };
+    }
+
+    // Browse mode when query is omitted: deterministic canonical id ordering + cursor pagination.
+    if (args.query === undefined) {
+      let after = "";
+      if (args.cursor !== undefined) {
+        const d = decodeCursor(args.cursor);
+        if (d === null) return { status: "INVALID_INPUT", hint: "cursor is not a valid grimoire_search cursor" };
+        after = d;
+      }
+      const mappedCategory = args.category === undefined ? undefined : (CATEGORY_ALIASES.get(args.category) ?? args.category);
+      const clauses = ["id > ?"];
+      const params: (string | number)[] = [after];
+      if (mappedCategory) { clauses.push("category = ?"); params.push(mappedCategory); }
+      if (args.pack) { clauses.push("pack = ?"); params.push(args.pack); }
+      params.push(requestedK + 1);
+      const rows = db.prepare(
+        `SELECT id, description FROM skills WHERE ${clauses.join(" AND ")} ORDER BY id ASC LIMIT ?`,
+      ).all(...params) as unknown as HitRow[];
+      const candidates = rows.map(rowToHit);
+      const page = fitHitsBudget(candidates, requestedK, true);
+      const hasMore = rows.length > page.length;
+      const last = page[page.length - 1];
+      return {
+        status: "ok",
+        hits: page,
+        ...(hasMore && last ? { nextCursor: encodeCursor(last.id) } : {}),
+      };
+    }
+
+    if (args.cursor !== undefined || args.category !== undefined) {
+      return { status: "INVALID_INPUT", hint: "cursor and category apply only when browsing without query" };
+    }
+
+    const fts = ftsQuery(args.query);
+    const packClause = args.pack ? "WHERE s.pack = ?" : "";
+    const params = args.pack ? [fts, fts, args.pack, requestedK] : [fts, fts, requestedK];
+    // Preserve exact SQLite FTS5 BM25 weights (20.0, 8.0, 0.25): FTS5 multiplies phrase frequency
+    // before nonlinear saturation, so scaling weights uniformly alters saturation and rankings.
+    const rows = db.prepare(
+      `WITH main AS (
+         SELECT rowid, -bm25(skills_fts, 20.0, 8.0, 0.25) AS score
+         FROM skills_fts WHERE skills_fts MATCH ?
+       ),
+       files AS (
+         SELECT rowid, -bm25(skills_files_fts) AS score
+         FROM skills_files_fts WHERE skills_files_fts MATCH ?
+       ),
+       candidates AS (
+         SELECT rowid FROM main
+         UNION
+         SELECT rowid FROM files
+       )
+       SELECT s.id, s.description,
+              CASE WHEN m.rowid IS NOT NULL THEN 1 ELSE 0 END AS main_hit,
+              CASE WHEN m.rowid IS NOT NULL THEN m.score ELSE f.score * 0.5 END AS score,
+              COALESCE(f.score, 0.0) AS file_score
+       FROM candidates c
+       JOIN skills s ON s.rowid = c.rowid
+       LEFT JOIN main m ON m.rowid = c.rowid
+       LEFT JOIN files f ON f.rowid = c.rowid
+       ${packClause}
+       ORDER BY main_hit DESC, score DESC, file_score DESC, s.id ASC
+       LIMIT ?`,
+    ).all(...params) as unknown as HitRow[];
+
+    const combined: SkillHit[] = [];
+    const seen = new Set<string>();
+    const trimmed = args.query.trim().toLowerCase();
+    if (SLUG_RE.test(trimmed)) {
+      const exactRows = (args.pack
+        ? db.prepare("SELECT id, description FROM skills WHERE name=? AND pack=? ORDER BY id").all(trimmed, args.pack)
+        : db.prepare("SELECT id, description FROM skills WHERE name=? ORDER BY id").all(trimmed)) as unknown as HitRow[];
+      if (exactRows.length === 1) {
+        const hit = rowToHit(exactRows[0]!);
+        combined.push(hit);
+        seen.add(hit.id);
+      }
+    }
+    for (const row of rows) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      combined.push(rowToHit(row));
+    }
+
+    return { status: "ok", hits: fitHitsBudget(combined, requestedK, false) };
+  }
+
+  get(args: GetArgs): GetResult {
+    const db = this.readyDb();
+    if ("status" in db) return db;
+
+    if (args.filesOffset !== undefined && (args.path !== undefined || args.paths !== undefined || args.offset !== undefined)) {
+      return { status: "INVALID_INPUT", hint: "filesOffset cannot be combined with path, paths, or offset" };
+    }
+    if (args.path !== undefined && args.paths !== undefined) {
+      return { status: "INVALID_INPUT", hint: "provide at most one of path or paths" };
+    }
+    if (args.paths !== undefined && args.offset !== undefined) {
+      return { status: "INVALID_INPUT", hint: "offset applies to a skill body or a single path, not batch paths" };
+    }
+
+    const resolved = this.resolveSkillId(db, args.id);
+    if ("status" in resolved) return resolved;
+    const id = resolved.id;
+
+    // Paginated supporting-file manifest fetch (for skills with large file trees)
+    if (args.filesOffset !== undefined) {
+      const allFiles = (db.prepare("SELECT rel_path, size FROM skill_files WHERE skill_id=? ORDER BY rel_path")
+        .all(id) as unknown as { rel_path: string; size: number }[])
+        .map((f) => ({ path: f.rel_path, size: f.size }));
+      if (!Number.isInteger(args.filesOffset) || args.filesOffset < 0 || (allFiles.length === 0 ? args.filesOffset > 0 : args.filesOffset >= allFiles.length)) {
+        return { status: "INVALID_INPUT", hint: "filesOffset out of range" };
+      }
+      if (allFiles.length === 0) {
+        return { status: "ok", id, totalFiles: 0, filesOffset: 0, files: [] };
+      }
+      const envelopeBytes = Buffer.byteLength(
+        JSON.stringify({ status: "ok", id, totalFiles: allFiles.length, filesOffset: args.filesOffset, files: [], nextFilesOffset: allFiles.length }),
+        "utf8",
+      );
+      const { files, nextFilesOffset } = fitManifestBudget(allFiles, args.filesOffset, Math.max(256, LIMITS.BROWSE_MAX_BYTES - envelopeBytes + 2));
+      return {
+        status: "ok",
+        id,
+        totalFiles: allFiles.length,
+        filesOffset: args.filesOffset,
+        files,
+        ...(nextFilesOffset !== undefined ? { nextFilesOffset } : {}),
+      };
+    }
+
+    // Batch supporting-file fetch
+    if (args.paths !== undefined) {
+      const unique = [...new Set(args.paths)];
+      if (unique.length === 0 || unique.length > LIMITS.FILE_GET_MAX_PATHS) {
+        return { status: "INVALID_INPUT", hint: `paths must list 1..${LIMITS.FILE_GET_MAX_PATHS} entries` };
+      }
+      const stmt = db.prepare("SELECT content, size FROM skill_files WHERE skill_id=? AND rel_path=?");
+      const files: FileEntry[] = [];
+      let totalBytes = 0;
+      for (const rel of unique) {
+        const row = stmt.get(id, rel) as unknown as { content: string; size: number } | undefined;
+        if (!row) return { status: "NOT_FOUND", hint: `path not in skill manifest: ${rel}; call grimoire_get first` };
+        totalBytes += row.size;
+        if (totalBytes > LIMITS.FILE_GET_MAX_BYTES) {
+          return {
+            status: "INVALID_INPUT",
+            hint: `requested files exceed ${LIMITS.FILE_GET_MAX_BYTES} bytes; fetch fewer files per call or pass path + offset: 0`,
+          };
+        }
+        files.push({ path: rel, content: row.content, size: row.size });
+      }
+      return { status: "ok", files };
+    }
+
+    // Single supporting-file fetch (full <= 256 KiB, or 8 KiB UTF-8 slice when offset is given)
+    if (args.path !== undefined) {
+      const row = db.prepare("SELECT content, size FROM skill_files WHERE skill_id=? AND rel_path=?")
+        .get(id, args.path) as unknown as { content: string; size: number } | undefined;
+      if (!row) return { status: "NOT_FOUND", hint: "path not in skill manifest; call grimoire_get first" };
+      if (args.offset !== undefined) {
+        const sliced = sliceUtf8(row.content, args.offset);
+        if ("status" in sliced) return sliced;
+        return { status: "ok", id, path: args.path, ...sliced };
+      }
+      if (row.size > LIMITS.FILE_GET_MAX_BYTES) {
+        return {
+          status: "INVALID_INPUT",
+          hint: `file exceeds ${LIMITS.FILE_GET_MAX_BYTES} bytes (${row.size} bytes); pass offset: 0 to read in ${LIMITS.WINDOW_BYTES}-byte UTF-8 slices`,
+        };
+      }
+      return { status: "ok", file: { path: args.path, content: row.content, size: row.size } };
+    }
+
+    // Full skill body + manifest, or 8 KiB UTF-8 body slice when offset is given
     const row = db.prepare("SELECT * FROM skills WHERE id=?").get(id) as unknown as SkillRow | undefined;
     if (!row) return { status: "NOT_FOUND", hint: "unknown skill id" };
-    const files = db.prepare("SELECT rel_path,size FROM skill_files WHERE skill_id=? ORDER BY rel_path")
-      .all(id) as unknown as { rel_path: string; size: number }[];
-    return { status: "ok", skill: rowToFull(row, files.map((f) => ({ path: f.rel_path, size: f.size }))) };
-  }
-
-  fileGet(id: string, path: string): FileGetResult {
-    const db = this.readyDb();
-    if ("status" in db) return db;
-    if (!decId(id)) return { status: "INVALID_INPUT", hint: 'id must be "<pack>:<skillName>"' };
-    const skill = db.prepare("SELECT id FROM skills WHERE id=?").get(id) as { id: string } | undefined;
-    if (!skill) return { status: "NOT_FOUND", hint: "unknown skill id" };
-    const row = db.prepare("SELECT content,size FROM skill_files WHERE skill_id=? AND rel_path=?")
-      .get(id, path) as unknown as { content: string; size: number } | undefined;
-    if (!row) return { status: "NOT_FOUND", hint: "path not in skill manifest; call grimoire_get first" };
-    return { status: "ok", file: { path, content: row.content, size: row.size } };
+    if (args.offset !== undefined) {
+      const sliced = sliceUtf8(row.body, args.offset);
+      if ("status" in sliced) return sliced;
+      return { status: "ok", id, ...sliced };
+    }
+    const allFiles = (db.prepare("SELECT rel_path, size FROM skill_files WHERE skill_id=? ORDER BY rel_path")
+      .all(id) as unknown as { rel_path: string; size: number }[])
+      .map((f) => ({ path: f.rel_path, size: f.size }));
+    const { files, nextFilesOffset } = fitManifestBudget(allFiles, 0, LIMITS.MANIFEST_INLINE_MAX_BYTES);
+    const manifestMeta = nextFilesOffset !== undefined ? { totalFiles: allFiles.length, nextFilesOffset } : undefined;
+    return { status: "ok", skill: rowToFull(row, files, manifestMeta) };
   }
 }

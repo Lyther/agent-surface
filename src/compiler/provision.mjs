@@ -1,14 +1,14 @@
 // Prerequisite provisioning: detect (read-only) each selected MCP service's executable
-// requirements + runtime floors, resolve their ABSOLUTE paths (so IDE launches never depend on an
+// requirements + runtime floors, resolve their absolute paths (so IDE launches never depend on an
 // interactive shell's PATH), and build a consolidated, per-platform install plan for what is
 // missing. Execution (running the recipes) lives in the executor; this module is pure detection +
 // planning so the planner can call it in dry-run and headless modes without side effects.
 //
-// Detection is deliberately strict: an existing path only counts when it is a REGULAR, EXECUTABLE
+// Detection is deliberately strict: an existing path only counts when it is a regular, executable
 // file (a directory or a non-executable file is not a usable launch binary); a declared runtime
 // floor is checked against the resolved binary; and a Python library requirement is checked inside
-// the tool's OWN interpreter environment, so an installed launcher never masks missing extras.
-// Each platform's recipes are ordered ALTERNATIVES: the planner selects the first whose `requires`
+// the tool's own interpreter environment, so an installed launcher never masks missing extras.
+// Each platform's recipes are ordered alternatives: the planner selects the first whose `requires`
 // command is present (or that declares none), so Linux picks the actual package manager instead of
 // assuming apt.
 import { spawnSync } from "node:child_process";
@@ -19,7 +19,7 @@ import { expandHome } from "./mcp-env-launch.mjs";
 
 export const PLATFORM = process.platform; // "darwin" | "linux" | "win32"
 
-// Windows decides executability by EXTENSION, not by a permission bit: only a name ending in a
+// Windows decides executability by extension, not by a permission bit: only a name ending in a
 // PATHEXT entry is launchable. The OS value wins when present; the fallback is the conservative
 // core set (a machine-agnostic default must not invent script-host extensions). Extensions are
 // parsed with the win32 API so a backslash path is split correctly even when this runs on POSIX.
@@ -34,9 +34,9 @@ function hasWindowsExecutableExtension(target, env) {
 
 // A usable launch binary must be a regular file the OS will actually execute: on POSIX
 // execute access for the current user, on Windows a PATHEXT extension. A directory, a non-executable
-// regular file, and (on Windows) an extensionless or non-PATHEXT file are all NOT usable — so a declared POSIX-style
+// regular file, and (on Windows) an extensionless or non-PATHEXT file are all not usable — so a declared POSIX-style
 // location such as `~/.local/bin/uv` is correctly rejected on Windows instead of reading satisfied.
-// Only the executability RULE is platform-driven; path mechanics stay native (on real Windows the
+// Only the executability rule is platform-driven; path mechanics stay native (on real Windows the
 // native path API is already the win32 one), so this is testable against a real filesystem.
 export function isExecutableFile(target, platform = PLATFORM, env = process.env) {
   let info;
@@ -58,7 +58,7 @@ export function isExecutableFile(target, platform = PLATFORM, env = process.env)
 }
 
 // Dependency-free PATH resolution (no `which`/`command -v` subshell): scan PATH, honoring PATHEXT
-// on Windows, and accept only an EXECUTABLE regular file. An input that is already a path is
+// on Windows, and accept only an executable regular file. An input that is already a path is
 // returned when it is itself executable. Returns an absolute path or null. This is the same
 // resolution the wrapper needs, so the config can point at a real binary.
 export function whichSync(command, { platform = PLATFORM, env = process.env } = {}) {
@@ -66,7 +66,7 @@ export function whichSync(command, { platform = PLATFORM, env = process.env } = 
     return isExecutableFile(command, platform, env) ? path.resolve(command) : null;
   }
   const dirs = (env.PATH || "").split(path.delimiter).filter(Boolean);
-  // On Windows a bare name is probed with each PATHEXT suffix; a name that ALREADY carries one
+  // On Windows a bare name is probed with each PATHEXT suffix; a name that already carries one
   // (e.g. "node.exe") is also probed as-is, so an explicit extension is not double-suffixed.
   const exts = platform === "win32"
     ? [...(hasWindowsExecutableExtension(command, env) ? [""] : []), ...windowsExtensions(env)]
@@ -80,7 +80,7 @@ export function whichSync(command, { platform = PLATFORM, env = process.env } = 
   return null;
 }
 
-// The launch NAME a resolved binary provides, for comparison against a registry command. Windows
+// The launch name a resolved binary provides, for comparison against a registry command. Windows
 // binaries carry a PATHEXT extension the registry name never has (`npx` → `npx.cmd`, `uv` →
 // `uv.exe`), so it is stripped there; on POSIX this is just the file name.
 export function launchNameOf(target, platform = PLATFORM, env = process.env) {
@@ -141,7 +141,7 @@ function readPathOutput(binPath, args, env) {
 
 // Candidate interpreters, most authoritative first. A tool manager knows where it puts its
 // environments and the layout is platform-specific (uv: `~/.local/share/uv/tools` on POSIX,
-// `%APPDATA%\uv\data\tools` on Windows, and either can be redirected by env/config), so ASK the
+// `%APPDATA%\uv\data\tools` on Windows, and either can be redirected by env/config), so ask the
 // manager that was already detected for this service rather than hard-coding another directory
 // variant per platform. The literal `interpreter` list remains as the fallback for when the manager
 // cannot be resolved. Registry order guarantees the manager is detected before its dependents.
@@ -157,7 +157,7 @@ function pythonInterpreterCandidates(python, { homedir, env, siblings }) {
   return candidates;
 }
 
-// Check a Python library requirement inside a SPECIFIC interpreter's environment (e.g. a uv tool
+// Check a Python library requirement inside a specific interpreter's environment (e.g. a uv tool
 // venv), using importlib.util.find_spec so nothing is imported/executed. Returns whether every
 // module is importable there, plus the interpreter used. An installed console script therefore
 // never hides missing library extras — the modules are probed in the environment that actually
@@ -177,10 +177,10 @@ function detectPython(python, { homedir, env, platform, siblings }) {
 }
 
 // Detect one prerequisite (read-only): resolve its executable path (explicit locations first, then
-// PATH), check any runtime floor against the RESOLVED binary, and check any Python modules inside
-// the tool's own interpreter. Returns the SELECTED recipe alternative for the current platform when
+// PATH), check any runtime floor against the resolved binary, and check any Python modules inside
+// the tool's own interpreter. Returns the selected recipe alternative for the current platform when
 // it is missing/unsatisfied (null when nothing here can install it). `siblings` are this service's
-// EARLIER prerequisite detections (registry order is dependency order), so a dependent can ask an
+// earlier prerequisite detections (registry order is dependency order), so a dependent can ask an
 // already-resolved tool where it keeps its environments instead of guessing per-platform layouts.
 export function detectPrerequisite(prereq, { platform = PLATFORM, homedir = os.homedir(), env = process.env, execPath = process.execPath } = {}, siblings = null) {
   const detect = prereq.detect ?? {};
@@ -257,7 +257,7 @@ export function provisioningStatus(serviceEntries, options = {}) {
   return services;
 }
 
-// The missing REQUIRED prerequisites across all services that have no runnable recipe on this
+// The missing required prerequisites across all services that have no runnable recipe on this
 // platform — an install cannot complete them, so they must fail the run (headless) or be surfaced
 // as blockers. "No runnable recipe" covers both an undeclared platform and a declared platform
 // whose alternatives all require an absent package manager.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Output size limits (contract, Validation Ownership): a selected document larger than its host reads
+// Output size limits (see docs/architecture.md): a selected document larger than its host reads
 // blocks the plan.
 import assert from "node:assert/strict";
 

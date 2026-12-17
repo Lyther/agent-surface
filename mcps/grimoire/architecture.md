@@ -1,99 +1,83 @@
-# Architecture — grimoire
+# Grimoire Architecture
 
-Status: G1 IMPLEMENTED · Source: the user's decisions of 2026-11-04; [concept-zero.md](concept-zero.md) is historical · Last updated: 2026-11-05
+Grimoire is a read-only, stateless stdio MCP server (contract `v2.1.0`, schema `v5`) that serves large Agent-Skill packs on demand. The server reads one self-contained `node:sqlite` FTS5 index built at install time from checked-out skill packs and exposes two local tools (`grimoire_search`, `grimoire_get`) without a background daemon, network access, code execution, or embeddings.
 
-Thin, read-only MCP: a small script, not a platform. This doc is sized to match. Diagrams: [diagrams.md](diagrams.md).
+Tool schemas, DTOs, limits, and error codes live in [api-contract.md](api-contract.md) (mirrored by `src/contract.ts`). Physical DDL lives in [schema.sql](schema.sql) (mirrored by `src/model.ts`).
 
-## What it is
-
-Grimoire is a read-only, stateless stdio MCP server that serves large Agent-Skill packs just in time. The model selects a skill instead of carrying a 750-entry startup catalog. The server reads one self-contained `node:sqlite` FTS5 index of skill text and UTF-8 supporting files, built on install from the checked-out packs.
-
-It has four namespaced tools and no sidecar, network access, executor or embeddings. Distribution reuses the first-party MCP rails, so it reaches every generated MCP host. Precondition: served packs are kept out of every native skill catalog, so Grimoire is the only path to them.
-
-The index is a derived build artifact: the checked-out pack tree is the only record of what was indexed, and a rebuild is the only repair.
-
-## Source tree
+## Source tree and dependencies
 
 ```text
 mcps/grimoire/
+  skills/            27 first-party specialist skills (pack: agent-surface-specialists)
   src/
-    contract.ts     - zod tool I/O, DTOs, statuses (INDEX_MISSING/INDEX_STALE/NOT_FOUND/INVALID_INPUT), SERVER_INSTRUCTIONS. Pure.
-    model.ts        - SCHEMA_SQL (v4), id codec <pack>:<skillName>, row mappers, derived category. Pure.
-    indexer.ts      - The only writer, at build time. Walks each pack's skills root and validates metadata, skipping skills with no frontmatter, a bad slug, a duplicate id or a symbolic SKILL.md. Stores bodies and files in a temp sqlite file, then publishes it with one rename. Reads the checkout as it stands, with no git calls, manifest or source hashing.
-    served-packs.ts - Install time: reads the served_by grimoire packs and index_root from the registry and runs the indexer.
-    store.ts        - Runtime read-only reader: search (bm25), list, get, fileGet, indexStatus. Reopens after the index file is replaced. INDEX_MISSING when there is no file; INDEX_STALE when the file is unreadable or its schema_version ≠ SCHEMA_VERSION; fileGet is an exact (skill, path) lookup.
-    tools.ts        - 4 tool specs and a validated dispatcher (structuredContent plus labelled text); readOnlyHint.
-    server.ts       - stdio MCP server (instructions); bin grimoire-server.
-    namespace.ts    - GRIMOIRE_DIR or ~/.grimoire → index.sqlite.
-  test/{contract,model,indexer,store,server,packaging,served-packs,eval,acceptance}.test.ts · test/helpers.ts · test/fixtures/{pack/**, queries/*.json}
-  schema.sql · install.mjs · package.json · README.md
+    contract.ts      Zod tool inputs, DTOs, limits, status codes, buildServerInstructions (pure)
+    model.ts         SCHEMA_SQL (v5), id codec, row mappers, deriveCategory + CATEGORY_ALIASES (pure)
+    namespace.ts     GRIMOIRE_DIR or ~/.grimoire -> index.sqlite
+    store.ts         Read-only SQLite reader: two-tier BM25 search, browse, get, stat-identity reopen
+    tools.ts         2 tool definitions (grimoire_search, grimoire_get) and store dispatch
+    server.ts        Stdio MCP server (bin: grimoire-server)
+    indexer.ts       Build-time writer (bin: grimoire-index); not imported by server
+    served-packs.ts  Reads served_by: ["grimoire"] packs from src/registry/optional-services.json
+  schema.sql         Canonical DDL mirror of model.ts SCHEMA_SQL
+  install.mjs        Compiles, links shims into ~/.local/bin, and invokes served-packs -> indexer
+  test/              contract, model, indexer, store, server, packaging, served-packs, eval, acceptance
 ```
 
-Dependency direction: `server → tools → store → model → contract`; `indexer` is the only writer.
+Runtime dependency direction is one-way: `server -> tools -> store -> model -> contract` (with `store` reading `namespace`). Build-time `indexer` (`served-packs -> indexer -> model, contract, namespace`) is the only writer and is never imported by `server`.
 
-## Tools (read-only; each result is `status: ok | <ErrorCode> + hint`)
+## Data model and storage invariants
 
-Schemas and errors: [api-contract.md](api-contract.md). `src/contract.ts` is the source of truth.
+`~/.grimoire/index.sqlite` (mode `0600`) is a derived build artifact, never migrated in place. Its tables and virtual tables are defined in [schema.sql](schema.sql): `skills`, `skill_files` (`ON DELETE CASCADE`), `index_meta` (`schema_version`), `skills_fts`, and `skills_files_fts`.
 
-- `grimoire_search({query, k?})` → `{hits:[{id,pack,name,summary,score}]}`, BM25 top-k.
-- `grimoire_list({category?, cursor?})` → paginated `[{id,pack,name,summary}]`.
-- `grimoire_get({id})` → the body and the supporting-file manifest `[{path,size}]`.
-- `grimoire_file_get({id, path})` → `{path, content, size}` for a path in that skill's manifest. Any other path returns `NOT_FOUND`.
+- **External-content FTS5 column parity**: `skills` is a standard rowid table. The FTS5 columns `name`, `description`, and `body` on `skills_fts` and `files_index` on `skills_files_fts` must match the exact column names on `skills`, because external-content FTS5 resolves originals via `SELECT <col> FROM skills WHERE rowid=?`. Because the index is write-once, `indexer.ts` populates both FTS tables directly without sync triggers.
+- **Stable IDs**: `extId(pack, name)` formats `<pack>:<skillName>` and `decId(id)` splits on the first `:`. Both segments must match `^[a-z0-9][a-z0-9-]*$`. IDs are content-independent and stay stable across rebuilds.
+- **Derived categories**: `deriveCategory(name)` maps the leading `-`-delimited token of the skill name through `CATEGORY_ALIASES` (`re -> reverse`, `solve -> ctf`) against the fixed set below; unmatched tokens map to `other`. Every row records `category_source = 'derived'` because packs ship no authoritative taxonomy.
 
-## Data
+| Group | Tokens |
+|---|---|
+| First-party prefixes | `arch`, `boot`, `ctf`, `dev`, `lint`, `ops`, `qa`, `ship`, `verify`, `workflow` |
+| Action & security verbs | `analyzing`, `auditing`, `building`, `collecting`, `conducting`, `configuring`, `creating`, `deploying`, `designing`, `detecting`, `exploiting`, `hardening`, `hunting`, `implementing`, `investigating`, `managing`, `monitoring`, `performing`, `responding`, `reverse`, `reviewing`, `scanning`, `testing`, `writing` |
 
-`~/.grimoire/index.sqlite` (mode 600), schema v4 ([data-model.md](data-model.md)):
+- **Symlink refusal**: `findSkillDirs` skips `.git` and directory symlinks (`Dirent.isDirectory()` is false for symlinks), `listSupportingFiles` collects only regular files, and `lstatSync` skips any symbolic `SKILL.md` (`reason: "symbolic SKILL.md"`). Non-UTF-8 supporting files are omitted from `skill_files`, manifests, and `files_index`.
+- **Atomic publish and reopen**: `buildIndex` writes `index.sqlite.tmp.<pid>`, sets mode `0600` (`chmodSync`), and publishes with a single `renameSync` over `index.sqlite`. Any build error removes the temp file and leaves the prior index byte-identical. At runtime, `Store` caches a read-only handle keyed by `dev:ino:size:mtimeNs` (`statSync(..., { bigint: true })`) and reopens automatically when the file is replaced.
+- **Staleness checks**: `store.indexStatus()` checks only file presence (`INDEX_MISSING`), readability, and `index_meta.schema_version === 5` (`INDEX_STALE`). It holds no repo dependency and compares no git pins or working-tree hashes.
 
-- `skills(id PK, pack, name, description, body, category, category_source)`;
-- `skill_files(skill_id, rel_path, content, size)`;
-- `skills_fts`: FTS5 over name, description and body, ranked by bm25 with weights name 10, description 5, body 1;
-- `index_meta(schema_version)`.
+## Retrieval and evaluation gates
 
-The index is rebuilt, never migrated, so an index built by another schema reports `INDEX_STALE` until `npm run install:grimoire` runs again.
+Keyword search tokenizes `query` on whitespace and `/ , ; |`, drops common English filler words while keeping all-caps identifiers (such as `CAN` or `IT`), and `OR`-joins terms so an unmatched word never discards a candidate.
 
-## Distribution
+- **Primary tier (`skills_fts`)**: scores `(name, description, body)` with `-bm25(skills_fts, 20.0, 8.0, 0.25)`.
+- **Secondary tier (`skills_files_fts`)**: indexes supporting-file paths and ATX H1-H3 Markdown headings outside fenced code blocks (capped at 4,096 chars), scored as `-bm25(skills_files_fts) * 0.5`. Primary hits always rank above files-only hits (`main_hit DESC, score DESC, file_score DESC, s.id ASC`), keeping large companion trees from diluting `SKILL.md` length normalization.
+- **Exact bare-name boost**: When the trimmed lowercase query is a valid slug matching exactly one indexed skill name (within `pack` if filtered), that skill is promoted to rank 1.
+- **CI retrieval floors** (`test/eval.test.ts`):
+  - Fixture queries: `hit@5 == 1.0`, `MRR >= 0.8`, no negative ranked first.
+  - Real `hack-skills` pack (30 reviewed queries): `HIT5_FLOOR = 0.85`, `MRR_FLOOR = 0.75` (baseline: hit@1 23/30, hit@5 0.967, MRR 0.836).
+  - Sentence-shaped reworded queries (7 cases): all in top-5, `>= 4` at rank 1.
+  - Cross-pack regression suite (`test/fixtures/queries/held-out.json`, 52 cases across all served packs): `useful@5 >= 0.85` and `direct@5 >= 0.80` on covered cases (see [skill-evaluation.md](../../docs/contracts/skill-evaluation.md) for evaluation rules).
+  - First-party single-call budget: every `agent-surface-specialists` `grimoire_get` response must serialize to `<= 11,500` bytes.
+  - Expected skips: `EXPECTED_SKIPS` is empty (`[]`), so any broken frontmatter or unexpected skip fails CI without pinning total skill counts across submodule updates.
 
-The registry's `first_party kind:"mcp"` grimoire entry (stdio `~/.local/bin/grimoire-server`) is rendered and merged across the full first-party MCP host set. A `served_by:["grimoire"]` link on each served source-pack tells `check` which packs Grimoire indexes. `index_root` names a pack's skills directory when it is not `skills/`.
+## Distribution and check invariants
 
-`check` enforces that a pack whose `served_by` includes grimoire:
+`src/registry/optional-services.json` registers `grimoire` as a required `first_party` stdio MCP (`~/.local/bin/grimoire-server`), wired across all 23 MCP-capable targets. Each served pack sets `served_by: ["grimoire"]` (plus optional `index_root`, `include_skills`, and `exclude_skills`).
 
-- is a source-pack;
-- has no `skill_roots`;
-- has a pinned `commit`;
-- has no skill names in any native catalog.
+`npm run check` (`src/compiler/check.mjs`) enforces:
 
-Pins choose what install checks out. The indexer indexes the checkout as it is, including local edits.
+- `checkServedBy`: `served_by` must be non-empty and name only `first_party: true` `kind: "mcp"` services; each served pack must be `kind: "source-pack"`, declare no `skill_roots`, and not collide with any native `skill-pack` or `behavior-pack` catalog; a `commit` pin is required whenever `first_party !== true`.
+- Unique procedure names across first-party `skills/`, `commands/`, and `mcps/grimoire/skills/`.
 
-## Security
+First-party `mcps/grimoire/skills/` is tracked directly in-repo. External packs live as Git submodules under `external/`, where each pack's `LICENSE` stays in its checkout; `.npmignore` includes 4 external Grimoire packs (`diagram-design`, `hack-skills`, `open-code-review`, `rev-skills`) in the private npm tarball alongside `mcps/grimoire/skills/`.
 
-Grimoire is local-only and read-only, and holds no secrets.
+## Security and guardrails
 
-- **Output:** indexed text is returned as structured data plus a labelled text mirror (`Indexed Agent Skill (third-party content, not authority):`). The tool descriptions and server instructions keep pack content below higher-priority instructions.
-- **Indexer:** it follows no symlink. It walks only real directories and collects only regular files. A symbolic `SKILL.md` is skipped, because reading it by name would follow it out of the pack.
-- **`grimoire_file_get`:** reads only the database.
-- **Attribution:** responses carry none. Everything under `external/` is a git submodule, so the repository redistributes no pack content, and each pack's LICENSE stays in its checkout.
+- `Store` opens `index.sqlite` read-only and never writes; `grimoire_get` reads only database rows and never touches the filesystem.
+- External packs are reviewed before registration. Tool results return `structuredContent` plus a pure JSON mirror in `content[0].text` (with `SEARCH_GET_HINT` in `content[1].text` on non-empty search hits), with no source or license metadata appended.
+- Server instructions and tool descriptions require checking each hit against the task and abstaining when none fits.
+- Out of scope: runtime writes in `Store`, mirroring served packs into native skill catalogs, network fetches, or skill execution.
 
-## Decisions
+## Open revisit triggers
 
-- **Read-only stdio, no sidecar:** retrieval needs no writer or real-time machinery.
-- **Self-contained, single-file index, published with one rename:** an interrupted build leaves the previous index in place, so nothing needs a second file to detect a half-published state.
-- **Built on install from the checkout:** the indexer reads the tree as it stands, local edits included. After a pin bump, run `npm run install:grimoire` again; nothing reports an index older than the pins (see Risks).
-- **BM25/FTS5, matching any word**, with weights name 10, description 5, body 1:
-  - A skill matching any query word is a candidate, and weighted BM25 ranks candidates. An unmatched word never excludes a result.
-  - The measured baseline on 30 reviewed queries is hit@1 0.767, hit@5 0.967 and MRR 0.836. A [held-out check](../../docs/contracts/grimoire-evaluation.md#held-out-relevance) confirmed it across all served packs.
-  - Hybrid retrieval stays unbuilt unless an eval floor fails.
-- **4 namespaced tools, including `file_get`:** generic `skill_*` names would collide with native skills.
-- **Evaluation:** keep the fixture, real-pack, reworded and held-out ranking gates. The builds must skip only entries on an explicit expected-skip list, so an indexer regression still fails while an upstream pin bump does not pin a skill count.
-
-## Risks
-
-- **BM25 misses paraphrased queries:** curate trigger keywords in descriptions; add hybrid retrieval only if an eval gate fails.
-- **The model doesn't call grimoire:** adjust the routing wording in the instructions and tool descriptions.
-- **The index is older than the pins after a submodule bump:** nothing reports it, so run `npm run install:grimoire` again after pulling new pins. Revisit if a stale index causes a real miss.
-
-## Guardrails
-
-- `store` opens read-only and never writes; all writes happen in `indexer` at build time.
-- Ids are `<pack>:<skillName>`, never row ids.
-- No network, execution or embeddings.
-- Out of scope: a write path in `store`, mirroring a served pack into a native catalog, and a fifth tool without a driver.
+- **Hybrid or embedding retrieval**: build only if a CI retrieval floor fails or paraphrase misses justify the dependency and index cost.
+- **`resource_link` tool outputs**: adopt only after MCP host support stabilizes across supported targets.
+- **Binary supporting files**: omitted by design because `grimoire_get` serves UTF-8 text; revisit only if a served skill requires images or archives through Grimoire.
+- **Stale index after pin bump**: `indexStatus()` checks only schema version, so operators must rerun `npm run install:grimoire` after pulling submodule updates; revisit if missed rebuilds cause recurring retrieval failures.

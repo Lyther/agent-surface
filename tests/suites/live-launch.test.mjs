@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// LIVE acceptance: run the REAL installer, then launch the EXACT command and arguments it generated
-// — from a different working directory, under a MINIMAL PATH that is never repaired here — and
+// Live acceptance: run the real installer, then launch the exact command and arguments it generated
+// — from a different working directory, under a minimal PATH that is never repaired here — and
 // require a working MCP session. This is the shape a host actually uses, and the only check that
 // proves the whole npx → MCP chain starts without the operator's interactive-shell PATH.
 //
 // A second phase drives the provisioned browser through a real page. Where that fails, the cause is
 // established by comparison against the upstream invocation rather than asserted: only a failure the
-// upstream server does NOT share is attributed to what agent-surface generates.
+// upstream server does not share is attributed to what agent-surface generates.
 //
 // Opt-in (needs network: `npx -y` fetches the pinned MCP package): AGENT_SURFACE_LIVE_LAUNCH=1.
 // Without it this skips, so the default suite stays hermetic and offline.
@@ -18,7 +18,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { callTool, mcpSession, minimalLaunchEnv } from "../lib/mcp-session.mjs";
 
-// Opt-in guard. NOT process.exit(): these suites are imported by the shared runner, so
+// Opt-in guard. Not process.exit(): these suites are imported by the shared runner, so
 // exiting here would silently end the whole run and report success for suites never run.
 const enabled = process.env.AGENT_SURFACE_LIVE_LAUNCH === "1";
 if (!enabled) console.log("live-launch: skipped (set AGENT_SURFACE_LIVE_LAUNCH=1 to run the networked acceptance)");
@@ -75,7 +75,7 @@ if (enabled) {
     writeFileSync(pagePath, `<!doctype html><title>${marker}</title><h1>${marker}</h1>\n`);
     const pageUrl = pathToFileURL(pagePath).href;
 
-    // ---- the acceptance proper: the EXACT generated command, nothing added ----------------
+    // ---- the acceptance proper: the exact generated command, nothing added ----------------
     // A different working directory and a minimal PATH, never repaired. No flag is appended here —
     // this is precisely what a host launches.
     const session = await mcpSession(entry.command, args, { cwd: os.tmpdir(), env: minimalLaunchEnv(home) }, async ({ call, serverInfo }) => {
@@ -86,17 +86,17 @@ if (enabled) {
     assert.ok(session.names.length > 0, "the server advertised its tools");
 
     // ---- browser qualification: drive the provisioned browser through a real page ----------
-    // HARNESS-ONLY FLAGS, recorded explicitly: `--headless` because a CI runner has no interactive
+    // Harness-only flags, recorded explicitly: `--headless` because a CI runner has no interactive
     // desktop, and `--isolated` so each run gets its own profile instead of contending for a shared
-    // one. They are appended HERE, for this check only — the installed configuration asserted above
+    // one. They are appended here, for this check only — the installed configuration asserted above
     // carries neither, and the browser sandbox is not touched.
     //
-    // This phase also uses an ORDINARY environment rather than the austere one above. A browser
+    // This phase also uses an ordinary environment rather than the austere one above. A browser
     // needs far more than PATH to start (on Windows, APPDATA/LOCALAPPDATA among others), and PATH
     // independence is already proven by the exact-command phase; what is under test here is that the
     // provisioned browser actually renders a page.
     // Every step is named as it starts, so a stall is reported as the operation that hung rather than
-    // a bare timeout: listing pages needs the browser merely to be RUNNING, while opening one also
+    // a bare timeout: listing pages needs the browser merely to be running, while opening one also
     // needs navigation. That distinction is the difference between "the browser never came up here"
     // and "the page never loaded", and neither is worth guessing at.
     const qualifyEnv = { ...process.env, HOME: home, USERPROFILE: home };
@@ -117,7 +117,7 @@ if (enabled) {
 
     const generatedRender = await renderPage(entry.command, [...args, "--headless", "--isolated"]);
 
-    // On a runner where the generated launch cannot render, the cause is NOT assumed. Run a CONTROL
+    // On a runner where the generated launch cannot render, the cause is not assumed. Run a control
     // outside agent-surface's launch path entirely — the registry's own upstream invocation, no
     // wrapper, no wired --executablePath, upstream browser discovery — and compare. If the control
     // renders while the generated command does not, the wiring is at fault and this suite fails; if
@@ -145,7 +145,7 @@ if (enabled) {
     console.log(`live-launch: initialize=${session.serverInfo.name} ${session.serverInfo.version}, tools=${session.names.length}, page rendered=${rendered}, platform=${process.platform}`);
   } finally {
     // Windows keeps handles open briefly after a process exits — the browser profile the MCP server
-    // created is still locked here. Retry, then REPORT rather than throw: a temp-directory lock is
+    // created is still locked here. Retry, then report rather than throw: a temp-directory lock is
     // not what this acceptance tests, and throwing from `finally` would replace the real failure.
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });

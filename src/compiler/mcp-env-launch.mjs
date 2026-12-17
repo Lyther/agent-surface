@@ -56,16 +56,14 @@ export function loadEnvFile(file) {
   return parseEnv(text);
 }
 
-// The MCP config stores the real command with a literal `~/…`, but spawn() runs no shell and will
-// not expand it. Resolve a leading `~/` (or bare `~`) against the home directory so the wrapped
-// first-party binaries at ~/.local/bin still launch.
+// Expand leading ~/ for portable build configs or direct invocations because spawn(..., { shell: false }) does not expand tilde.
 export function expandHome(target, homedir = os.homedir()) {
   if (target === "~") return homedir;
   if (target.startsWith("~/")) return path.join(homedir, target.slice(2));
   return target;
 }
 
-// dotenv precedence: a value already present in the ambient environment WINS over the file, so an
+// dotenv precedence: a value already present in the ambient environment wins over the file, so an
 // operator-exported secret is never shadowed by a stale file entry. An empty ambient value is unset,
 // as the install's credential plan counts it, so it cannot mask a configured file value.
 export function mergedEnv(base, fileValues) {
@@ -77,7 +75,7 @@ export function mergedEnv(base, fileValues) {
 }
 
 // This wrapper always runs under the Node the installer validated (the ~/.local/bin stub execs it by
-// absolute path), so put THAT Node's directory at the front of the CHILD's PATH. A host launches MCP
+// absolute path), so put that Node's directory at the front of the child's PATH. A host launches MCP
 // servers with a minimal PATH; an npx-based server dies at `#!/usr/bin/env node`, and so does every
 // process it spawns, because the whole chain resolves `node` through PATH — an absolute npx is not
 // enough. Scoped to this child's environment only: no shell profile, login environment, or other
@@ -88,7 +86,7 @@ export function withRuntimePath(env, execPath = process.execPath, platform = pro
   const dir = api.dirname(execPath);
   if (!dir) return env;
   // Windows spells the variable `Path`. Find the existing key case-insensitively so the runtime
-  // directory is PREPENDED to the real search path instead of creating a second, ambiguous variable
+  // directory is prepended to the real search path instead of creating a second, ambiguous variable
   // that the child would resolve unpredictably. Entry comparison is case-insensitive there too.
   const key = windows ? (Object.keys(env).find((name) => name.toLowerCase() === "path") ?? "PATH") : "PATH";
   const current = env[key] ?? "";

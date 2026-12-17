@@ -1,5 +1,5 @@
 // SUBSTITUTE_JUSTIFICATION
-// - substitute: FIXTURE_PACK and makeStore's disposable index
+// - substitute: FIXTURE_PACK and setupIndex's disposable index
 // - replaces: third-party source packs only in parser/store unit tests that need controlled records and malformed states
 // - necessity: real pinned packs cannot safely and deterministically supply each required tiny or malformed input
 // - real-option: eval.test.ts and acceptance.test.ts run the checked-out pinned packs when present
@@ -13,8 +13,8 @@ import { fileURLToPath } from "node:url";
 import { buildIndex, type BuildResult } from "../src/indexer.js";
 import { Store } from "../src/store.js";
 
-const here = dirname(fileURLToPath(import.meta.url)); // dist/test
-// Fixtures are SOURCE files (not compiled): dist/test -> dist -> grimoire -> test/fixtures.
+const here = dirname(fileURLToPath(import.meta.url)); // dist-test/test
+// Fixtures are source files (not compiled): dist-test/test -> dist-test -> grimoire -> test/fixtures.
 export const FIXTURE_PACK = join(here, "..", "..", "test", "fixtures", "pack");
 export const FIXTURE_QUERIES = join(here, "..", "..", "test", "fixtures", "queries", "queries.json");
 

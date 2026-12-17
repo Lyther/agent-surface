@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { buildIndex, parseFrontmatter, resolveSkillsRel } from "../src/indexer.js";
 import { Store } from "../src/store.js";
 import { FIXTURE_PACK, setupIndex } from "./helpers.js";
@@ -62,10 +64,10 @@ test("a non-UTF-8 supporting file is left out while its skill and text files are
     assert.deepEqual(res.skipped, [], "leaving out a binary file skips no skill");
     const store = new Store({ dir: out });
     try {
-      const script = store.fileGet("fixture:demo-skill", "assets/record.sh");
+      const script = store.get({ id: "fixture:demo-skill", path: "assets/record.sh" });
       assert.equal(script.status, "ok");
-      if (script.status === "ok") assert.equal(script.file.content, "#!/bin/sh\necho recording\n");
-      assert.equal(store.fileGet("fixture:demo-skill", "assets/wallpaper.jpg").status, "NOT_FOUND", "binary content is never served as text");
+      if (script.status === "ok" && "file" in script) assert.equal(script.file.content, "#!/bin/sh\necho recording\n");
+      assert.equal(store.get({ id: "fixture:demo-skill", path: "assets/wallpaper.jpg" }).status, "NOT_FOUND", "binary content is never served as text");
     } finally { store.close(); }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -95,8 +97,8 @@ test("a symbolic SKILL.md is skipped with its reason while the rest of the pack 
     ]);
     const store = new Store({ dir: join(dir, "out") });
     try {
-      assert.equal(store.get("fixture:good-skill").status, "ok");
-      assert.equal(store.get("fixture:linked-skill").status, "NOT_FOUND", "the link target is never indexed");
+      assert.equal(store.get({ id: "fixture:good-skill" }).status, "ok");
+      assert.equal(store.get({ id: "fixture:linked-skill" }).status, "NOT_FOUND", "the link target is never indexed");
     } finally { store.close(); }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -134,7 +136,7 @@ test("a failed build leaves the previous index byte-identical and removes its te
     );
     assert.deepEqual(readFileSync(indexPath), before, "the published index is untouched");
     assert.ok(!readdirSync(dir).some((f) => f.includes(".tmp.")), "half-written temp db cleaned up");
-    assert.equal(store.search("cobalt", 1).status, "ok", "the previous index still serves");
+    assert.equal(store.search({ query: "cobalt", k: 1 }).status, "ok", "the previous index still serves");
   } finally {
     cleanup();
     rmSync(badPack, { recursive: true, force: true });
@@ -144,9 +146,9 @@ test("a failed build leaves the previous index byte-identical and removes its te
 test("supporting-file content is stored RAW (angle brackets / XML survive)", () => {
   const { store, cleanup } = setupIndex();
   try {
-    const f = store.fileGet("fixture:detecting-cobalt-strike-beacons", "references/iocs.md");
+    const f = store.get({ id: "fixture:detecting-cobalt-strike-beacons", path: "references/iocs.md" });
     assert.equal(f.status, "ok");
-    if (f.status === "ok") {
+    if (f.status === "ok" && "file" in f) {
       assert.match(f.file.content, /<ioc type="ip">203\.0\.113\.5<\/ioc>/, "raw XML preserved verbatim");
       assert.match(f.file.content, /id=<beacon-id>/, "angle brackets not stripped");
     }
@@ -156,7 +158,7 @@ test("supporting-file content is stored RAW (angle brackets / XML survive)", () 
 test("a requested pack with no skills/ dir FAILS the build and never touches an existing index", () => {
   const { dir, store, cleanup } = setupIndex(); // good index already built in dir
   try {
-    const before = store.search("cobalt", 1);
+    const before = store.search({ query: "cobalt", k: 1 });
     assert.equal(before.status, "ok");
     // Re-index the SAME dir pointing at an absent pack: must throw, not silently empty-build.
     assert.throws(
@@ -165,7 +167,7 @@ test("a requested pack with no skills/ dir FAILS the build and never touches an 
     );
     // Non-destructive: the prior index survives and still serves; no temp leaked.
     const after = new Store({ dir });
-    try { assert.equal(after.search("cobalt", 1).status, "ok", "existing index untouched after failed rebuild"); }
+    try { assert.equal(after.search({ query: "cobalt", k: 1 }).status, "ok", "existing index untouched after failed rebuild"); }
     finally { after.close(); }
     assert.ok(!readdirSync(dir).some((f) => f.includes(".tmp.")), "half-written temp db cleaned up");
   } finally { cleanup(); }
@@ -213,12 +215,12 @@ test("a modified checkout is indexed with its working-tree content", () => {
     assert.equal(result.skills, 1, "a modified checkout builds without a clean-tree refusal");
     const store = new Store({ dir: out });
     try {
-      const got = store.get("fixture:useful-skill");
+      const got = store.get({ id: "fixture:useful-skill" });
       assert.equal(got.status, "ok");
-      if (got.status === "ok") assert.match(got.skill.body, /modified procedure/, "the working-tree body is indexed");
-      const reference = store.fileGet("fixture:useful-skill", "reference.md");
+      if (got.status === "ok" && "skill" in got) assert.match(got.skill.body, /modified procedure/, "the working-tree body is indexed");
+      const reference = store.get({ id: "fixture:useful-skill", path: "reference.md" });
       assert.equal(reference.status, "ok");
-      if (reference.status === "ok") assert.equal(reference.file.content, "Modified reference.\n");
+      if (reference.status === "ok" && "file" in reference) assert.equal(reference.file.content, "Modified reference.\n");
     } finally { store.close(); }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -256,12 +258,12 @@ test("buildIndex discovers nested-catalog skills at any depth and stops at each 
     assert.deepEqual(res.skipped, [], "intermediate dirs traversed; nothing below a skill root re-discovered");
     const store = new Store({ dir: out });
     try {
-      assert.equal(store.get("catalog:nested-extra").status, "NOT_FOUND", "a SKILL.md below a skill root is never a second skill");
-      assert.equal(store.get("catalog:flat-skill").status, "ok");
-      assert.equal(store.get("catalog:deeply-nested").status, "ok");
-      const arch = store.get("catalog:designing-systems");
+      assert.equal(store.get({ id: "catalog:nested-extra" }).status, "NOT_FOUND", "a SKILL.md below a skill root is never a second skill");
+      assert.equal(store.get({ id: "catalog:flat-skill" }).status, "ok");
+      assert.equal(store.get({ id: "catalog:deeply-nested" }).status, "ok");
+      const arch = store.get({ id: "catalog:designing-systems" });
       assert.equal(arch.status, "ok");
-      if (arch.status === "ok") {
+      if (arch.status === "ok" && "skill" in arch) {
         assert.ok(arch.skill.files.some((f) => f.path === "refs/notes.md"), "companion file kept");
         assert.ok(arch.skill.files.some((f) => f.path === "nested-extra/SKILL.md"), "nested SKILL.md kept as a companion");
       }
@@ -306,9 +308,9 @@ test("the same skill name in two categories indexes the first path and skips the
     assert.deepEqual(res.skipped, [{ pack: "catalog", dir: "(b)/dup", reason: "duplicate skill id: catalog:dup" }]);
     const store = new Store({ dir: out });
     try {
-      const got = store.get("catalog:dup");
+      const got = store.get({ id: "catalog:dup" });
       assert.equal(got.status, "ok");
-      if (got.status === "ok") assert.match(got.skill.body, /From \(a\)/, "the first discovered path wins");
+      if (got.status === "ok" && "skill" in got) assert.match(got.skill.body, /From \(a\)/, "the first discovered path wins");
     } finally { store.close(); }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -349,14 +351,14 @@ test("skillsRel indexes a non-default skills directory", () => {
     assert.equal(result.skills, 1);
     const store = new Store({ dir: out });
     try {
-      const got = store.get("rev-skills:re-ghidra");
+      const got = store.get({ id: "rev-skills:re-ghidra" });
       assert.equal(got.status, "ok");
-      if (got.status === "ok") assert.equal(got.skill.category, "reverse");
-      const listed = store.list("re");
+      if (got.status === "ok" && "skill" in got) assert.equal(got.skill.category, "reverse");
+      const listed = store.search({ category: "re" });
       assert.equal(listed.status, "ok");
       if (listed.status === "ok") {
-        assert.equal(listed.items.length, 1);
-        assert.equal(listed.items[0]!.id, "rev-skills:re-ghidra");
+        assert.equal(listed.hits.length, 1);
+        assert.equal(listed.hits[0]!.id, "rev-skills:re-ghidra");
       }
     } finally { store.close(); }
   } finally {
@@ -383,13 +385,149 @@ test("skillsRel '.' skips .git and respects includeSkills / excludeSkills filter
     assert.equal(included.skipped.length, 0);
     const store = new Store({ dir: out });
     try {
-      const listed = store.list();
+      const listed = store.search();
       assert.equal(listed.status, "ok");
       if (listed.status === "ok") {
-        assert.deepEqual(listed.items.map((item) => item.id), ["ctf-skills:ctf-web"]);
+        assert.deepEqual(listed.hits.map((item) => item.id), ["ctf-skills:ctf-web"]);
       }
     } finally { store.close(); }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("supporting-file paths and markdown headings are searchable in files_index below body rank and ignore code fences", () => {
+  const dir = join(tmpdir(), `grimoire-files-idx-${process.pid}-${Date.now()}`);
+  const pack = join(dir, "pack");
+  const out = join(dir, "out");
+  const bodyMatch = join(pack, "skills", "primary-skill");
+  const headingMatch = join(pack, "skills", "helper-skill");
+  mkdirSync(join(bodyMatch, "references"), { recursive: true });
+  mkdirSync(join(headingMatch, "references"), { recursive: true });
+  writeFileSync(
+    join(bodyMatch, "SKILL.md"),
+    "---\nname: primary-skill\ndescription: Primary handler.\n---\nHandles zebrafinch telemetry directly.\n",
+  );
+  writeFileSync(
+    join(headingMatch, "SKILL.md"),
+    "---\nname: helper-skill\ndescription: Companion skill.\n---\nSee attached manual.\n",
+  );
+  writeFileSync(
+    join(headingMatch, "references", "falcon-checklist.md"),
+    [
+      "# Main Manual",
+      "## Zebrafinch Calibration",
+      "### Substep Diagnostics",
+      "#### DeepUnindexedFourthLevel",
+      "```bash",
+      "# FencedBashCommentOnly",
+      "```",
+      "~~~",
+      "## FencedTildeCommentOnly",
+      "~~~",
+      "Details.",
+      "",
+    ].join("\n"),
+  );
+  try {
+    buildIndex({ packs: [{ serviceId: "fixture", path: pack }], outDir: out });
+    const store = new Store({ dir: out });
+    try {
+      const headingSearch = store.search({ query: "calibration diagnostics", k: 5 });
+      assert.equal(headingSearch.status, "ok");
+      if (headingSearch.status === "ok") {
+        assert.deepEqual(headingSearch.hits.map((h) => h.id), ["fixture:helper-skill"]);
+      }
+
+      const pathSearch = store.search({ query: "checklist", k: 5 });
+      assert.equal(pathSearch.status, "ok");
+      if (pathSearch.status === "ok") {
+        assert.deepEqual(pathSearch.hits.map((h) => h.id), ["fixture:helper-skill"]);
+      }
+
+      const ranked = store.search({ query: "zebrafinch", k: 5 });
+      assert.equal(ranked.status, "ok");
+      if (ranked.status === "ok") {
+        assert.deepEqual(ranked.hits.map((h) => h.id), ["fixture:primary-skill", "fixture:helper-skill"]);
+      }
+
+      for (const excluded of ["DeepUnindexedFourthLevel", "FencedBashCommentOnly", "FencedTildeCommentOnly"]) {
+        const res = store.search({ query: excluded, k: 5 });
+        assert.equal(res.status, "ok");
+        if (res.status === "ok") assert.equal(res.hits.length, 0, `${excluded} should not be indexed in files_index`);
+      }
+    } finally { store.close(); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("supporting files never dilute primary SKILL.md BM25 scores", () => {
+  const dir = join(tmpdir(), `grimoire-no-dilution-${process.pid}-${Date.now()}`);
+  const pack = join(dir, "pack");
+  const out = join(dir, "out");
+  // Give the alphabetically first skill the massive appendix: if companion volume diluted
+  // skills_fts BM25 scores, bare beta-skill would outrank alpha-skill.
+  const heavy = join(pack, "skills", "alpha-skill");
+  const bare = join(pack, "skills", "beta-skill");
+  mkdirSync(join(heavy, "references"), { recursive: true });
+  mkdirSync(bare, { recursive: true });
+  writeFileSync(
+    join(heavy, "SKILL.md"),
+    "---\nname: alpha-skill\ndescription: Handles telemetry protocol.\n---\nCalibrate kingfisher sensor array.\n",
+  );
+  writeFileSync(
+    join(bare, "SKILL.md"),
+    "---\nname: beta-skill\ndescription: Handles telemetry protocol.\n---\nCalibrate kingfisher sensor array.\n",
+  );
+  const headings = Array.from({ length: 40 }, (_, i) => `## Section ${i} Unrelated Appendix Topic`).join("\n");
+  writeFileSync(join(heavy, "references", "massive-appendix.md"), `${headings}\n`);
+  try {
+    buildIndex({ packs: [{ serviceId: "fixture", path: pack }], outDir: out });
+    const store = new Store({ dir: out });
+    const db = new DatabaseSync(join(out, "index.sqlite"), { readOnly: true });
+    try {
+      const r = store.search({ query: "kingfisher", k: 5 });
+      assert.equal(r.status, "ok");
+      if (r.status === "ok") {
+        assert.deepEqual(r.hits.map((h) => h.id), ["fixture:alpha-skill", "fixture:beta-skill"]);
+      }
+      const scores = db.prepare(
+        "SELECT s.id, -bm25(skills_fts, 20.0, 8.0, 0.25) AS score FROM skills_fts JOIN skills s ON s.rowid = skills_fts.rowid WHERE skills_fts MATCH '\"kingfisher\"' ORDER BY s.id",
+      ).all() as unknown as { id: string; score: number }[];
+      assert.equal(scores.length, 2);
+      assert.equal(scores[0]!.score, scores[1]!.score, "supporting files must not alter skills_fts BM25 length normalization");
+    } finally { db.close(); store.close(); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("grimoire-index rejects missing option values and unknown flags without clobbering the default index", () => {
+  const { dir, cleanup } = setupIndex();
+  const scratchPack = join(dir, "scratch-pack");
+  mkdirSync(join(scratchPack, "skills", "scratch-skill"), { recursive: true });
+  writeFileSync(
+    join(scratchPack, "skills", "scratch-skill", "SKILL.md"),
+    "---\nname: scratch-skill\ndescription: Scratch skill.\n---\nScratch.\n",
+  );
+  const indexerJs = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "indexer.js");
+  const indexFile = join(dir, "index.sqlite");
+  const before = readFileSync(indexFile);
+  try {
+    for (const badArgs of [
+      ["--pack", `scratch:${scratchPack}`, "--out"],
+      ["--pack", `scratch:${scratchPack}`, "--skills-rel"],
+      ["--pack", `scratch:${scratchPack}`, "--bogus", dir],
+    ]) {
+      const res = spawnSync(process.execPath, [indexerJs, ...badArgs], {
+        env: { ...process.env, GRIMOIRE_DIR: dir },
+        encoding: "utf8",
+      });
+      assert.equal(res.status, 2, `${badArgs.join(" ")} must exit 2: ${res.stderr}`);
+      assert.deepEqual(readFileSync(indexFile), before, `${badArgs.join(" ")} left default index untouched`);
+    }
+  } finally {
+    cleanup();
   }
 });

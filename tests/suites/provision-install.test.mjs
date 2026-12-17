@@ -215,7 +215,7 @@ try {
   // npx is `#!/usr/bin/env node`, and so is the MCP bin npx spawns: under a host's minimal PATH the
   // chain dies at `env: node`. Such a server launches through the wrapper (which puts the validated
   // Node on the child's PATH) — but must NOT receive the credential env-file, since it declares none.
-  // Shebangs are a POSIX mechanism; the Windows equivalent (a .cmd shim) is asserted above.
+  // Shebangs are a POSIX mechanism; the Windows equivalent (a .cmd shim) is asserted below.
   if (process.platform !== "win32") {
     const envShebangCmd = path.join(dir, "npx-like");
     writeFileSync(envShebangCmd, "#!/usr/bin/env node\n", { mode: 0o755 });
@@ -332,9 +332,9 @@ try {
     assert.ok(!existsSync(path.join(dest, ".factory", "mcp.json")), "nothing is wired for the dropped service");
   }
 
-  // ---- satisfied prerequisites → wire openosint with the RESOLVED ABSOLUTE launch path (P1) ------
-  // Real-environment integration evidence (peer#3): symlink the developer's ACTUAL openosint uv-tool
-  // env into the disposable HOME so the extras are probed in the REAL interpreter against the REAL
+  // ---- satisfied prerequisites → wire openosint with the resolved absolute launch path ------
+  // Real-environment integration evidence: symlink the developer's actual openosint uv-tool
+  // env into the disposable HOME so the extras are probed in the real interpreter against the real
   // libraries — no `exit 0` stub stands in as proof. openosint-mcp/uv resolve via the real PATH. If
   // that real env is absent (e.g. CI without openosint), the integration prerequisite is reported
   // unavailable and this case is skipped rather than faked. Readiness is judged in the install's own
@@ -361,7 +361,7 @@ try {
     assert.doesNotMatch(ok.stdout, /uv tool install|brew install/, "no recipe runs when prerequisites are already satisfied");
     const entry = JSON.parse(readFileSync(path.join(okDest, ".factory", "mcp.json"), "utf8")).mcpServers.openosint;
     assert.ok(entry, "openosint is wired once its prerequisites are satisfied");
-    // P1: the wrapped launch command is the resolved ABSOLUTE path, not the bare registry name, so a
+    // The wrapped launch command is the resolved absolute path, not the bare registry name, so a
     // tool installed outside the launch PATH is still found.
     const launched = entry.args[entry.args.indexOf("--") + 1];
     assert.ok(path.isAbsolute(launched), `wrapped launch command must be absolute, got: ${launched}`);
@@ -417,7 +417,7 @@ try {
     const archifyBrowserPrereq = archifyEntry.provisioning.prerequisites.find((p) => p.id === "google-chrome");
     assert.equal(archifyBrowserPrereq.kind, "browser");
     assert.equal(archifyBrowserPrereq.optional, true);
-    const hasHostBrowser = provisioningStatus([["archify", archifyEntry]], { env: { PATH: "/usr/bin:/bin" } })[0]
+    const hasHostBrowser = provisioningStatus([["archify", archifyEntry]], { homedir: ocrHome, env: { PATH: "/usr/bin:/bin" } })[0]
       .prerequisites.every((p) => p.satisfied);
 
     for (const args of [
