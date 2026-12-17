@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Synapse host acceptance (roadmap S3.1, Q-01): a host's real hook loader hands a headless session a
+// Synapse host acceptance: a host's real hook loader hands a headless session a
 // record another agent wrote while it worked, once.
 //
 // Per host: a temp git project with synapse-hook registered at project scope (the entry the installer
@@ -62,7 +62,7 @@ const HOSTS = {
     target: "codex",
     args: (run) => [
       "exec", "-C", run.project, "-s", "workspace-write",
-      // ADR-17: a user trusts the hook once through /hooks; an unattended run skips that review.
+      // A user trusts the hook once through /hooks; an unattended run skips that review.
       "--dangerously-bypass-hook-trust",
       // Trusts only this run's temp project. The CLI's --trust would persist the entry to ~/.codex/config.toml.
       "-c", `projects={${JSON.stringify(run.trustKey)}={trust_level="trusted"}}`,

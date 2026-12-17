@@ -39,6 +39,10 @@ below as having meaningful status. Parse stdout/stderr for findings.
 | `faddr2line` | 0 always | Warns to stderr, still returns 0. |
 | `kunit.py run` | 0/1 only | An all-skipped run exits **1**. Parse the JSON. |
 | `b4 prep --check` | inverted | Exits 1 when checkpatch is *absent*; exits 0 with real errors present. Parse stdout. |
+| `scripts/kernel-doc -none` | 0 without `-Werror` | Pass **`-Werror`** (or `KDOC_WERROR=1`) so warnings exit nonzero; runs in `<100ms` without Sphinx. |
+| `pahole -C <struct> <obj.o>` | 0 always | Prints **nothing** and exits 0 if debuginfo (`BTF`/`DWARF`) is missing or struct name is absent — empty stdout is `MISS`, never "0 holes". |
+| `scripts/bloat-o-meter` | 0 always | Informational symbol byte delta (`old.o` vs `new.o`); parse stdout to quantify optimization claims. |
+| `scripts/checkstack.pl` | 0 always | Pipe `objdump -d` into it; parse stdout for frames `>= 1024` bytes. |
 
 ## Output filtering destroys exit status
 
@@ -89,7 +93,7 @@ Always report how many files the analyzer actually processed. "sparse: PASS" ove
 
 ## Per-tool invocation
 
-**checkpatch.pl** — pure Perl, runs standalone, no kernel tree needed.
+**checkpatch.pl** — pure Perl, runs standalone, no kernel tree needed for syntax checks; however, validating `Fixes:` commit IDs and titles (`BAD_FIXES_TAG`) requires running where Git can resolve the referenced commit (`--no-tree` outside a kernel Git checkout skips title verification and reports `UNKNOWN_COMMIT_ID`).
 
 ```bash
 scripts/checkpatch.pl --no-tree --terse --no-summary --show-types --color=never <patch>
@@ -99,15 +103,17 @@ Never `--fix-inplace` in an automated path; upstream's own warning is "DO NOT US
 unless you are absolutely sure and you have a backup in place". Note that `checkpatch --fix`
 is disclosure-triggering under `generated-content.rst`.
 
-**get_maintainer.pl** — the only in-tree script with native JSON.
+**get_maintainer.pl** — native `--json` was added in Linux `v7.2` (fails with `Unknown option: json` on `<=v7.1` and older LTS/stable trees). Use `--json` only on trees that support it; fall back to standard text output (`--no-rolestats` / default flags) on older trees.
 
 ```bash
-# Deriving recipients: keep the defaults.
+# Deriving recipients (v7.2+ with JSON; drop --json on <=v7.1 / LTS trees):
 scripts/get_maintainer.pl --json --status --subsystem <patch>
+# Portable text fallback across all kernel versions:
+PERL_HASH_SEED=0 PERL_PERTURB_KEYS=0 scripts/get_maintainer.pl --no-rolestats <patch>
 
 # Auditing what MAINTAINERS itself declares, with no history input:
 scripts/get_maintainer.pl --no-tree --mpath <MAINTAINERS> --nogit --no-git-fallback \
-                          --json --status --subsystem -f <file>
+                          --status --subsystem -f <file>
 ```
 
 These two invocations answer different questions and are not interchangeable. Git fallback is
@@ -158,3 +164,66 @@ threads the same way. `git format-patch` writes such headers only with `--thread
 and send-email leaves it to the user to ensure no `In-Reply-To:` already exists, so leave format-patch
 unthreaded for a send-email run. Never `--chain-reply-to` or `--thread=deep`, and never set
 `In-Reply-To:` to an earlier version's Message-ID.
+
+### Counting Analyzer Files (`C=2` Verification & 3-State Result Classification)
+
+Kbuild prints `  CHECK   path/to/file.c` for every compilation unit handed to `CHECK` (`sparse` or
+`smatch`). Capture output to a file first (preserving `make`'s exit status without tripping
+`set -euo pipefail` when `grep` finds zero matches) and distinguish **tool/build invocation failure**,
+**zero files checked (`MISS`)**, and **analyzer diagnostic findings (`FAIL`)**:
+
+```bash
+log="$(mktemp "${TMPDIR:-/tmp}/checker.XXXXXX.log")"
+rc=0
+make C=2 W=1 drivers/net/wireless/foo/ > "$log" 2>&1 || rc=$?
+checked=$(grep -c '^[[:space:]]*CHECK[[:space:]]' "$log" || true)
+# Sparse emits 'warning:' / 'error:'; Smatch emits 'warn:' / 'error:':
+diags=$(grep -Ec '(^|[[:space:]])(warn|warning|error):' "$log" || true)
+```
+
+Classify cleanly across all four outcomes:
+- `checked == 0` -> `MISS (0 files checked — CONFIG disabled, wrong subdir, or warm C=1)` (even if `rc == 0`; if `rc != 0`, report the build/invocation failure alongside `MISS`).
+- `diags > 0` -> `FAIL (diags diagnostics across checked files)`.
+- `rc != 0` and `diags == 0` -> `MISS` / invocation failure (`make` or analyzer exited non-zero; inspect `$log`, never fold into `PASS` or ambiguous findings).
+- `rc == 0`, `checked >= 1`, and `diags == 0` -> `PASS (checked files)`.
+
+### Additional Per-Tool Invocations
+
+**scripts/kernel-doc** — fast per-file comment & export validator without full Sphinx build:
+
+```bash
+scripts/kernel-doc -Werror -none path/to/file.c include/linux/foo.h
+```
+
+Use full `SPHINXDIRS=<subsys> make htmldocs` when `.rst` files or Sphinx cross-references change.
+
+**pahole (`dwarves`)** — struct layout, cacheline alignment, and UAPI padding-hole verification
+(requires `CONFIG_DEBUG_INFO_BTF=y` or `CONFIG_DEBUG_INFO_DWARF*` in `.config`):
+
+```bash
+pahole -C my_uapi_struct path/to/file.o
+```
+
+Verify output contains `/* size: X, cachelines: Y, members: Z */` and inspect for `/* XXX N bytes hole */`
+or trailing `/* padding: N */` on any struct crossing `copy_to_user`, netlink, ioctl, or DMA.
+
+**virtme-ng (`vng`)** — fast local QEMU/KVM runtime verification directly over the built working tree
+(turns compile-only fixes into runtime-evidenced fixes eligible for `Cc: stable` when hardware-independent
+or testable via `mac80211_hwsim`, loopback/netns, fault injection, or KUnit/kselftest):
+
+```bash
+# Run a bounded command inside the freshly built kernel and exit immediately; panic=-1 reboots/exits on oops instead of hanging forever:
+timeout 120s vng -r ./vmlinux --append "panic=-1" --exec "dmesg -n 7 && /path/to/repro_or_kselftest"
+```
+
+Always wrap `vng` in `timeout` with `panic=-1` in non-interactive runs so a kernel deadlock or panic
+does not wedge the harness. Verify `uname -r` / build timestamp inside guest output matches the tree.
+
+**Local `LLVM=1` & 32-bit Cross-Build Probes** — running `make LLVM=1 W=1 <subdir>/` locally catches
+distinct uninitialized-path warnings and format mismatches (`%zu` vs `%lu`) at compile time. Note that
+subdirectory builds (`make <subdir>/`) prove **compilation coverage only**—they do not run the final
+`vmlinux` link or module `MODPOST`, so proving absence of 32-bit `__udivdi3` undefined-symbol link
+errors or `MODPOST` export failures requires linking `vmlinux` or building modules (`make` / `make modules`,
+e.g. for `i386`/`arm`). Per `lkml-lessons.md`, report clean results in mail notes neutrally
+(`"No new W=1 or sparse warnings"`), **never** writing the word `"Clang"` or `"LLVM"` below `---`
+where Patchwork/NIPA runs `get_maintainer.pl`.

@@ -1,5 +1,5 @@
-// Retrieval eval over committed fixture queries. This is the harness; on the REAL pack
-// it becomes the hit@5/MRR gate (roadmap P0/P2). On fixtures it asserts the path works
+// Retrieval eval over committed fixture queries. This is the harness; on served packs
+// it becomes the hit@5/MRR gate. On fixtures it asserts the path works
 // and ranking separates well-formed queries (hit@5 == 1, MRR high, negatives never #1).
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -29,7 +29,7 @@ function assertOnlyExpectedSkips(skipped: { pack: string; dir: string; reason: s
   }
 }
 
-// Resolve the pinned source pack at the repo root (4 levels up from dist/test). The
+// Resolve the pinned source pack at the repo root (4 levels up from dist-test/test). The
 // real-pack eval is gated on it being checked out so grimoire's unit suite never hard-
 // fails on a submodule-less checkout, but CI (which pins the submodule) runs it.
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -47,7 +47,7 @@ function realPackStore(): { store: Store; cleanup: () => void } {
 }
 
 function rank(store: Store, query: string, expect: string[]): number {
-  const r = store.search(query, 5);
+  const r = store.search({ query, k: 5 });
   assert.equal(r.status, "ok");
   if (r.status !== "ok") return Infinity;
   const ids = r.hits.map((h) => h.id);
@@ -64,7 +64,7 @@ test("fixture eval: hit@5 == 1.0, MRR >= 0.8, no negative ranked first", () => {
     let hits = 0;
     let rrSum = 0;
     for (const q of queries) {
-      const r = store.search(q.query, 5);
+      const r = store.search({ query: q.query, k: 5 });
       assert.equal(r.status, "ok");
       if (r.status !== "ok") continue;
       const ids = r.hits.map((h) => h.id);
@@ -81,8 +81,8 @@ test("fixture eval: hit@5 == 1.0, MRR >= 0.8, no negative ranked first", () => {
   } finally { cleanup(); }
 });
 
-// Real-pack retrieval gate (roadmap P0/P2). Measured on the pinned commit with the current
-// any-word BM25 query (name^10/desc^5/body^1) over the 30 reviewed, paraphrased queries:
+// Served-pack retrieval gate. Measured on the pinned commit with the current
+// any-word BM25 query (name^20/desc^8/body^0.25 + files_index) over the 30 reviewed, paraphrased queries:
 // hit@1 23/30, hit@5 0.967, MRR 0.836. The earlier all-words-required query scored
 // hit@1 19/30, hit@5 0.800, MRR 0.711, so these floors sit below today's baseline with
 // margin and above the conjunctive behavior they replaced — reverting it fails them.
@@ -136,21 +136,21 @@ test("rev-skills pack: ghidra search, get, and only expected skips", { skip: exi
       outDir: dir,
     });
     assertOnlyExpectedSkips(built.skipped);
-    const search = store.search("ghidra", 5);
+    const search = store.search({ query: "ghidra", k: 5 });
     assert.equal(search.status, "ok");
     if (search.status === "ok") {
       assert.equal(search.hits[0]?.id, "rev-skills:re-ghidra");
     }
-    const got = store.get("rev-skills:re-analyze");
+    const got = store.get({ id: "rev-skills:re-analyze" });
     assert.equal(got.status, "ok");
-    if (got.status === "ok") {
+    if (got.status === "ok" && "skill" in got) {
       assert.equal(got.skill.pack, "rev-skills");
       assert.equal(got.skill.category, "reverse");
       assert.match(got.skill.body, /./);
     }
-    const cracking = store.get("rev-skills:re-cracking");
+    const cracking = store.get({ id: "rev-skills:re-cracking" });
     assert.equal(cracking.status, "ok");
-    if (cracking.status === "ok") {
+    if (cracking.status === "ok" && "skill" in cracking) {
       assert.match(cracking.skill.body, /授权边界|authorized|CTF/i);
     }
   } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
@@ -167,20 +167,20 @@ test("hack-skills pack: direct retrieval and only expected skips", { skip: exist
       outDir: dir,
     });
     assertOnlyExpectedSkips(built.skipped);
-    const got = store.get("hack-skills:api-auth-and-jwt-abuse");
+    const got = store.get({ id: "hack-skills:api-auth-and-jwt-abuse" });
     assert.equal(got.status, "ok");
-    if (got.status === "ok") {
+    if (got.status === "ok" && "skill" in got) {
       assert.equal(got.skill.pack, "hack-skills");
       assert.match(got.skill.body, /JWT/i);
     }
-    const added = store.get("hack-skills:attack-surface-mapping");
+    const added = store.get({ id: "hack-skills:attack-surface-mapping" });
     assert.equal(added.status, "ok", "the newly pinned attack-surface-mapping skill is retrievable");
   } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
 // Multi-pack retrieval regression gate (52 cases: 41 covered [39 direct, 2 partial], 11 uncovered)
 // over every served pack. Retains 28 cases from the original 2026-10-16 blind-graded 5-pack
-// held-out study (docs/contracts/grimoire-evaluation.md: two independent raters at 91.6% exact
+// held-out study (docs/contracts/skill-evaluation.md: two independent raters at 91.6% exact
 // agreement / kappa 0.86; 40/42 useful@5 and 30/33 direct@5 vs 11/42 and 10/33 for the conjunctive
 // baseline) and adds 24 manually authored pack-coverage cases aligned to the current served packs.
 // Because those 24/52 cases were authored with knowledge of the catalog, this fixture serves as a
@@ -201,7 +201,7 @@ test("held-out eval: useful skills reach the top 5 across all served packs", { s
     let covered = 0, useful5 = 0, direct = 0, direct5 = 0;
     for (const c of cases) {
       if (c.class === "uncovered") continue;
-      const r = store.search(c.query, 5);
+      const r = store.search({ query: c.query, k: 5 });
       assert.equal(r.status, "ok", `search failed for ${c.id}`);
       if (r.status !== "ok") continue;
       const grades = r.hits.map((h) => c.useful[h.id] ?? 0);
@@ -211,6 +211,58 @@ test("held-out eval: useful skills reach the top 5 across all served packs", { s
     }
     assert.ok(useful5 / covered >= USEFUL5_FLOOR, `useful@5 ${useful5}/${covered} >= ${USEFUL5_FLOOR}`);
     assert.ok(direct5 / direct >= DIRECT5_FLOOR, `direct@5 ${direct5}/${direct} >= ${DIRECT5_FLOOR}`);
+
+    // Full-catalog ranking regressions for ship-cicd without displacing ship-artifact.
+    for (const [query, k] of [
+      ["github actions workflow supply chain release oidc provenance immutable pinning artifact", 8],
+      ["github actions oidc npm provenance release workflow supply chain", 3],
+    ] as const) {
+      const r = store.search({ query, k });
+      assert.equal(r.status, "ok", `ship-cicd regression search failed for: ${query}`);
+      if (r.status === "ok") {
+        assert.equal(r.hits[0]?.id, "agent-surface-specialists:ship-cicd", `expected ship-cicd #1 for: ${query}`);
+      }
+    }
+    for (const query of [
+      "immutable release artifact container image checksums sbom provenance manifest",
+      "package cli binary release bundle sha256sums provenance",
+      "docker buildx multi-arch sbom cosign release manifest",
+    ]) {
+      const r = store.search({ query, k: 3 });
+      assert.equal(r.status, "ok", `ship-artifact control search failed for: ${query}`);
+      if (r.status === "ok") {
+        assert.equal(r.hits[0]?.id, "agent-surface-specialists:ship-artifact", `expected ship-artifact #1 for: ${query}`);
+      }
+    }
+  } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("first-party specialist skills serialize under Codex single-call delivery budget (<= 11,500 bytes)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "grimoire-fp-budget-"));
+  const store = new Store({ dir });
+  try {
+    const built = buildIndex({
+      packs: [{ serviceId: "agent-surface-specialists", path: join(REPO_ROOT, "mcps", "grimoire"), skillsRel: "skills" }],
+      outDir: dir,
+    });
+    assertOnlyExpectedSkips(built.skipped);
+    assert.ok(built.skills >= 27, `expected >= 27 first-party skills, got ${built.skills}`);
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = store.search({ k: 50, ...(cursor ? { cursor } : {}) });
+      assert.equal(page.status, "ok");
+      if (page.status !== "ok") break;
+      for (const h of page.hits) ids.push(h.id);
+      cursor = page.nextCursor;
+    } while (cursor);
+    assert.equal(ids.length, built.skills);
+    for (const id of ids) {
+      const res = store.get({ id });
+      assert.equal(res.status, "ok", `get failed for ${id}`);
+      const jsonBytes = Buffer.byteLength(JSON.stringify(res), "utf8");
+      assert.ok(jsonBytes <= 11_500, `${id} serialized response is ${jsonBytes} bytes (> 11,500 single-call Codex budget)`);
+    }
   } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 

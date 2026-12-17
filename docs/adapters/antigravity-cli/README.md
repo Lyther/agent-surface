@@ -1,27 +1,30 @@
-# Antigravity plugin adapter
+# Antigravity CLI
 
-Packages canonical skills, explicit high-impact workflow skills, rules, subagents, external skills, and first-party MCP wiring under Antigravity's active staged-plugin root (shared by Antigravity 2.0 Desktop, IDE, and CLI via `~/.gemini/config/plugins/agent-surface/` once imported):
+Unified plugin target for Antigravity 2.0 Desktop, IDE, and CLI. Installs are home-only (`~/.gemini` root unless `--dest` is supplied); `agent-surface` stages the plugin source and `agy plugin install` imports it into `~/.gemini/config/plugins/agent-surface/`. See [docs/reference/targets.md](../../reference/targets.md) for category selection and shared MCP/external-pack rules.
 
-- `~/.gemini/antigravity-cli/plugins/agent-surface/plugin.json`
-- `~/.gemini/antigravity-cli/plugins/agent-surface/skills/<name>/SKILL.md`
-- `~/.gemini/antigravity-cli/plugins/agent-surface/agents/<name>.md`
-- `~/.gemini/antigravity-cli/plugins/agent-surface/rules/<rule>.md`
-- `~/.gemini/antigravity-cli/plugins/agent-surface/mcp_config.json`
+## Outputs
 
-Validate and register the staged plugin after every install that changes it, since Antigravity keeps running its imported copy until then; `install` prints the `agy plugin install` step when it does:
+All generated files land under `~/.gemini/antigravity-cli/plugins/agent-surface/`:
 
-```bash
-agy plugin validate ~/.gemini/antigravity-cli/plugins/agent-surface
-agy plugin install ~/.gemini/antigravity-cli/plugins/agent-surface
-agy plugin list
-```
+- `plugin.json` and `README.md` (plugin metadata)
+- `skills/<name>/SKILL.md` (canonical skills, explicit-only manual workflows with `disable-model-invocation: true`, and external skills)
+- `agents/<name>.md` (6 subagents)
+- `rules/<rule>.md` (8 rules, each with `trigger: always_on`)
+- `mcp_config.json` (`mcpServers` for 2 first-party MCPs: `synapse` and `grimoire`)
 
-Native result, Antigravity CLI 1.4.2 on macOS arm64, 2026-10-18: `plugin validate --json` on the staged user plugin in an isolated home exits 0 with six rules, six agents, two MCP servers and no errors, after each rule gained `trigger: always_on` (before: six "no valid trigger" errors and zero rules). Nine warnings remain for skill bodies over the 24,000 bytes Antigravity loads. Validation only; GUI and agent use are not tested.
+## Runtime notes
 
-Native result, Antigravity CLI 1.4.2 on macOS arm64, 2026-10-19: for a skill body over 24,000 bytes, `plugin validate --json` warns that "only the first 24000 are loaded", and the end it drops is where skills keep their closing rules. Validation only; no agent session was run to observe the cut. Four of the nine warnings above were canonical skills and none is now: `npm run check` rejects a canonical skill body over the limit, and `arch-diagram`, `dev-feature`, `lint-kernel` and `ops-swarm` keep their background, templates and send checklist in `references/`. The other five are external skills.
+- Validate and import the staged plugin after every install that updates it, because Antigravity keeps running its imported copy until reinstalled:
+  ```bash
+  agy plugin validate ~/.gemini/antigravity-cli/plugins/agent-surface
+  agy plugin install ~/.gemini/antigravity-cli/plugins/agent-surface
+  ```
+- Generated agents omit `tools` and receive Antigravity CLI's default agent toolset. Host enforcement of `disable-model-invocation: true` remains unproven.
+- Antigravity loads only the first 24,000 bytes of a skill body. `npm run check` enforces this cap on first-party skills (`arch-diagram` [L3 explicit command], `dev-feature`, `lint-kernel`, and `ops-swarm` [`--category private`] keep supporting material in `references/`). External `sigma` from `sanyuan-skills` exceeds 24,000 bytes and ships unmodified.
+- `agent-surface` owns only the staged plugin directory; Antigravity owns the imported copy under `~/.gemini/config/plugins/agent-surface/`.
 
-Native result, Antigravity CLI 1.5.3 on macOS arm64, 2026-11-11, after #125 moved the external packs to their upstream heads: `plugin validate --json` on the staged user plugin warns about the same five external skills, which by the validator's account load cut short. From ctf-skills, `ctf-crypto` (41,432 bytes) loses its later technique sections, from elliptic-curve attacks on, `ctf-forensics` (36,293) its last four sections, and `ctf-misc` (27,541) its Unicode-tag and UTF-16 notes, its cipher-identification workflow and its last four tricks; `diagram-design` (30,203) loses its create, import, output and export steps; and `sigma` (24,729) from sanyuan-skills loses the end of its notes. agent-surface ships them unmodified. Validation only.
+## Qualification & references
 
-The install command creates Antigravity's runtime-owned imported copy and registry entry; agent-surface owns only the staged source above. The prior direct `~/.gemini/config/plugins/agent-surface` output could validate as a directory without being registered, so agent-surface no longer writes that route. Gemini CLI is also retired from the target portfolio and is not valid proof for this adapter.
-
-Reference: [Antigravity CLI plugins](https://antigravity.google/docs/cli/plugins/)
+- Antigravity CLI `1.4.2` (macOS arm64, 2026-10-18 and 2026-10-19): `agy plugin validate --json` passed with 0 errors once rules carried `trigger: always_on` (6 rules at that time; 8 rules today), 6 agents, and 2 MCP servers; confirmed the 24,000-byte body warning. Validation only; GUI and live agent sessions are untested.
+- Antigravity CLI `1.5.3` (macOS arm64, 2026-11-11): `agy plugin validate --json` confirmed the 24,000-byte warning on `sigma` (`sanyuan-skills`).
+- [Antigravity CLI plugins](https://antigravity.google/docs/cli-plugins) · [Antigravity CLI reference](https://antigravity.google/docs/cli-reference)

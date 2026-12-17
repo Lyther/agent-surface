@@ -6,7 +6,7 @@
 // apart. npm's console entry point is a batch shim on Windows, which Node refuses to spawn
 // directly, so every command goes through the launcher's own cmd.exe routing.
 import { spawnSync } from "node:child_process";
-import { existsSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { launchSpec } from "./mcp-env-launch.mjs";
 import { whichSync } from "./provision.mjs";
@@ -43,25 +43,76 @@ export function resolveNpm() {
 
 const STAGED_DIST = "dist.next";
 const RETIRED_DIST = "dist.prev";
+const STAGED_NPM = ".npm-stage";
+const RETIRED_MODULES = "node_modules.prev";
 
 /**
- * `npm ci` when a lockfile is present (reproducible), `npm install` otherwise, then compile into a
- * fresh staging directory and publish it as `dist`. The launchers in ~/.local/bin exec `dist`
- * directly, so a failed build leaves the previous one serving, and the fresh output carries no file
- * that no source produces any more.
+ * `npm ci` when a lockfile is present (reproducible), `npm install` otherwise, staged inside
+ * `.npm-stage` so a failed install never deletes the live `node_modules` or breaks the running
+ * launcher. After dependencies succeed, compile into `.next` and publish atomically as `dist`.
  */
 export function installAndBuild(packageDir, { npm = resolveNpm() } = {}) {
   const locked = existsSync(path.join(packageDir, "package-lock.json"));
-  run(npm, [locked ? "ci" : "install"], { cwd: packageDir, label: `npm ${locked ? "ci" : "install"}` });
+  const stageDir = path.join(packageDir, STAGED_NPM);
+  const modules = path.join(packageDir, "node_modules");
+  const stagedModules = path.join(stageDir, "node_modules");
+  const retiredModules = path.join(packageDir, RETIRED_MODULES);
   const staged = path.join(packageDir, STAGED_DIST);
-  rmSync(staged, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  const rmRetry = (target) => rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+
+  rmRetry(stageDir);
+  mkdirSync(stageDir, { recursive: true });
+  for (const name of ["package.json", "package-lock.json", ".npmrc"]) {
+    const src = path.join(packageDir, name);
+    if (existsSync(src)) copyFileSync(src, path.join(stageDir, name));
+  }
+
   try {
-    run(npm, ["run", "build", "--", "--outDir", STAGED_DIST], { cwd: packageDir, label: "npm run build" });
+    run(npm, [locked ? "ci" : "install"], { cwd: stageDir, label: `npm ${locked ? "ci" : "install"}` });
   } catch (error) {
-    rmSync(staged, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    rmRetry(stageDir);
     throw error;
   }
-  publishBuild(packageDir);
+
+  // Clear stale build and backup directories before touching live `node_modules` so a cleanup
+  // error here fails with the previous dependencies and build still paired and active.
+  try {
+    rmRetry(retiredModules);
+    rmRetry(staged);
+  } catch (error) {
+    try { rmRetry(stageDir); } catch { /* keep the primary cleanup error */ }
+    throw error;
+  }
+
+  const hadModules = existsSync(modules);
+  if (hadModules) renameSync(modules, retiredModules);
+  try {
+    if (existsSync(stagedModules)) renameSync(stagedModules, modules);
+    run(npm, ["run", "build", "--", "--outDir", STAGED_DIST], { cwd: packageDir, label: "npm run build" });
+    publishBuild(packageDir);
+  } catch (error) {
+    try {
+      rmRetry(modules);
+    } finally {
+      if (hadModules && !existsSync(modules) && existsSync(retiredModules)) {
+        renameSync(retiredModules, modules);
+      }
+    }
+    try { rmRetry(staged); } catch { /* preserve primary build/publish error after restoring modules */ }
+    try { rmRetry(stageDir); } catch { /* preserve primary build/publish error after restoring modules */ }
+    throw error;
+  }
+  // Publication succeeded: `dist` and `node_modules` are now a paired set, so post-publish cleanup
+  // errors never roll `node_modules` back onto the old dependencies while new `dist` stays live.
+  let cleanupError = null;
+  for (const retired of [stageDir, path.join(packageDir, RETIRED_DIST), retiredModules]) {
+    try {
+      rmRetry(retired);
+    } catch (error) {
+      cleanupError ??= error;
+    }
+  }
+  if (cleanupError) throw cleanupError;
 }
 
 /** Swap the staged build in for `dist`; restore the previous one if the swap fails. */
@@ -78,8 +129,6 @@ function publishBuild(packageDir) {
     if (hadDist) renameSync(retired, dist);
     throw new Error(`could not publish ${staged} as ${dist}: ${error.message}`, { cause: error });
   }
-  // The new build is already live; Windows can briefly hold a handle on the old one.
-  rmSync(retired, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
 /** The bin map from a package manifest, resolved to absolute entry paths. */

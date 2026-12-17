@@ -76,9 +76,11 @@ if (enabled) {
     if (result.structuredContent && typeof result.structuredContent === "object") {
       return result.structuredContent;
     }
-    const text = (result.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("");
-    // Some tools prefix their payload with a provenance line for the model's benefit, so parse from
-    // the first structural character rather than assuming the whole body is JSON.
+    const textParts = (result.content ?? []).filter((part) => part.type === "text").map((part) => part.text);
+    for (const part of textParts) {
+      try { return JSON.parse(part); } catch { /* fall through to joined scan */ }
+    }
+    const text = textParts.join("");
     const start = text.search(/[[{]/);
     if (start === -1) return text;
     try { return JSON.parse(text.slice(start)); } catch { return text; }

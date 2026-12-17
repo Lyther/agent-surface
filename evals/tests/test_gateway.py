@@ -8,7 +8,7 @@ from unittest import mock
 
 from evals.agents import CODEX_MODEL, OPENCODE_MODEL, OPENCODE_OUTPUT_LIMIT, opencode_config
 from evals.cohort import HOSTS
-from evals.listing import parse_opencode_bodies
+from evals.listing import classify, parse_codex, parse_opencode_bodies
 from evals.gateway import GatewayConfigError, gateway_url, no_proxy
 
 
@@ -52,6 +52,32 @@ class OpenCodeListingTest(unittest.TestCase):
         self.assertEqual((meta["requested_model"], meta["max_output_tokens"]), ("gpt-5.5", 32000))
         with self.assertRaises(RuntimeError):
             parse_opencode_bodies([{"input": [{"role": "user", "content": "hi"}]}])
+
+
+class CodexListingTest(unittest.TestCase):
+    def test_name_only_wire_format_parses_and_classifies(self):
+        body = {
+            "model": "gpt-5.4",
+            "tools": [{"type": "function", "name": "exec_command"}],
+            "input": [{
+                "role": "developer",
+                "content": [{
+                    "type": "input_text",
+                    "text": (
+                        "<skills_instructions>\n"
+                        "### Available skills\n"
+                        "- dev-fix: (file: r0/dev-fix/SKILL.md)\n"
+                        "- qa-review: Use when reviewing a diff. (file: r0/qa-review/SKILL.md)\n"
+                        "</skills_instructions>"
+                    ),
+                }],
+            }],
+        }
+        listed, meta = parse_codex([body])
+        self.assertEqual(listed, {"dev-fix": "", "qa-review": "Use when reviewing a diff."})
+        self.assertEqual(meta["requested_model"], "gpt-5.4")
+        classified = classify({"dev-fix": "Fix bugs.", "qa-review": "Use when reviewing a diff."}, listed)
+        self.assertEqual(classified["counts"], {"surfaced": 1, "name-only": 1, "absent": 0, "truncated": 0, "differs": 0})
 
 
 if __name__ == "__main__":

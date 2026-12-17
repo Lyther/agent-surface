@@ -80,3 +80,13 @@ Two hard prohibitions:
 
 Phrase what survives as a question about specific code — "could `x->y->z->w` be hoisted into a
 local here?" — not as an instruction.
+
+### Structural taste vs. cosmetic nitpicking
+
+Within the hard cap of **at most three non-defect points per patch**, prioritize structural
+simplifications from `kernel-taste.md` (eliminating a special-case branch via a cleaner pointer/table
+shape, replacing open-coded `probe()` deferral logging with `dev_err_probe()`, removing a redundant
+boolean state flag already implied by caller locking) over cosmetic trivia. If a `devm_*` misuse,
+`cleanup.h` + `goto` jump, or misordered `__counted_by` write creates a structurally reachable UAF,
+uninitialized free, or UBSAN fault, classify and prove it as a **correctness finding**, never a
+subjective style note.

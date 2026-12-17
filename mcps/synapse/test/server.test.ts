@@ -31,13 +31,27 @@ test("a spawned server lists the seven tools and round-trips remember -> recall 
   try {
     const { tools } = await server.client.listTools();
     assert.deepEqual(tools.map((tool) => tool.name).sort(), ["lock_acquire", "lock_list", "lock_release", "memory_forget", "memory_get", "memory_recall", "memory_remember"]);
+    const byName = new Map(tools.map((tool) => [tool.name, tool]));
+    for (const ro of ["memory_recall", "memory_get", "lock_list"]) {
+      assert.equal(byName.get(ro)?.annotations?.readOnlyHint, true, `${ro} readOnlyHint`);
+      assert.equal(byName.get(ro)?.annotations?.destructiveHint, false, `${ro} destructiveHint`);
+    }
+    for (const mut of ["memory_remember", "lock_acquire", "lock_release"]) {
+      assert.equal(byName.get(mut)?.annotations?.readOnlyHint, false, `${mut} readOnlyHint`);
+      assert.equal(byName.get(mut)?.annotations?.destructiveHint, false, `${mut} destructiveHint`);
+    }
+    assert.equal(byName.get("memory_forget")?.annotations?.readOnlyHint, false);
+    assert.equal(byName.get("memory_forget")?.annotations?.destructiveHint, true);
+
     const capabilities = server.client.getServerCapabilities() ?? {};
     assert.deepEqual(Object.keys(capabilities).sort(), ["tools"], "no resources, subscriptions or experimental features");
 
     const written = await server.call<{ id: number; ts: number; agentId: string }>("memory_remember", { content: "stdio server round trip" });
     assert.deepEqual(Object.keys(written).sort(), ["agentId", "id", "ts"]);
     assert.equal(written.agentId, "test-host", "without SYNAPSE_AGENT_ID the agent id is the MCP client name");
-    const recalled = await server.call<{ results: { id: number }[] }>("memory_recall", { query: "round trip" });
+    const rawRecall = await server.client.callTool({ name: "memory_recall", arguments: { query: "round trip" } });
+    const recalled = JSON.parse((rawRecall.content as { type: string; text: string }[])[0]!.text) as { results: { id: number }[] };
+    assert.deepEqual(rawRecall.structuredContent, recalled, "structuredContent mirrors JSON text payload");
     assert.deepEqual(recalled.results.map((r) => r.id), [written.id]);
     assert.ok(existsSync(join(t.dbDir, `${hashKey(canonicalRoot(t.project))}.sqlite`)), "the write landed in the project's own DB file");
     assert.deepEqual(readdirSync(t.dbDir).filter((name) => !/\.sqlite(-wal|-shm)?$/.test(name)), [], "nothing but SQLite files under the data directory");

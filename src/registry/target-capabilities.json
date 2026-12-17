@@ -161,7 +161,7 @@
             "~/.codex/AGENTS.md",
             "AGENTS.md"
           ],
-          "notes": "Always-on rules bundle into ~/.codex/AGENTS.md, or into the project's root AGENTS.md, which Codex reads from the repository root down and other hosts share. Earlier project installs wrote .codex/AGENTS.md, which Codex never reads; an install that writes the root AGENTS.md retires it, and a narrower selection than the one that wrote it stops instead. Project paths only via --dest."
+          "notes": "Always-on rules bundle into ~/.codex/AGENTS.md, or into the project's root AGENTS.md, which Codex reads from the repository root down and other hosts share. Earlier project installs wrote .codex/AGENTS.md, which Codex never reads; an install that writes the root AGENTS.md retires it. Project paths only via --dest."
         },
         "mcp": {
           "support": "native",
@@ -627,7 +627,7 @@
             "~/.config/poolside/AGENTS.md",
             "AGENTS.md"
           ],
-          "notes": "User installs write the documented personal ~/.config/poolside/AGENTS.md; project installs use AGENTS.md. Earlier installs wrote ~/.config/poolside/.poolside, which an install that writes AGENTS.md retires with it; a narrower selection than the one that wrote it stops instead. The personal AGENTS.md needs pool 1.0.7 or later: a pool 1.0.2 capture in standalone mode sent .poolside and never the personal AGENTS.md (2026-09-30), and pool 1.0.16 sends both it and .poolside."
+          "notes": "User installs write the documented personal ~/.config/poolside/AGENTS.md; project installs use AGENTS.md. Earlier installs wrote ~/.config/poolside/.poolside, which an install that writes AGENTS.md retires with it. The personal AGENTS.md needs pool 1.0.7 or later: a pool 1.0.2 capture in standalone mode sent .poolside and never the personal AGENTS.md (2026-09-30), and pool 1.0.16 sends both it and .poolside."
         },
         "external": {
           "support": "native",
@@ -1383,7 +1383,7 @@
             "~/.kiro/steering/agent-surface-<rule>.md",
             ".kiro/steering/agent-surface-<rule>.md"
           ],
-          "notes": "Always and fileMatch inclusion modes preserve the source rule scope where Kiro applies steering itself, which Kiro documents for the IDE and Kiro CLI V3, generated agents included (see subagents)."
+          "notes": "Always-inclusion steering files apply every rule where Kiro applies steering itself, which Kiro documents for the IDE and Kiro CLI V3, generated agents included (see subagents)."
         },
         "subagents": {
           "support": "native",

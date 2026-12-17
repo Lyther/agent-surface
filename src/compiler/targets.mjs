@@ -85,8 +85,7 @@ export const targets = {
     renderSubagent: renderCodexSubagent,
     installRoot: installRootCodex,
     staticOutputs: codexStaticOutputs,
-    // Earlier project installs wrote the instructions to .codex/AGENTS.md, which Codex never reads
-    // (contract Migration step 4).
+    // Earlier project installs wrote the instructions to .codex/AGENTS.md, which Codex never reads.
     movedRoutes: [{ from: (context) => (context.scope === "project" ? path.join(".codex", "AGENTS.md") : null), to: codexInstructionPath }],
     mcpConfig: {
       relativeOutput: () => path.join(".codex", "config.toml"),
@@ -229,7 +228,7 @@ export const targets = {
     renderCommand: renderManualPortableSkill,
     installRoot: installRootUserOrProject,
     staticOutputs: poolStaticOutputs,
-    // Earlier installs wrote the personal instructions to .poolside (contract Migration step 4).
+    // Earlier installs wrote the personal instructions to .poolside.
     movedRoutes: [{ from: (context) => (context.scope === "user" ? path.join(".config", "poolside", ".poolside") : null), to: poolInstructionPath }],
     mcpConfig: {
       relativeOutput: (context) => context.scope === "user"
@@ -558,7 +557,7 @@ export const targets = {
     installRoot: installRootUserOrProject,
     staticOutputs: copilotStaticOutputs,
     // Earlier user installs wrote the VS Code profile document to Code/User/instructions, which VS
-    // Code does not scan, under a Copilot-specific name (contract Migration step 4).
+    // Code does not scan, under a Copilot-specific name.
     movedRoutes: [{
       from: (context) => (context.scope === "user"
         ? path.join(vsCodeUserRoot("Code", context), "instructions", "agent-surface-copilot.instructions.md")
@@ -577,16 +576,7 @@ export const targets = {
     skillOutputRoot: sharedAgentSkillRoot,
     skillOutputName: codexSkillOutputName,
     renderSkill: renderVanillaSkill,
-    // Manual workflows go through Agent Skills, not prompt files. Prompt files were the legacy
-    // Local-agent route, and these were additionally emitted as `<name>.md` rather than the
-    // `.prompt.md` that route requires, so they were loaded by neither session type. The previous
-    // outputs are pruned by the manifest's ownership cleanup like any other renamed managed file.
-    //
-    // The mapping was read out of the installed VS Code 1.116.0 (stable) build: its built-in
-    // user-scope skill locations include `~/.agents/skills`, the root canonical skills already use,
-    // and it describes `disable-model-invocation` in-product as preventing automatic loading "for
-    // workflows you want to trigger manually". That is evidence about the shipped build, NOT a
-    // verified runtime result — discovery and invocation in a live VS Code session remain unproven.
+    // Emit manual commands as Agent Skills (~/.agents/skills with disable-model-invocation: true) rather than legacy .prompt.md files.
     commandRenders: ["skills"],
     commandOutputRoot: sharedAgentSkillRoot,
     commandOutputName: codexSkillOutputName,
@@ -594,8 +584,7 @@ export const targets = {
     staticRenders: ["instructions"],
     installRoot: installRootVsCode,
     staticOutputs: vscodeStaticOutputs,
-    // Earlier installs wrote the profile document to Code/User/instructions, which VS Code does not
-    // scan (contract Migration step 4).
+    // Earlier installs wrote the profile document to Code/User/instructions, which VS Code does not scan.
     movedRoutes: [{
       from: (context) => (context.scope === "user"
         ? path.join(vsCodeUserRoot("Code", context), "instructions", "agent-surface.instructions.md")
@@ -634,8 +623,8 @@ export const targets = {
       },
     },
   },
-  // Trae splits by root set (contract Target and Runtime Identity): the international IDE, the CN IDE
-  // and Trae CLI 2.0. The international IDE and the CLI co-own the ~/.trae skill and agent roots.
+  // Trae splits by root set: the international IDE, the CN IDE and Trae CLI 2.0.
+  // The international IDE and the CLI co-own the ~/.trae skill and agent roots.
   trae: {
     label: "Trae international IDE skills, rules, subagents, and MCP",
     commandRenders: ["skills"],
@@ -667,8 +656,8 @@ export const targets = {
       format: "mcpServers",
     }],
     // What this key wrote for the CN IDE and the CLI before the split now belongs to their keys, and
-    // stays untouched here until their own manifests claim it (contract Migration step 3). The
-    // international IDE keeps writing ~/.trae-cn/agents, which its documentation names.
+    // stays untouched here until their own manifests claim it. The international IDE keeps writing
+    // ~/.trae-cn/agents, which its documentation names.
     successors: [
       { target: "trae-cn", paths: [path.join(".trae-cn", "user_rules")] },
       { target: "trae-cli", configRoutes: [{ relativeOutput: traeCliConfigPath, format: "codex-toml" }] },
@@ -886,12 +875,7 @@ export async function produceCommandOutputs(adapter, commands, context) {
   return outputs;
 }
 
-// Companion files ride beside their SKILL.md, so a relative reference in the body resolves from the
-// INSTALLED location rather than the source checkout. Each is its own managed output, which is what
-// makes ownership cleanup remove a deleted one without special handling. Gated on the destination
-// actually being a directory-shaped skill surface: an adapter that flattens a skill to a single
-// file, or a metadata sidecar such as Codex's agents/openai.yaml, has nowhere to put them, and a
-// guessed path would not resolve.
+// Emit companion files beside directory-shaped SKILL.md outputs so relative links resolve when installed.
 function skillCompanionOutputs(skill, relativeOutput, assetCategory) {
   if (path.basename(relativeOutput) !== "SKILL.md") return [];
   const skillDirectory = path.dirname(relativeOutput);
@@ -929,9 +913,7 @@ export async function produceSkillOutputs(adapter, skills, context) {
   return outputs;
 }
 
-// Every target plans the same external skill files, so each one is read and normalized once per
-// process and the targets share the string: with a copy per target, a joint plan over all targets
-// ran Node's 2 GB default heap out of memory.
+// Cache normalized external skill file contents across targets to bound memory during multi-target planning.
 const externalFileContents = new Map();
 
 function externalFileContent(file, relativeFile, skillName, options = {}) {
@@ -1122,7 +1104,7 @@ export async function selectedMcpServiceEntries(defaultEnabled, context) {
       }
       return service.first_party === true && assetCategoryFor(categories, "services", id) === null;
     });
-  // Validate the requested set against the FULL selection before excluding anything, so a service the
+  // Validate the requested set against the full selection before excluding anything, so a service the
   // user explicitly asked for is never reported "missing" merely because its prerequisites failed.
   if (context.optionalServices) {
     const known = new Set(entries.map(([id]) => id));
@@ -1136,18 +1118,7 @@ export async function selectedMcpServiceEntries(defaultEnabled, context) {
     ? entries.filter(([id]) => !context.excludeServices.has(id))
     : entries;
   const sorted = included.sort(([left], [right]) => left.localeCompare(right));
-  // Only servers that declare credentials launch through the shared env-loader wrapper: it loads
-  // the resolved credential env-file (ambient env wins) then execs the real command with stdio +
-  // working directory preserved. Keyless servers (synapse, grimoire) keep their direct launch path
-  // unchanged. The real command moves into args after "--"; a literal "~" there is resolved by the
-  // launcher at runtime. At install time the installer-resolved env-file path is baked in as an
-  // absolute --as-env-file so the launcher loads exactly the file the installer validated,
-  // independent of the launch working directory. Clone so the cached registry object is never
-  // mutated.
-  // Build/dist keeps the machine-agnostic stub path so generated output never embeds a host's Node
-  // (or its platform); only an install resolves the platform's real invocation — on Windows the
-  // pinned node.exe plus the launcher module, since there is no shebang there and hosts cannot
-  // spawn a .cmd stub.
+  // Wrap servers that need credential injection, POSIX #!/usr/bin/env PATH prepending, or Windows .cmd/.bat spawning. Build previews emit portable MCP_ENV_LAUNCHER; install resolves the platform invocation and injects --as-env-file for credentialed servers.
   const launcher = context.mode === "install"
     ? mcpLauncherInvocation({ platform: context.platform ?? process.platform })
     : { command: MCP_ENV_LAUNCHER, argsPrefix: [] };
@@ -1160,12 +1131,12 @@ export async function selectedMcpServiceEntries(defaultEnabled, context) {
     // server's own `#!/usr/bin/env node` bin). Servers launching a real binary or an absolute-
     // interpreter script (synapse/grimoire are `#!/bin/sh`) keep their direct launch path.
     if (!serviceHasCredentials(service) && !launchNeedsRuntimePath(id, context)) return [id, service];
-    // Only a server that DECLARES credentials is handed the env-file: a server wrapped purely to get
+    // Only a server that declares credentials is handed the env-file: a server wrapped purely to get
     // the validated Node on PATH must not receive the project's secrets.
     const envArgs = serviceHasCredentials(service) && context.mode === "install" && context.envFilePath
       ? ["--as-env-file", context.envFilePath]
       : [];
-    // Launch the real binary by the ABSOLUTE path provisioning resolved (when the registry command is
+    // Launch the real binary by the absolute path provisioning resolved (when the registry command is
     // a bare name), so the wrapper never depends on the launch environment's PATH to find a tool
     // installed into a directory the host does not have on PATH.
     const launchCommand = launchCommandFor(id, server.command, context);
@@ -1183,7 +1154,7 @@ export async function selectedMcpServiceEntries(defaultEnabled, context) {
   return wrapped.map(([id, service]) => {
     const server = service.mcp?.server;
     if (!server || typeof server.command !== "string") return [id, service];
-    // Note the wrapper BEFORE tilde expansion — expanding it to an absolute path would otherwise make
+    // Note the wrapper before tilde expansion — expanding it to an absolute path would otherwise make
     // the "already wrapped" test below fail and append the launch args a second time.
     const isWrapped = server.command === launcher.command;
     let command = server.command;
@@ -1198,12 +1169,8 @@ export async function selectedMcpServiceEntries(defaultEnabled, context) {
   });
 }
 
-// A resolved absolute launch path from provisioning replaces a BARE registry command (no "/" or
-// "~") and a HOME-relative one ("~/…"): in both cases the registry names a binary whose real
-// location provisioning just determined by detecting it. The HOME-relative case matters because the
-// installed FILENAME is not always the registry spelling — the first-party launchers are
-// `synapse-bridge` on POSIX and `synapse-bridge.cmd` on Windows — so expanding the registry text
-// would point at a file that does not exist there. A command carrying a real path is left untouched.
+// Replace bare and ~/… registry commands with provisioning's resolved absolute path (needed on Windows
+// where installed filenames like synapse-bridge.cmd differ from the registry spelling); leave explicit paths alone.
 function launchCommandFor(id, command, context) {
   if (typeof command !== "string") return command;
   const homeRelative = command.startsWith("~/");
@@ -1233,11 +1200,8 @@ function usesEnvShebang(file) {
   }
 }
 
-// Only meaningful at install time, where provisioning has resolved the launch binary's real path.
-// POSIX: a `#!/usr/bin/env <interp>` script (and everything it spawns) needs the interpreter on
-// PATH. Windows: npm installs console entry points as `.cmd`/`.bat` shims that fall back to a bare
-// `node` whenever node.exe is not adjacent (true for every npx cache dir), and a Node-based host
-// cannot spawn a batch file directly at all — both are resolved by going through the wrapper.
+// Install-time only: wrap resolved POSIX #!/usr/bin/env scripts (for minimal-PATH hosts) and
+// Windows .cmd/.bat shims (which Node-based hosts cannot spawn directly without a shell).
 function launchNeedsRuntimePath(id, context) {
   if (context.mode !== "install") return false;
   const resolved = context.launchWiring?.[id]?.command;
@@ -1518,8 +1482,8 @@ export function clineDocumentsOutputs(outputs, context) {
 const CLINE_DOCUMENTS_OUTPUT = /^(?:(.+?)[\\/])?Cline[\\/](Rules[\\/].+)$/;
 
 // A workflow or rule an earlier install wrote under another Documents folder, and this plan writes
-// elsewhere, moved with that folder (contract Migration step 4): its new place is the relocated copy
-// when there is one, and the old route is retired once the new one is written.
+// elsewhere, moved with that folder: its new place is the relocated copy when there is one, and
+// the old route is retired once the new one is written.
 export function clineRelocatedRoutes(previousOutputs, plannedOutputs) {
   const place = (output) => {
     const match = CLINE_DOCUMENTS_OUTPUT.exec(output);
@@ -1750,15 +1714,7 @@ async function traeRuleFileOutputs(context, ruleRoot = traeRuleRoot(context)) {
   }));
 }
 
-// VS Code discovers instruction files in the profile folder it calls promptsHome, Code/User/prompts,
-// next to the workspace and ~/.copilot locations in chat.instructionsFilesLocations. Code/User, which
-// agent-surface wrote before, is not one of them in 1.116: its default list is .github/instructions,
-// .claude/rules, ~/.claude/rules and ~/.copilot/instructions, and the profile folder appended for
-// instructions is promptsHome alone. Only *.instructions.md, copilot-instructions.md and
-// .claude/rules/*.md are read there.
-//
-// Both targets that reach this surface write one shared document, as the project AGENTS.md hosts do:
-// a co-installed pair then plans identical bytes instead of attaching the same always-on rules twice.
+// VS Code reads user profile instructions from Code/User/prompts (*.instructions.md); shared by copilot and vscode.
 async function vsCodeProfileInstructionOutputs(context) {
   const promptRoot = path.join(vsCodeUserRoot("Code", context), "prompts");
   return [

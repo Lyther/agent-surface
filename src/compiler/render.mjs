@@ -121,9 +121,7 @@ export async function renderManualPortableSkill(source) {
   });
 }
 
-// The same manual-skill contract for hosts that own their skill root outright, so the file is read by
-// one runtime and can name that runtime's syntax. Both of these document slash invocation and were
-// previously handed a different host's `$name` idiom.
+// Manual-skill renderer for hosts with a dedicated skill root that use /<name> slash invocation.
 export async function renderManualSlashSkill(source) {
   return renderSkillMarkdown(source, {
     invocationPrefix: "/",

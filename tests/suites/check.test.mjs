@@ -25,8 +25,8 @@ import {
   expectedCommandCount,
   expectedSkillCount,
   files,
-  hasLocalOpsServerCommand,
-  hasLocalOpsSwarmCommand,
+  hasLocalOpsServerSkill,
+  hasLocalOpsSwarmSkill,
   MAX_CAPTURE_BYTES,
   ownTempRoot,
   root,
@@ -66,6 +66,16 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
     `${path.join("skills", "big", "SKILL.md")}: body is 24001 bytes; Antigravity CLI loads only the first 24000, so move detail into references/`,
   ]);
   assert.match(bodyErrors("\u00e9".repeat(12001)).join("\n"), /body is 24002 bytes/);
+  assert.deepEqual(
+    bodyErrors("## Procedure\n\nRun checks.\n\n## Deliverable\n\nReturn the diff summary.\n"),
+    [],
+    "valid skill without a literal ## Output heading passes metadata validation",
+  );
+  assert.deepEqual(
+    bodyErrors("## Output\n\n````markdown\n```\n````\n"),
+    [],
+    "valid four-backtick fence containing a single literal three-backtick line passes metadata validation",
+  );
 }
 const targetCapabilities = JSON.parse(readFileSync(path.join(root, "src", "registry", "target-capabilities.json"), "utf8"));
 const clineCapabilities = targetCapabilities.targets.cline;
@@ -89,37 +99,40 @@ assert.deepEqual(targetCapabilities.targets.vscode.surfaces.instructions.paths, 
 // the rewrite nor an interrupted run can reach the shared one.
 const sandbox = disposableCheckout({ linkSubmodules: true });
 
-// F001: Retired or Git-ignored skills and companions (even unreadable local overlays like
+// Undeclared Git-ignored skills and companions (even unreadable local overlays like
 // 000 files or local .vscode/ editor settings) must be filtered before opening/copying.
 {
-  const legacySkillDir = path.join(sandbox.root, "skills", "ops-server");
+  const gitignorePath = path.join(sandbox.root, ".gitignore");
+  const gitignoreOriginal = readFileSync(gitignorePath, "utf8");
+  const legacySkillDir = path.join(sandbox.root, "skills", "ops-legacy-ignored");
   const legacySkillFile = path.join(legacySkillDir, "SKILL.md");
   const legacyCompanion = path.join(legacySkillDir, "notes.md");
   const devFixVscodeDir = path.join(sandbox.root, "skills", "dev-fix", ".vscode");
   const devFixSettings = path.join(devFixVscodeDir, "settings.json");
-  const destDir = mkdtempSync(ownTmp("f001-ops-server-"));
+  const destDir = mkdtempSync(ownTmp("f001-legacy-ignored-"));
   const devDest = mkdtempSync(ownTmp("f001-dev-"));
+  writeFileSync(gitignorePath, `${gitignoreOriginal}\nskills/ops-legacy-ignored/\n`);
   mkdirSync(legacySkillDir, { recursive: true });
-  writeFileSync(legacySkillFile, "---\nname: ops-server\ndescription: \"Legacy private server skill.\"\n---\nSecret ops steps.\n");
+  writeFileSync(legacySkillFile, "---\nname: ops-legacy-ignored\ndescription: \"Legacy ignored skill.\"\n---\nSecret ops steps.\n");
   writeFileSync(legacyCompanion, "Local notes\n");
   mkdirSync(devFixVscodeDir, { recursive: true });
   writeFileSync(devFixSettings, "{\"editor.tabSize\":3}\n");
   try {
     assert.equal(sandbox.run(["check"]).trim(), "check: ok");
     const listed = JSON.parse(sandbox.run(["skills", "--json"]));
-    assert.equal(listed.skills.some((skill) => skill.name === "ops-server"), false, "gitignored skills/ops-server must not appear in skills --json");
+    assert.equal(listed.skills.some((skill) => skill.name === "ops-legacy-ignored"), false, "gitignored undeclared skill must not appear in skills --json");
     assert.match(sandbox.run(["build", "--target", "codex"]), /^codex: \d+ outputs rendered/m);
-    assert.equal(existsSync(path.join(sandbox.root, "dist", "codex", ".agents", "skills", "ops-server", "SKILL.md")), false, "gitignored skills/ops-server must not leak into codex build");
+    assert.equal(existsSync(path.join(sandbox.root, "dist", "codex", ".agents", "skills", "ops-legacy-ignored", "SKILL.md")), false, "gitignored undeclared skill must not leak into codex build");
     assert.equal(existsSync(path.join(sandbox.root, "dist", "codex", ".agents", "skills", "dev-fix", ".vscode", "settings.json")), false, "gitignored companion .vscode/settings.json must not leak into codex build");
     sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", destDir], { env: { ...process.env, HOME: destDir, USERPROFILE: destDir } });
-    assert.equal(existsSync(path.join(destDir, ".agents", "skills", "ops-server", "SKILL.md")), false, "gitignored skills/ops-server must not leak into codex install");
+    assert.equal(existsSync(path.join(destDir, ".agents", "skills", "ops-legacy-ignored", "SKILL.md")), false, "gitignored undeclared skill must not leak into codex install");
     assert.equal(existsSync(path.join(destDir, ".agents", "skills", "dev-fix", ".vscode", "settings.json")), false, "gitignored companion .vscode/settings.json must not leak into codex install");
 
     if (process.platform !== "win32") {
       chmodSync(legacyCompanion, 0o000);
       try {
         const listedWithUnreadableCompanion = JSON.parse(sandbox.run(["skills", "--json"]));
-        assert.equal(listedWithUnreadableCompanion.skills.some((skill) => skill.name === "ops-server"), false);
+        assert.equal(listedWithUnreadableCompanion.skills.some((skill) => skill.name === "ops-legacy-ignored"), false);
         sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", devDest], { env: { ...process.env, HOME: devDest, USERPROFILE: devDest } });
       } finally {
         chmodSync(legacyCompanion, 0o600);
@@ -128,7 +141,7 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
       chmodSync(legacySkillFile, 0o000);
       try {
         const listedWithUnreadableBody = JSON.parse(sandbox.run(["skills", "--json"]));
-        assert.equal(listedWithUnreadableBody.skills.some((skill) => skill.name === "ops-server"), false);
+        assert.equal(listedWithUnreadableBody.skills.some((skill) => skill.name === "ops-legacy-ignored"), false);
         assert.equal(sandbox.run(["check"]).trim(), "check: ok");
         sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", devDest], { env: { ...process.env, HOME: devDest, USERPROFILE: devDest } });
       } finally {
@@ -136,11 +149,76 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
       }
     }
   } finally {
+    writeFileSync(gitignorePath, gitignoreOriginal);
     rmSync(legacySkillDir, { recursive: true, force: true });
     rmSync(devFixVscodeDir, { recursive: true, force: true });
     rmSync(destDir, { recursive: true, force: true });
     rmSync(devDest, { recursive: true, force: true });
   }
+}
+
+// Declared private L2 overlays (`skills/ops-server`, `skills/ops-swarm`) carry only their
+// explicit allowlisted companions, never open/copy undeclared local files (even 0o000 or .vscode),
+// stay excluded from general/development installs, and install cleanly under `--category private`.
+{
+  const opsServerDir = path.join(sandbox.root, "skills", "ops-server");
+  const opsSwarmDir = path.join(sandbox.root, "skills", "ops-swarm");
+  const opsServerNotes = path.join(opsServerDir, "notes.md");
+  const generalDest = mkdtempSync(ownTmp("f002-general-"));
+  const devDest = mkdtempSync(ownTmp("f002-dev-"));
+  const privateDest = mkdtempSync(ownTmp("f002-private-"));
+  mkdirSync(opsServerDir, { recursive: true });
+  mkdirSync(path.join(opsSwarmDir, "references"), { recursive: true });
+  mkdirSync(path.join(opsSwarmDir, ".vscode"), { recursive: true });
+  writeFileSync(
+    path.join(opsServerDir, "SKILL.md"),
+    "---\nname: ops-server\ndescription: \"Private server overlay.\"\n---\n## Objective\nOperate private servers.\n\n## Output\nReport command results.\n",
+  );
+  writeFileSync(opsServerNotes, "Undeclared private notes\n");
+  writeFileSync(
+    path.join(opsSwarmDir, "SKILL.md"),
+    "---\nname: ops-swarm\ndescription: \"Private swarm overlay.\"\n---\n## Objective\nSee `references/report-template.md`, `references/runtime-catalog.md`, and `references/runtime-launch.md`.\n\n## Output\nReport swarm findings.\n",
+  );
+  writeFileSync(path.join(opsSwarmDir, "references", "report-template.md"), "# Report Template\n");
+  writeFileSync(path.join(opsSwarmDir, "references", "runtime-catalog.md"), "# Runtime Catalog\n");
+  writeFileSync(path.join(opsSwarmDir, "references", "runtime-launch.md"), "# Runtime Launch\n");
+  writeFileSync(path.join(opsSwarmDir, "references", "local-draft.md"), "# Undeclared Draft\n");
+  writeFileSync(path.join(opsSwarmDir, ".vscode", "settings.json"), "{\"editor.tabSize\":2}\n");
+  try {
+    if (process.platform !== "win32") chmodSync(opsServerNotes, 0o000);
+    assert.equal(sandbox.run(["check"]).trim(), "check: ok");
+    const listed = JSON.parse(sandbox.run(["skills", "--json"]));
+    assert.equal(listed.skills.find((skill) => skill.name === "ops-server")?.model_invocation, true);
+    assert.equal(listed.skills.find((skill) => skill.name === "ops-swarm")?.model_invocation, true);
+
+    sandbox.run(["install", "--target", "codex", "--no-mcps", "--dest", generalDest], { env: { ...process.env, HOME: generalDest, USERPROFILE: generalDest } });
+    assert.equal(existsSync(path.join(generalDest, ".agents", "skills", "ops-server")), false);
+    assert.equal(existsSync(path.join(generalDest, ".agents", "skills", "ops-swarm")), false);
+
+    sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", devDest], { env: { ...process.env, HOME: devDest, USERPROFILE: devDest } });
+    assert.equal(existsSync(path.join(devDest, ".agents", "skills", "ops-server")), false);
+    assert.equal(existsSync(path.join(devDest, ".agents", "skills", "ops-swarm")), false);
+
+    sandbox.run(["install", "--target", "codex,dsh", "--category", "private", "--no-mcps", "--dest", privateDest], { env: { ...process.env, HOME: privateDest, USERPROFILE: privateDest } });
+    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-server", "SKILL.md")), true);
+    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-server", "notes.md")), false);
+    assert.equal(existsSync(path.join(privateDest, ".dsh", "skills", "ops-server", "SKILL.md")), true);
+    assert.equal(existsSync(path.join(privateDest, ".dsh", "skills", "ops-swarm", "SKILL.md")), true);
+    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-swarm", "references", "report-template.md")), true);
+    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-swarm", "references", "runtime-catalog.md")), true);
+    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-swarm", "references", "runtime-launch.md")), true);
+    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-swarm", "references", "local-draft.md")), false);
+    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-swarm", ".vscode", "settings.json")), false);
+  } finally {
+    if (process.platform !== "win32" && existsSync(opsServerNotes)) chmodSync(opsServerNotes, 0o600);
+    rmSync(opsServerDir, { recursive: true, force: true });
+    rmSync(opsSwarmDir, { recursive: true, force: true });
+    rmSync(generalDest, { recursive: true, force: true });
+    rmSync(devDest, { recursive: true, force: true });
+    rmSync(privateDest, { recursive: true, force: true });
+  }
+  // Clean checkout with neither private overlay still passes check and build.
+  assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 }
 
 // renders validation: registry must not claim a surface token that no producer emits
@@ -232,6 +310,50 @@ try {
   writeFileSync(optionalServicesPath, optionalServicesOriginal);
 }
 assert.equal(sandbox.run(["check"]).trim(), "check: ok");
+
+// Companion link & presence validation: singular `reference/` or a deleted companion must fail check and check:skills.
+const devSpecPath = path.join(sandbox.root, "skills", "dev-spec", "SKILL.md");
+const devSpecOriginal = readFileSync(devSpecPath, "utf8");
+try {
+  writeFileSync(devSpecPath, devSpecOriginal.replace("references/combo-handoff-protocol.md", "reference/combo-handoff-protocol.md"));
+  const singularRes = sandbox.status(["check", "skills"]);
+  assert.equal(singularRes.status, 1, "singular reference/ path in a skill body must fail check:skills");
+  assert.match(`${singularRes.stdout}${singularRes.stderr}`, /singular companion path "reference\/combo-handoff-protocol\.md"/);
+} finally {
+  writeFileSync(devSpecPath, devSpecOriginal);
+}
+
+const devSpecRefPath = path.join(sandbox.root, "skills", "dev-spec", "references", "combo-handoff-protocol.md");
+const devSpecRefOriginal = readFileSync(devSpecRefPath, "utf8");
+try {
+  rmSync(devSpecRefPath);
+  const missingCheck = sandbox.status(["check"]);
+  assert.equal(missingCheck.status, 1, "deleting a referenced companion must fail check");
+  assert.match(`${missingCheck.stdout}${missingCheck.stderr}`, /missing from carried resources/);
+  const missingSkills = sandbox.status(["check", "skills"]);
+  assert.equal(missingSkills.status, 1, "deleting a referenced companion must fail check:skills");
+  assert.match(`${missingSkills.stdout}${missingSkills.stderr}`, /missing from carried resources/);
+} finally {
+  writeFileSync(devSpecRefPath, devSpecRefOriginal);
+}
+assert.equal(sandbox.run(["check"]).trim(), "check: ok");
+
+// Grimoire-only L4 skill invoked via slash syntax (e.g. `/verify-readiness`) must fail check.
+{
+  const shipCommitPath = path.join(sandbox.root, "commands", "ship-commit.md");
+  const shipCommitOriginal = readFileSync(shipCommitPath, "utf8");
+  try {
+    writeFileSync(shipCommitPath, `${shipCommitOriginal}\nRun \`/verify-readiness\` before tagging.\n`);
+    const slashCheck = sandbox.status(["check"]);
+    assert.equal(slashCheck.status, 1, "slash invocation of Grimoire-only skill must fail check");
+    assert.match(`${slashCheck.stdout}${slashCheck.stderr}`, /Grimoire-only skill verify-readiness must be retrieved via Grimoire, not invoked as \/verify-readiness/);
+    const slashCmds = sandbox.status(["check", "commands"]);
+    assert.equal(slashCmds.status, 1, "slash invocation of Grimoire-only skill must fail check:commands");
+  } finally {
+    writeFileSync(shipCommitPath, shipCommitOriginal);
+  }
+}
+assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 sandbox.remove();
 
 const inventory = run(["inventory"]);
@@ -249,7 +371,20 @@ assert.match(inventory, new RegExp(`^skills: ${expectedSkillCount}$`, "m"));
 
 const skillRegistry = JSON.parse(run(["skills", "--json"]));
 assert.equal(skillRegistry.count, expectedSkillCount);
-assert.equal(skillRegistry.skills.find((skill) => skill.name === "ops-server"), undefined);
+if (hasLocalOpsServerSkill) {
+  const opsServerSkill = skillRegistry.skills.find((skill) => skill.name === "ops-server");
+  assert.equal(opsServerSkill?.model_invocation, true);
+  assert.equal(opsServerSkill?.lazy_body.path, "skills/ops-server/SKILL.md");
+} else {
+  assert.equal(skillRegistry.skills.find((skill) => skill.name === "ops-server"), undefined);
+}
+if (hasLocalOpsSwarmSkill) {
+  const opsSwarmSkill = skillRegistry.skills.find((skill) => skill.name === "ops-swarm");
+  assert.equal(opsSwarmSkill?.model_invocation, true);
+  assert.equal(opsSwarmSkill?.lazy_body.path, "skills/ops-swarm/SKILL.md");
+} else {
+  assert.equal(skillRegistry.skills.find((skill) => skill.name === "ops-swarm"), undefined);
+}
 const qaReviewSkill = skillRegistry.skills.find((skill) => skill.name === "qa-review");
 assert.equal(qaReviewSkill.phase, "review");
 assert.match(qaReviewSkill.description, /maintainer who will inherit/i.test(qaReviewSkill.description) ? /./ : /diff|PR|changed files/);
@@ -266,10 +401,14 @@ assert.equal(Object.hasOwn(devFeatureSkill, "body"), false);
 assert.equal(devFeatureSkill.targets["claude-code"], path.join(".claude", "skills", "dev-feature", "SKILL.md"));
 assert.equal(devFeatureSkill.targets.cline, path.join(".cline", "skills", "dev-feature", "SKILL.md"));
 
-for (const name of ["dev-feature", "dev-fix", "dev-plan", "dev-refactor", "dev-spec", "lint-kernel", "qa-review", "qa-trace", "verify-test"]) {
+for (const name of ["dev-feature", "dev-fix", "dev-refactor", "dev-spec", "lint-kernel", "qa-review", "qa-trace", "verify-test"]) {
   assert.equal(skillRegistry.skills.find((skill) => skill.name === name)?.model_invocation, true, `${name} is canonical model-invocable skill`);
 }
-for (const retiredOrDemoted of ["ops-flow", "ops-ask", "dev-chore", "dev-pr-iterate", "ops-docs", "ops-swarm", "arch-contract", "workflow-boss", "verify-readiness", "qa-sec", "verify-spec"]) {
+for (const retiredOrDemoted of [
+  "ops-flow", "ops-ask", "dev-chore", "dev-plan", "dev-pr-iterate", "ops-docs",
+  "arch-contract", "workflow-boss", "workflow-orchestrator", "verify-readiness",
+  "ops-pentest-report", "ship-deploy", "qa-sec", "verify-spec",
+]) {
   assert.equal(skillRegistry.skills.find((skill) => skill.name === retiredOrDemoted), undefined, `${retiredOrDemoted} is not in canonical skills/`);
 }
 
@@ -282,45 +421,19 @@ const expectedPublicCommands = [
   "boot-concept",
   "boot-new",
   "boot-report",
-  "dev-converge",
   "ops-clean",
   "ops-deps",
   "ops-docs",
+  "ops-instruction-prune",
   "ops-nuke",
-  "ops-pentest-report",
-  "ops-prune",
-  "ship-artifact",
-  "ship-cicd",
   "ship-commit",
-  "ship-deploy",
   "ship-release",
-  "verify-readiness",
-  "workflow-orchestrator",
 ];
-const expectedCommands = [
-  ...expectedPublicCommands,
-  ...(hasLocalOpsServerCommand ? ["ops-server"] : []),
-  ...(hasLocalOpsSwarmCommand ? ["ops-swarm"] : []),
-];
-assert.deepEqual(registry.commands.map((command) => command.name).sort(), expectedCommands.sort());
+assert.deepEqual(registry.commands.map((command) => command.name).sort(), expectedPublicCommands.sort());
 assert.equal(registry.commands.every((command) => command.model_invocation === false), true);
-if (hasLocalOpsServerCommand) {
-  const opsServer = registry.commands.find((command) => command.name === "ops-server");
-  assert.equal(opsServer?.model_invocation, false);
-  assert.equal(opsServer?.lazy_body.path, "commands/ops-server.md");
-  const commandSurfaceTargets = Object.entries(targets).filter(([, adapter]) => Boolean(adapter.renderCommand)).map(([id]) => id);
-  assert.deepEqual(Object.keys(opsServer.targets).sort(), commandSurfaceTargets.sort());
-} else {
-  assert.equal(registry.commands.some((command) => command.name === "ops-server"), false);
-}
-if (hasLocalOpsSwarmCommand) {
-  const opsSwarm = registry.commands.find((command) => command.name === "ops-swarm");
-  assert.equal(opsSwarm?.model_invocation, false);
-  assert.equal(opsSwarm?.lazy_body.path, "commands/ops-swarm/SKILL.md");
-} else {
-  assert.equal(registry.commands.some((command) => command.name === "ops-swarm"), false);
-}
-assert.equal(registry.commands.find((command) => command.name === "verify-readiness")?.phase, "verify");
+assert.equal(registry.commands.some((command) => command.name === "ops-server"), false);
+assert.equal(registry.commands.some((command) => command.name === "ops-swarm"), false);
+assert.equal(registry.commands.find((command) => command.name === "ops-clean")?.phase, "improve");
 assert.equal(registry.commands.find((command) => command.name === "boot-report")?.phase, "observe");
 
 const shipCommands = JSON.parse(run(["commands", "--phase", "ship", "--json"]));

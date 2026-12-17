@@ -8,9 +8,9 @@ import { relative, root } from "./registry.mjs";
 import { insideRepo, readSkillResources } from "./skills.mjs";
 import { exists } from "./util.mjs";
 
-// Private operator commands are intentionally excluded from Git and npm, while a maintainer
-// checkout may still distribute its local copies to generated targets under `--category private`.
-export const localCommandOverlays = new Set(["commands/ops-server.md", "commands/ops-swarm/SKILL.md"]);
+// Private operator commands are intentionally excluded from Git and npm; both private operator
+// overlays now live under skills/ (`localSkillOverlays` in skills.mjs).
+export const localCommandOverlays = new Set();
 
 function toRepoPosix(file) {
   return path.relative(root, file).split(path.sep).join("/");

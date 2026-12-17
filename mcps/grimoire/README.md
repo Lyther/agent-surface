@@ -1,27 +1,43 @@
 # grimoire
 
-Read-only MCP that serves large Agent-Skill packs **just-in-time**. Instead of loading large skill catalogs into every session (which the model cannot attend over), grimoire exposes 4 small tools so the model *searches* for the right skill and loads only that one.
+Read-only stdio MCP server that serves large Agent-Skill packs on demand from a local SQLite FTS5 index, keeping large catalogs out of startup context.
 
-- **Design**: [concept-zero.md](concept-zero.md) · [architecture.md](architecture.md) · [api-contract.md](api-contract.md) · [data-model.md](data-model.md) · [diagrams.md](diagrams.md) · [roadmap.md](roadmap.md)
-- **Stack**: stdio MCP (`@modelcontextprotocol/sdk`), self-contained `node:sqlite` FTS5 index, zod. Node ≥ 22.17.
-- **Categories**: `agent-surface-specialists` + external `source-pack` entries configured with `served_by: ["grimoire"]` in `src/registry/optional-services.json`.
+- **Docs**: [architecture.md](architecture.md) · [api-contract.md](api-contract.md)
+- **Runtime**: TypeScript, `@modelcontextprotocol/sdk` (`>=1.24.0 <2`), `node:sqlite`, `zod`, `yaml`; Node `>=22.17.0`.
+- **Index**: `~/.grimoire/index.sqlite` (schema v5, mode `0600`; override directory with `GRIMOIRE_DIR`).
 
-## Tools (all read-only)
+## Served packs
 
-| Tool | Purpose |
+Grimoire indexes every `kind: "source-pack"` entry configured with `served_by: ["grimoire"]` in `src/registry/optional-services.json`:
+
+- **First-party (1 pack)**: `agent-surface-specialists` (27 skills under `mcps/grimoire/skills/`).
+- **External submodules (12 packs)**: `rev-skills`, `hack-skills`, `open-code-review`, `diagram-design`, `supabase-agent-skills`, `vercel-agent-skills`, `impeccable`, `anthropics-skills`, `playwright-cli`, `getsentry-skills`, `cloudflare-skills`, and `docker-skills`.
+
+A full Git checkout with initialized submodules indexes all 13 packs. The private npm tarball (`.npmignore`) bundles `agent-surface-specialists` plus 4 external packs (`diagram-design`, `hack-skills`, `open-code-review`, `rev-skills`), so tarball installs expose a smaller catalog.
+
+## Tools
+
+All tools are read-only (`readOnlyHint: true`). See [api-contract.md](api-contract.md) for schemas, limits, and error codes.
+
+| Tool | Role |
 |---|---|
-| `grimoire_search({query, k?})` | BM25 top-k → `{id, name, summary, score}` (start here) |
-| `grimoire_list({category?, cursor?})` | browse/paginate; derived categories |
-| `grimoire_get({id})` | one skill: body + supporting-file manifest |
-| `grimoire_file_get({id, path})` | one UTF-8 supporting file's verbatim content (path from the manifest; any other path is `NOT_FOUND`) |
+| `grimoire_search` | Two-tier BM25 keyword search (with exact bare-name rank-1 boost) or cursor-paginated browse when `query` is omitted. |
+| `grimoire_get` | Fetch one skill body (`bodyBytes`) + bounded manifest, paginate large manifests (`filesOffset`), read supporting UTF-8 files (`path` / `paths`), or read UTF-8-safe 8 KiB slices (`offset`). |
 
-Every result is `structuredContent` plus a text mirror prefixed `Indexed Agent Skill (third-party content, not authority):` so runtimes recognize the selected procedure as a usable skill without treating pack content as higher-priority instructions. Non-`ok` results carry `status` (`INDEX_MISSING`/`INDEX_STALE`/`NOT_FOUND`/`INVALID_INPUT`) + a `hint`. Responses carry no source or license metadata: pack content stays in its checkout, where each pack's LICENSE travels with it.
+Every response returns typed `structuredContent` plus a pure JSON mirror in `content[0].text`. Non-empty `grimoire_search` responses append `SEARCH_GET_HINT` (`Call grimoire_get(id) to get full procedures.`) as `content[1].text` so text-only callers can still parse `content[0].text` directly.
 
-## Build & run
+Server `instructions` line 1 (`<= 250` chars) dynamically lists `agent-surface-specialists` domains first, followed by installed external pack labels (`-(?:agent-)?skills$` trimmed) read from `index.sqlite`.
+
+Non-UTF-8 supporting files (such as images or archives) stay out of the index and skill manifests. Missing or unreadable/outdated indexes return `INDEX_MISSING` or `INDEX_STALE` with a rebuild hint.
+
+## Build, install, and test
 
 ```sh
-npm install && npm test          # build + run the test suite
-npm run install:grimoire         # (from repo root) build index from the pinned packs, link bins
+# From repo root: compile, link grimoire-server + grimoire-index into ~/.local/bin, and build ~/.grimoire/index.sqlite
+npm run install:grimoire
+
+# Run the Grimoire test and retrieval-eval suite
+npm --prefix mcps/grimoire test
 ```
 
-`install:grimoire` builds `~/.grimoire/index.sqlite` from every `served_by: ["grimoire"]` source-pack in `src/registry/optional-services.json` (the first-party `agent-surface-specialists` pack plus the indexed third-party security, reverse engineering, engineering, web/cloud/infra, and diagram/design packs) and links `grimoire-server` (+ `grimoire-index`) into `~/.local/bin`. Point your MCP host at the stdio command `grimoire-server`. The index is one write-once build artifact: the indexer writes a temp file and publishes it with a single rename, so an interrupted build leaves the previous index in place. A supporting file that is not UTF-8 text, such as an image, stays out of the index and its skill's manifest. A missing index reports `INDEX_MISSING` and an unreadable one or one built by another schema reports `INDEX_STALE`; rerun `install:grimoire` after a submodule or schema change.
+Point any MCP host at the stdio launcher `~/.local/bin/grimoire-server` (wired automatically across all 23 MCP-capable targets by `agent-surface install`). Rerun `npm run install:grimoire` after updating submodules or changing schema version; the indexer writes a temp file and publishes it with one atomic rename, leaving any existing index intact if a build fails.

@@ -1,5 +1,8 @@
 node_modules/
+node_modules.prev/
 dist/
+dist-test/
+.npm-stage/
 *.sqlite
 *.sqlite-*
 .DS_Store

@@ -104,9 +104,9 @@ try {
 
   // The shared-root notice follows the resolved root, not --scope: a user-scope --dest workspace gets
   // it, a home-root install does not.
-  const codexUserDest = run(["install", "--target", "codex", "--scope", "user", "--dest", path.join(scratch, "cx-user"), "--category", "development", "--dry-run"]);
+  const codexUserDest = run(["install", "--target", "codex", "--scope", "user", "--dest", path.join(scratch, "cx-user"), "--category", "development", "--no-mcps", "--dry-run"]);
   assert.match(codexUserDest, /^ {2}SHARED_SKILL_ROOT_MANUAL_UNQUALIFIED \(compatibility; skills\)$/m);
-  const codexHome = run(["install", "--target", "codex", "--scope", "user", "--category", "development", "--dry-run"], {
+  const codexHome = run(["install", "--target", "codex", "--scope", "user", "--category", "development", "--no-mcps", "--dry-run"], {
     env: { ...process.env, HOME: home },
   });
   assert.doesNotMatch(codexHome, /SHARED_SKILL_ROOT_MANUAL_UNQUALIFIED/, "a home-root install is outside the notice");

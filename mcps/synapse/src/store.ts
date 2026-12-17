@@ -5,17 +5,32 @@
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { LIMITS, SynapseInputError, SynapsePayloadError, utf8Bytes } from "./constants.js";
 import type {
   CompactMemory, FullMemory, IClock, IStore, LockRecord, Offset, RecallQuery, RecallResult,
   Store as Scope,
 } from "./contract.js";
-import { LIMITS, SynapseInputError, SynapsePayloadError, utf8Bytes } from "./contract.js";
 import { ensureOwnerOnlyDir } from "./fsguard.js";
 import { SCHEMA_SQL, SCHEMA_VERSION, crossProjectId, decId, extId, rowToCompact, rowToFull, rowToLock, type LockRow, type MemoryRow } from "./model.js";
 import { resolveProjectRef } from "./namespace.js";
 
-const ftsQuery = (q: string): string =>
-  q.split(/\s+/).filter(Boolean).map((t) => `"${t.replace(/"/g, "")}"`).join(" ") || '""';
+// Words carrying no retrieval signal. Dropped so an extra stop word never sways rank or
+// acts as a required match; a query consisting solely of filler words keeps them.
+const FILLER = new Set(["a", "an", "the", "and", "or", "for", "to", "of", "in", "on", "with", "my", "me", "i", "it", "its",
+  "is", "am", "are", "was", "were", "be", "been", "do", "does", "did", "how", "what", "when", "which", "who", "why",
+  "by", "at", "from", "as", "that", "this", "these", "those", "there", "their", "any", "some", "into", "over", "about",
+  "can", "could", "should", "would", "will", "want", "need", "please", "help", "up", "so", "if", "then", "than"]);
+const TERM_SPLIT = /[\s/,;|]+/;
+const isFiller = (t: string): boolean =>
+  FILLER.has(t.toLowerCase()) && !(t.length > 1 && t === t.toUpperCase() && t !== t.toLowerCase());
+
+// OR-join tokenized terms (preserving "." and "-" inside identifiers/versions) so an extra
+// unmatched query word does not discard relevant records; BM25 still orders stronger matches first.
+export const ftsQuery = (q: string): string => {
+  const all = q.split(TERM_SPLIT).map((t) => t.replace(/"/g, "")).filter(Boolean);
+  const kept = all.filter((t) => !isFiller(t));
+  return (kept.length ? kept : all).map((t) => `"${t}"`).join(" OR ") || '""';
+};
 
 // Every requested tag must be in the row's JSON `tags` array (NULL = no tags). It runs in SQL, before
 // LIMIT: filtering the page afterwards drops eligible rows that rank or sort below it. The SQL text is
@@ -332,18 +347,26 @@ export class Store implements IStore {
   }
 
   release(q: { projectDbPath: string; agentId: string; glob: string }): { released: boolean } {
-    const res = this.rwDb(q.projectDbPath).prepare("DELETE FROM locks WHERE glob=? AND agent_id=?").run(q.glob, q.agentId);
-    return { released: Number(res.changes) > 0 };
+    const db = this.rwDb(q.projectDbPath);
+    return writeTx(db, () => {
+      const res = db.prepare("DELETE FROM locks WHERE glob=? AND agent_id=?").run(q.glob, q.agentId);
+      return { released: Number(res.changes) > 0 };
+    });
   }
 
   listLocks(q: { projectDbPath: string; globFilter?: string }): LockRecord[] {
     const now = this.clock.now();
-    const db = this.rwDb(q.projectDbPath);
-    db.prepare("DELETE FROM locks WHERE expires_at <= ?").run(now);
-    const rows = (q.globFilter
-      ? db.prepare("SELECT glob,agent_id,acquired_at,expires_at FROM locks WHERE instr(glob, ?) > 0 ORDER BY glob").all(q.globFilter)
-      : db.prepare("SELECT glob,agent_id,acquired_at,expires_at FROM locks ORDER BY glob").all()) as unknown as LockRow[];
-    return rows.map(rowToLock);
+    const openRw = this.rw.get(q.projectDbPath);
+    if (!openRw && !existsSync(q.projectDbPath)) return [];
+    const db = openRw ?? openDb(q.projectDbPath, true);
+    try {
+      const rows = (q.globFilter
+        ? db.prepare("SELECT glob,agent_id,acquired_at,expires_at FROM locks WHERE expires_at > ? AND instr(glob, ?) > 0 ORDER BY glob").all(now, q.globFilter)
+        : db.prepare("SELECT glob,agent_id,acquired_at,expires_at FROM locks WHERE expires_at > ? ORDER BY glob").all(now)) as unknown as LockRow[];
+      return rows.map(rowToLock);
+    } finally {
+      if (!openRw) db.close();
+    }
   }
 
   private crossDb(ref: string): DatabaseSync | null {
@@ -361,69 +384,120 @@ export class Store implements IStore {
 
   // ---- hook delivery ---------------------------------------------------------
   /**
-   * Hand a hook receiver the live records it has not seen, at most once (ADR-15). Its first claim only
-   * records the current max ids as its baseline (ADR-16). Later claims offer records to `take` oldest
+   * Hand a hook receiver the live records it has not seen, at most once. Its first claim only
+   * records the current max ids as its baseline. Later claims offer records to `take` oldest
    * first, each store's records in id order, until `take` returns false; each cursor then moves past
    * what was taken and past the ids in `skip`, which the receiver wrote itself. A skipped id the cursor
    * has not reached when `take` stops is kept with the cursor, so a later claim skips it too. With
    * nothing new, the claim reads only and takes no write lock. The global file is read only if it exists.
    */
   claimUnseen(q: { projectDbPath: string; receiver: string; skip: Offset[]; take: (r: UnseenRecord) => boolean }): Claim {
-    const project = this.rwDb(q.projectDbPath);
-    const global = existsSync(this.globalDbPath) ? this.globalDb() : null;
-    const cursorOf = (): { p: number; g: number; own: string } | undefined =>
-      project.prepare("SELECT project_after AS p, global_after AS g, own_ids AS own FROM hook_cursors WHERE receiver=?")
+    const cursorOf = (db: DatabaseSync): { p: number; g: number; own: string } | undefined =>
+      db.prepare("SELECT project_after AS p, global_after AS g, own_ids AS own FROM hook_cursors WHERE receiver=?")
         .get(q.receiver) as unknown as { p: number; g: number; own: string } | undefined;
     const liveAfter = (db: DatabaseSync | null, after: number): boolean =>
       db !== null && db.prepare("SELECT 1 FROM memory WHERE status='live' AND id > ? LIMIT 1").get(after) !== undefined;
-    const seen = cursorOf();
-    if (seen && !liveAfter(project, seen.p) && !liveAfter(global, seen.g)) return { baseline: false, taken: 0, remaining: 0 };
-    return writeTx(project, () => {
-      const now = this.clock.now();
-      const cursor = cursorOf();
-      if (!cursor) {
-        project.prepare("INSERT INTO hook_cursors(receiver,project_after,global_after,updated_at) VALUES(?,?,?,?)")
-          .run(q.receiver, maxId(project), maxId(global), now);
-        return { baseline: true, taken: 0, remaining: 0 };
-      }
-      const skip = new Set([...q.skip, ...(JSON.parse(cursor.own) as Offset[])]);
-      const unseen = (db: DatabaseSync | null, after: number): Iterator<UnseenRow> => (db
-        ? db.prepare("SELECT id,ts,agent_id,content FROM memory WHERE status='live' AND id > ? ORDER BY id").iterate(after) as unknown as Iterator<UnseenRow>
-        : [][Symbol.iterator]());
-      const sources = [
-        { store: "project" as const, rows: unseen(project, cursor.p), after: cursor.p },
-        { store: "global" as const, rows: unseen(global, cursor.g), after: cursor.g },
-      ];
-      const heads = sources.map((s) => s.rows.next());
-      let taken = 0;
-      for (;;) {
-        // Oldest head first; a store's own rows stay in id order, so each cursor only ever covers a prefix.
-        const live = [0, 1].filter((i) => !heads[i]!.done);
-        if (live.length === 0) break;
-        const i = live.reduce((a, b) => ((heads[b]!.value as UnseenRow).ts < (heads[a]!.value as UnseenRow).ts ? b : a));
-        const source = sources[i]!;
-        const row = heads[i]!.value as UnseenRow;
-        const id = extId(source.store, row.id);
-        if (!skip.has(id)) {
-          if (!q.take({ id, store: source.store, ts: row.ts, agentId: row.agent_id, content: row.content })) break;
-          taken += 1;
+
+    for (;;) {
+      const projectExists = this.rw.has(q.projectDbPath) || existsSync(q.projectDbPath);
+      const globalExists = this.rw.has(this.globalDbPath) || existsSync(this.globalDbPath);
+      if (!projectExists && !globalExists) return { baseline: false, taken: 0, remaining: 0 };
+
+      // Fast path: peek read-only before opening RW or running SCHEMA_SQL so idle hook calls take no lock.
+      if (!this.rw.has(q.projectDbPath) && !this.rw.has(this.globalDbPath)) {
+        const cursorPath = projectExists ? q.projectDbPath : this.globalDbPath;
+        const cursorRo = openDb(cursorPath, true);
+        let globalRo: DatabaseSync | null = null;
+        try {
+          const seen = cursorOf(cursorRo);
+          if (seen) {
+            if (projectExists) {
+              globalRo = globalExists ? openDb(this.globalDbPath, true) : null;
+              if (!liveAfter(cursorRo, seen.p) && !liveAfter(globalRo, seen.g)) {
+                return { baseline: false, taken: 0, remaining: 0 };
+              }
+            } else if (!liveAfter(cursorRo, seen.g)) {
+              return { baseline: false, taken: 0, remaining: 0 };
+            }
+          }
+        } catch {
+          // Older unmigrated DB lacking hook_cursors/status falls through to the RW path cleanly.
+        } finally {
+          globalRo?.close();
+          cursorRo.close();
         }
-        source.after = row.id;
-        heads[i] = source.rows.next();
       }
-      for (const s of sources) s.rows.return?.();
-      const [p, g] = [sources[0]!.after, sources[1]!.after];
-      const ahead = { project: [] as number[], global: [] as number[] };
-      for (const id of skip) {
-        const d = decId(id);
-        if (d.store === "project" && d.rowid > p) ahead.project.push(d.rowid);
-        if (d.store === "global" && d.rowid > g) ahead.global.push(d.rowid);
-      }
-      const own = [...ahead.project.map((r) => extId("project", r)), ...ahead.global.map((r) => extId("global", r))];
-      project.prepare("UPDATE hook_cursors SET project_after=?, global_after=?, own_ids=?, updated_at=? WHERE receiver=?")
-        .run(p, g, JSON.stringify(own), now, q.receiver);
-      return { baseline: false, taken, remaining: countLiveAfter(project, p, ahead.project) + countLiveAfter(global, g, ahead.global) };
-    });
+
+      const project = projectExists ? this.rwDb(q.projectDbPath) : null;
+      const global = globalExists ? this.globalDb() : null;
+      const cursorDb = (project ?? global)!;
+      const seen = cursorOf(cursorDb);
+      if (seen && !liveAfter(project, seen.p) && !liveAfter(global, seen.g)) return { baseline: false, taken: 0, remaining: 0 };
+
+      const claim = writeTx(cursorDb, (): Claim | null => {
+        // Re-check inside global's write lock: if a project DB appeared before we acquired
+        // global, hand cursor ownership to the project DB instead of racing on global.hook_cursors.
+        if (project === null && existsSync(q.projectDbPath)) return null;
+
+        const now = this.clock.now();
+        let cursor = cursorOf(cursorDb);
+        if (!cursor) {
+          // Strict lock order (project -> global): serialize with any in-flight global-only claim
+          // so we inherit its committed global_after rather than delivering the same global row twice.
+          const inherited = project !== null && global !== null ? writeTx(global, () => cursorOf(global)) : undefined;
+          if (inherited) {
+            cursorDb.prepare("INSERT INTO hook_cursors(receiver,project_after,global_after,own_ids,updated_at) VALUES(?,?,?,?,?)")
+              .run(q.receiver, 0, inherited.g, inherited.own, now);
+            cursor = { p: 0, g: inherited.g, own: inherited.own };
+            if (!liveAfter(project, 0) && !liveAfter(global, inherited.g)) {
+              return { baseline: false, taken: 0, remaining: 0 };
+            }
+          } else {
+            cursorDb.prepare("INSERT INTO hook_cursors(receiver,project_after,global_after,updated_at) VALUES(?,?,?,?)")
+              .run(q.receiver, maxId(project), maxId(global), now);
+            return { baseline: true, taken: 0, remaining: 0 };
+          }
+        }
+        const skip = new Set([...q.skip, ...(JSON.parse(cursor.own) as Offset[])]);
+        const unseen = (db: DatabaseSync | null, after: number): Iterator<UnseenRow> => (db
+          ? db.prepare("SELECT id,ts,agent_id,content FROM memory WHERE status='live' AND id > ? ORDER BY id").iterate(after) as unknown as Iterator<UnseenRow>
+          : [][Symbol.iterator]());
+        const sources = [
+          { store: "project" as const, rows: unseen(project, cursor.p), after: cursor.p },
+          { store: "global" as const, rows: unseen(global, cursor.g), after: cursor.g },
+        ];
+        const heads = sources.map((s) => s.rows.next());
+        let taken = 0;
+        for (;;) {
+          // Oldest head first; a store's own rows stay in id order, so each cursor only ever covers a prefix.
+          const live = [0, 1].filter((i) => !heads[i]!.done);
+          if (live.length === 0) break;
+          const i = live.reduce((a, b) => ((heads[b]!.value as UnseenRow).ts < (heads[a]!.value as UnseenRow).ts ? b : a));
+          const source = sources[i]!;
+          const row = heads[i]!.value as UnseenRow;
+          const id = extId(source.store, row.id);
+          if (!skip.has(id)) {
+            if (!q.take({ id, store: source.store, ts: row.ts, agentId: row.agent_id, content: row.content })) break;
+            taken += 1;
+          }
+          source.after = row.id;
+          heads[i] = source.rows.next();
+        }
+        for (const s of sources) s.rows.return?.();
+        const [p, g] = [sources[0]!.after, sources[1]!.after];
+        const ahead = { project: [] as number[], global: [] as number[] };
+        for (const id of skip) {
+          const d = decId(id);
+          if (d.store === "project" && d.rowid > p) ahead.project.push(d.rowid);
+          if (d.store === "global" && d.rowid > g) ahead.global.push(d.rowid);
+        }
+        const own = [...ahead.project.map((r) => extId("project", r)), ...ahead.global.map((r) => extId("global", r))];
+        cursorDb.prepare("UPDATE hook_cursors SET project_after=?, global_after=?, own_ids=?, updated_at=? WHERE receiver=?")
+          .run(p, g, JSON.stringify(own), now, q.receiver);
+        return { baseline: false, taken, remaining: countLiveAfter(project, p, ahead.project) + countLiveAfter(global, g, ahead.global) };
+      });
+      if (claim !== null) return claim;
+    }
   }
 
   close(): void {

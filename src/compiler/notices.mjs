@@ -41,7 +41,7 @@ const OPENCODE_XDG_CONFIG_NOTICE = {
   kind: "compatibility",
   surface: "target",
   message: "XDG_CONFIG_HOME names a directory other than the config home this plan writes, and OpenCode reads its user config root, AGENTS.md rules included, from $XDG_CONFIG_HOME/opencode when it is set. An OpenCode launched with this environment misses this install's user files unless OPENCODE_CONFIG_DIR names the written root, and OpenCode 1 misses its AGENTS.md rules even then.",
-  action: "Merge the written opencode.json `mcp` entries and AGENTS.md into their counterparts under $XDG_CONFIG_HOME/opencode and copy the generated skills, commands and agents beside them; a later install writes the default config home again. For an install into the profile home, launching OpenCode without XDG_CONFIG_HOME also reads the written files.",
+  action: "Merge the written opencode.json `mcp` entries and AGENTS.md into their counterparts under $XDG_CONFIG_HOME/opencode and copy the generated skills and agents beside them; a later install writes the default config home again. For an install into the profile home, launching OpenCode without XDG_CONFIG_HOME also reads the written files.",
   source_url: "https://opencode.ai/docs/config/",
   checked_at: "2026-10-20",
 };

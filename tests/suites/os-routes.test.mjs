@@ -125,7 +125,7 @@ try {
     const clinePlan = (clineHome, extraEnv = {}) => {
       const clineEnv = { ...env, HOME: clineHome, USERPROFILE: clineHome, XDG_CONFIG_HOME: path.join(clineHome, ".config"), ...extraEnv };
       for (const name of ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]) if (!(name in extraEnv)) delete clineEnv[name];
-      const result = status(["install", "--target", "cline", "--scope", "user", "--category", "development", "--dry-run"], { env: clineEnv });
+      const result = status(["install", "--target", "cline", "--scope", "user", "--category", "development", "--no-mcps", "--dry-run"], { env: clineEnv });
       const out = `${result.stdout}${result.stderr}`;
       assert.equal(result.status, 0, out);
       return (relativeOutput) => new RegExp(`^ {2}${escapeRegExp(relativeOutput)} <- `, "m").test(out);

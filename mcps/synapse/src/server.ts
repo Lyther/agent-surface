@@ -44,12 +44,15 @@ export interface ServerOptions {
  * unless `SYNAPSE_ROOTS=ignore` skips roots for this host.
  */
 async function resolveProjectKey(server: Server, fallbackCwd: string, timeoutMs: number, override?: string): Promise<string> {
-  // Validated first, so a bad value fails startup even when an explicit project wins below.
+  // Validated first, so a bad value fails startup even when an explicit project or namespace wins below.
   const skipRoots = ignoresRoots(process.env["SYNAPSE_ROOTS"]);
   const explicit = override ?? process.env["SYNAPSE_PROJECT"];
-  // An explicit project wins outright, even over SYNAPSE_NAMESPACE (which projectKey honours
-  // below), and gets the same git-root canonicalization a cwd gets.
+  // An explicit project wins outright, even over SYNAPSE_NAMESPACE, and gets the same git-root
+  // canonicalization a cwd gets.
   if (explicit && explicit.trim()) return canonicalRoot(explicit.trim());
+  // An explicit namespace already determines the DB key, so return it without negotiating roots/list.
+  const explicitNamespace = process.env["SYNAPSE_NAMESPACE"];
+  if (explicitNamespace && explicitNamespace.trim()) return explicitNamespace.trim();
   // FastMCP's multi-server proxy advertises roots but answers roots/list with an error
   // outside a request, so its hosts can never negotiate roots. The installer opts out only
   // for hosts verified to start this server in the workspace, where cwd is the project.

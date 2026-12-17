@@ -15,7 +15,7 @@ import { gitIgnoredPaths, gitStagedGitlinkMap, gitSubmoduleStatusMap } from "./p
 import { readAssetCategories, readOptionalServices, readSourceKinds, relative, root } from "./registry.mjs";
 import { vsCodeUserRoot, zedInstructionPath } from "./roots.mjs";
 import { readRules } from "./rules.mjs";
-import { readPackSkills, readSkills } from "./skills.mjs";
+import { localSkillOverlays, readPackSkills, readSkills } from "./skills.mjs";
 import { readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
 import { generatedOutputMinimums, producerEmitsFor, ruleFileName, sourceKindPolicy, targetOutputs, targetProducers, targets } from "./targets.mjs";
 import { argValue, exists, fail, isSafeTargetName } from "./util.mjs";
@@ -27,10 +27,14 @@ export const commandPrefixes = new Set(["arch", "boot", "dev", "lint", "ops", "q
 
 export const commandPhases = new Set(["observe", "decide", "build", "verify", "review", "arbitrate", "ship", "improve", "bootstrap", "misc"]);
 
-export { localCommandOverlays };
+export { localCommandOverlays, localSkillOverlays };
 
 export function isLocalCommandOverlayName(id) {
   return localCommandOverlays.has(`commands/${id}.md`) || localCommandOverlays.has(`commands/${id}/SKILL.md`);
+}
+
+export function isLocalSkillOverlayName(id) {
+  return localSkillOverlays.has(`skills/${id}/SKILL.md`);
 }
 
 export const workflowSchemaFiles = [
@@ -156,9 +160,7 @@ export async function check() {
       errors.push(`registry install_supported disagrees with the adapter's buildOnly: ${name}`);
     }
     if (implemented) {
-      // renders records emitted target surface classes (not one-to-one source
-      // directories). Producers, not hand-maintained adapter prose, are the
-      // source of truth for whether a target actually emits a token.
+      // Compare registry renders tokens against tokens emitted by the target's producers.
       const declared = producerEmitsFor(targets[name]);
       const registered = targetsConfig.in_scope[name].renders ?? [];
       for (const token of registered) {
@@ -189,11 +191,16 @@ export async function check() {
   checkCommandMetadata(commands, errors);
   checkSkillMetadata(skills, errors);
   checkSkillMetadata(packSkills, errors);
+  for (const command of commands) checkProcedureCompanionReferences(command, errors, { allowSiblingCommandPrefix: true });
+  for (const skill of [...skills, ...packSkills]) checkProcedureCompanionReferences(skill, errors);
   const procedureNames = new Set();
   for (const procedure of [...skills, ...commands, ...packSkills]) {
     if (procedureNames.has(procedure.name)) errors.push(`duplicate procedure name across skills/, commands/, and mcps/grimoire/skills/: ${procedure.name}`);
     procedureNames.add(procedure.name);
   }
+  collectCommandReferenceFindings([...skills, ...commands, ...packSkills], errors, {
+    packOnlyNames: new Set(packSkills.map((skill) => skill.name)),
+  });
 
   if (errors.length > 0) {
     for (const error of errors) console.error(`ERROR: ${error}`);
@@ -224,10 +231,10 @@ async function checkAssetCategories(commands, skills, errors) {
         const previous = owners.get(key);
         if (previous) errors.push(`asset ${key} belongs to both ${previous} and ${categoryName}`);
         owners.set(key, categoryName);
-        const declaredLocalCommand = categoryName === "private"
-          && kind === "commands"
-          && isLocalCommandOverlayName(id);
-        if (!known.has(id) && !declaredLocalCommand) {
+        const declaredLocalPrivate = categoryName === "private"
+          && ((kind === "commands" && isLocalCommandOverlayName(id))
+            || (kind === "skills" && isLocalSkillOverlayName(id)));
+        if (!known.has(id) && !declaredLocalPrivate) {
           errors.push(`${categoryName} asset category references unknown ${kind.slice(0, -1)}: ${id}`);
         }
       }
@@ -286,6 +293,28 @@ export async function exportableCatalog() {
   checkSkillMetadata(skills, errors);
   if (errors.length > 0) fail(`skill metadata invalid:\n${errors.join("\n")}`);
   return { commands, skills };
+}
+
+const COMPANION_REF_PATTERN = /(?:\]\(|`)(references?\/[^)`\s#?*]+)(?:[#?][^)`\s]*)?(?:\)|`)/g;
+
+export function checkProcedureCompanionReferences(procedure, errors, { allowSiblingCommandPrefix = false } = {}) {
+  const body = procedure.body ?? "";
+  const carried = new Set((procedure.resources ?? []).map((resource) => resource.resourcePath));
+  const isDirectoryProcedure = procedure.relativePath.endsWith("/SKILL.md") || procedure.relativePath.endsWith("\\SKILL.md");
+
+  for (const match of body.matchAll(COMPANION_REF_PATTERN)) {
+    const ref = match[1];
+    if (ref.startsWith("reference/")) {
+      errors.push(`${procedure.relativePath}: singular companion path "${ref}" (use "references/...")`);
+      continue;
+    }
+    if (!isDirectoryProcedure || carried.has(ref)) continue;
+    if (allowSiblingCommandPrefix) {
+      const prefix = body.slice(Math.max(0, (match.index ?? 0) - 48), match.index ?? 0);
+      if (/`[a-z][a-z0-9-]*`\s+$/.test(prefix)) continue;
+    }
+    errors.push(`${procedure.relativePath}: referenced companion "${ref}" is missing from carried resources`);
+  }
 }
 
 export function checkCommandMetadata(commands, errors) {
@@ -353,7 +382,10 @@ export async function checkCommands(_args) {
   const referenceErrors = [];
 
   checkCommandMetadata(commands, metadataErrors);
-  collectCommandReferenceFindings([...skills, ...commands, ...packSkills], referenceErrors);
+  for (const command of commands) checkProcedureCompanionReferences(command, referenceErrors, { allowSiblingCommandPrefix: true });
+  collectCommandReferenceFindings([...skills, ...commands, ...packSkills], referenceErrors, {
+    packOnlyNames: new Set(packSkills.map((skill) => skill.name)),
+  });
 
   console.log("commands:");
   console.log(`  files: ${commands.length}`);
@@ -384,7 +416,10 @@ export async function checkSkills(_args) {
   const referenceErrors = [];
   checkSkillMetadata(skills, metadataErrors);
   checkSkillMetadata(packSkills, metadataErrors);
-  collectCommandReferenceFindings([...skills, ...commands, ...packSkills], referenceErrors);
+  for (const skill of [...skills, ...packSkills]) checkProcedureCompanionReferences(skill, referenceErrors);
+  collectCommandReferenceFindings([...skills, ...commands, ...packSkills], referenceErrors, {
+    packOnlyNames: new Set(packSkills.map((skill) => skill.name)),
+  });
 
   console.log("skills:");
   console.log(`  files: ${skills.length}`);
@@ -504,15 +539,16 @@ export async function checkRegistrySchemas(errors) {
 
 export async function checkRules() {
   const rules = await readRules();
+  const packSkillNames = new Set((await readPackSkills()).map((skill) => skill.name));
   const commandNames = new Set([
     ...(await readCommands()).map((command) => command.name),
     ...(await readSkills()).map((skill) => skill.name),
-    ...(await readPackSkills()).map((skill) => skill.name),
+    ...packSkillNames,
   ]);
   const errors = [];
   const warnings = [];
 
-  for (const rule of rules) collectRuleReferenceFindings(rule, commandNames, errors, warnings);
+  for (const rule of rules) collectRuleReferenceFindings(rule, commandNames, errors, warnings, { packOnlyNames: packSkillNames });
 
   const lines = rules.reduce(
     (sum, rule) => sum + (rule.text.match(/\n/g)?.length ?? (rule.text.length > 0 ? 1 : 0)),
@@ -739,14 +775,28 @@ export async function readWorkflowJson(file, validate, errors) {
   return data;
 }
 
-// A skill's companion file is DELIVERED material, not rendered material: what arrives beside the
-// installed skill has to be what the source says, byte for byte. Asserting the bytes instead of a
-// heading means rewording a reference is free and silently truncating or transforming one is not.
+// Verify every companion referenced by a generated skill is emitted and matches its source byte-for-byte.
 export async function validateSkillResourceFidelity(outputs) {
   const errors = [];
+  const emittedPaths = new Set(outputs.map((output) => output.relativeOutput.split(path.sep).join("/")));
   for (const output of outputs) {
     if (output.sourceKind !== "skills") continue;
-    if (!/^skills[\\/]/.test(output.source) || output.source.endsWith("SKILL.md")) continue;
+    if (!/^skills[\\/]/.test(output.source)) continue;
+    if (output.source.endsWith("SKILL.md")) {
+      const skillDir = path.posix.dirname(output.relativeOutput.split(path.sep).join("/"));
+      for (const match of output.content.matchAll(COMPANION_REF_PATTERN)) {
+        const ref = match[1];
+        if (ref.startsWith("reference/")) {
+          errors.push(`generated skill ${output.relativeOutput} contains singular companion path "${ref}"`);
+          continue;
+        }
+        const expectedCompanion = path.posix.join(skillDir, ref);
+        if (!emittedPaths.has(expectedCompanion)) {
+          errors.push(`generated skill ${output.relativeOutput} references missing companion output ${expectedCompanion}`);
+        }
+      }
+      continue;
+    }
     const source = await readFileIfExists(path.join(root, output.source));
     if (source === null) {
       errors.push(`companion output ${output.relativeOutput} has no source file at ${output.source}`);
@@ -759,15 +809,7 @@ export async function validateSkillResourceFidelity(outputs) {
   return errors;
 }
 
-// `.agents/skills/` is one directory on disk that several targets install into, and identical
-// content is what lets them coexist there — a divergence is a real install conflict, not a style
-// difference.
-//
-// What this proves is exactly cross-target byte compatibility, and nothing more. Every target could
-// agree on the same WRONG invocation guidance and pass: agreement is not correctness. It is the
-// reason a shared file cannot carry host-specific syntax — because the hosts would then disagree —
-// but whether the shared wording is good guidance is a question for review and task-shaped
-// evaluation, not for this check.
+// Targets sharing .agents/skills/ must emit byte-identical files to coexist without install conflicts.
 export function validateSharedSkillRootAgreement(outputsByTarget) {
   const errors = [];
   const seen = new Map();
@@ -814,7 +856,6 @@ export function validateGeneratedTarget(target, outputs) {
     return byPath.get(relativeOutput);
   };
 
-  // For a route that was RETIRED rather than renamed: the assertion is that nothing is emitted here.
   const requireAbsent = (relativeOutput) => {
     if (byPath.has(relativeOutput)) errors.push(`retired output still emitted: ${relativeOutput}`);
   };
@@ -839,14 +880,12 @@ export function validateGeneratedTarget(target, outputs) {
     if (output && pattern.test(output.content)) errors.push(`${relativeOutput} unexpectedly contains ${pattern}`);
   };
   const skillFrontmatter = /^(?:\uFEFF)?---\r?\n/;
-  // An uncategorized rule and a development rule, by source file name.
+  // Representative always-on rule stems.
   const baselineRule = "core";
   const developmentRule = "code";
 
   if (outputs.length === 0) errors.push("no outputs generated");
-  // Full-catalog targets must not silently drop the optional external packs. An export format is not
-  // in that class: it packages a declared subset on purpose, and requiring the catalog there would
-  // force the pilot package to carry material it deliberately excludes.
+  // Full-catalog (non-buildOnly) targets must distribute optional external skill packs.
   for (const optionalPack of targets[target]?.buildOnly ? [] : ["external/archify/"]) {
     if (!outputs.some((output) => output.source.startsWith(optionalPack))) {
       errors.push(`optional skill pack is not distributed: ${optionalPack}`);
@@ -863,9 +902,9 @@ export function validateGeneratedTarget(target, outputs) {
       errors.push("Claude Code settings.json must disable commit and PR attribution");
     }
   } else if (target === "codex") {
-    // The companion files must be DELIVERED with the skill, which validateSkillResourceFidelity
-    // checks against their sources for every target. Here: the body still points at one, so a
-    // dangling reference in the shipped body is caught rather than only a missing file.
+    // Companion link resolution and emitted-output presence for all first-party skills are enforced
+    // across all 24 targets by checkSkillMetadata and validateSkillResourceFidelity. Keep smoke checks
+    // here for Codex-specific skill/sidecar/agent layout.
     requireContains(path.join(".agents", "skills", "qa-trace", "SKILL.md"), /references\/lenses-and-tooling\.md/);
     requireContains(path.join(".agents", "skills", "ops-docs", "SKILL.md"), /references\/sop\.md/);
     requireContains(path.join(".agents", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
@@ -975,7 +1014,7 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".kiro", "skills", "ops-nuke", "SKILL.md"), /^disable-model-invocation: true$/m);
     requireContains(path.join(".kiro", "steering", ruleFileName(baselineRule)), /^---\ninclusion: always\n---/);
     requireContains(path.join(".kiro", "agents", "explorer.md"), /^---\nname: explorer\n/);
-    // Skills only: a file:// steering resource would load every steering file cleanly separate from manual skills.
+    // Skills only: Kiro auto-loads steering files; adding a file:// steering resource would force-load manual files too.
     requireContains(path.join(".kiro", "agents", "explorer.md"), /^resources:\n  - "skill:\/\/\.kiro\/skills\/\*\*\/SKILL\.md"\n  - "skill:\/\/~\/\.kiro\/skills\/\*\*\/SKILL\.md"\n---$/m);
     requireAbsent(path.join(".kiro", "settings", "permissions.yaml"));
     const mcp = requireJson(path.join(".kiro", "settings", "mcp.json"));
@@ -1030,11 +1069,7 @@ export function validateGeneratedTarget(target, outputs) {
     requirePath(path.join(".agents", "skills", "dev-feature", "SKILL.md"));
     requireContains(path.join(userRoot, "prompts", "agent-surface.instructions.md"), /^---\ndescription: "agent-surface VS Code instructions"\napplyTo: "\*\*"/);
     requireAbsent(path.join(userRoot, "instructions", "agent-surface.instructions.md"));
-    // Manual workflows reach VS Code as explicit-only Agent Skills, not prompt files: 1.116 does not
-    // load prompt files in Agent Host sessions, and `disable-model-invocation` is how it is told to
-    // keep a skill manual. The absent-path assertion is the point — a prompt file here would mean
-    // the dead route came back. This asserts what is GENERATED; discovery and invocation by a live
-    // VS Code session are a separate claim and are not established by this check.
+    // VS Code 1.116+ loads manual commands as Agent Skills (disable-model-invocation: true), not legacy .prompt.md files.
     requireContains(path.join(".agents", "skills", "ops-nuke", "SKILL.md"), /disable-model-invocation: true/);
     requireAbsent(path.join(userRoot, "prompts", "ops-nuke.md"));
   } else if (target === "opencode") {
@@ -1084,7 +1119,7 @@ export function requireKnownSourceKind(output, sourceKindsConfig, errors) {
   if (error) errors.push(error);
 }
 
-export function collectCommandReferenceFindings(commands, errors) {
+export function collectCommandReferenceFindings(commands, errors, { packOnlyNames = new Set() } = {}) {
   const names = new Set(commands.map((command) => command.metadata.name));
   const aliases = new Set(commands.flatMap((command) => command.metadata.aliases ?? []));
   const seen = new Set();
@@ -1092,6 +1127,13 @@ export function collectCommandReferenceFindings(commands, errors) {
   for (const command of commands) {
     for (const reference of commandReferences(command.body)) {
       if (!isCommandLikeReference(reference.name, names, aliases)) continue;
+      if (reference.raw.includes("/") && packOnlyNames.has(reference.name)) {
+        const key = `${command.relativePath}:pack-slash:${reference.name}:${reference.line}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        errors.push(`${command.relativePath}:${reference.line}: Grimoire-only skill ${reference.name} must be retrieved via Grimoire, not invoked as ${reference.raw}`);
+        continue;
+      }
       if (names.has(reference.name) || aliases.has(reference.name)) continue;
       const key = `${command.relativePath}:${reference.name}:${reference.line}`;
       if (seen.has(key)) continue;
@@ -1112,7 +1154,7 @@ export function collectCommandReferenceFindings(commands, errors) {
 
 }
 
-export function collectRuleReferenceFindings(rule, commandNames, errors, warnings) {
+export function collectRuleReferenceFindings(rule, commandNames, errors, warnings, { packOnlyNames = new Set() } = {}) {
   const fatalPatterns = [
     ["mentally verified", /mentally verified/i],
     ["stale golangci action", /golangci-lint-action@v6/],
@@ -1150,6 +1192,11 @@ export function collectRuleReferenceFindings(rule, commandNames, errors, warning
   for (const match of rule.text.matchAll(commandRefPattern)) {
     if (!commandNames.has(match[1])) {
       warnings.push(`${rule.file}: procedure reference not present in skills/ or commands/: ${match[1]}`);
+    }
+  }
+  for (const reference of commandReferences(rule.text)) {
+    if (reference.raw.includes("/") && packOnlyNames.has(reference.name)) {
+      errors.push(`${rule.file}:${reference.line}: Grimoire-only skill ${reference.name} must be retrieved via Grimoire, not invoked as ${reference.raw}`);
     }
   }
 }

@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -23,9 +27,9 @@ jobs:
       - run: npm ci
       # Ensure wired MCPs are present in env
       - run: npm run install:mcps
-      # Provision openosint MCP prerequisites via agent-surface
+      # Provision external MCP prerequisites via agent-surface
       - name: establish external MCP prerequisites
-        run: node src/cli.mjs install --target droid --dest "$RUNNER_TEMP/prep" --category mcps --service openosint -y
+        run: node src/cli.mjs install --target droid --dest "$RUNNER_TEMP/prep" --category mcps --service openosint,chrome-devtools -y
       # Validate full install/startup/lifecycle for first-party MCPs
       - name: first-party MCP acceptance
         env:
@@ -120,3 +124,16 @@ jobs:
           npm ci
           npm test
           npm audit --omit=dev
+
+  evals:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: evals/uv.lock
+      - name: sync frozen evals environment
+        run: uv sync --frozen --project evals
+      - name: run evals unit suite
+        run: uv run --frozen --project evals --no-sync python -m unittest discover -s evals/tests

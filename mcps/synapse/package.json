@@ -14,7 +14,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "pretest": "node require-node.mjs",
-    "test": "tsc && node --test dist/test/*.test.js"
+    "test": "node -e \"import('node:fs').then(fs=>fs.rmSync('dist-test',{recursive:true,force:true}))\" && tsc --outDir dist-test && node --test dist-test/test/*.test.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": ">=1.24.0 <2",

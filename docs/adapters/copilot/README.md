@@ -1,23 +1,21 @@
-# GitHub Copilot adapter
+# GitHub Copilot
 
-This target covers current Copilot CLI customization in the default `~/.copilot` (`COPILOT_HOME` is not followed). User installs also write the VS Code profile instruction files, shared with the `vscode` target, which only VS Code's Local agent reads; the Copilot Agent Host reads `~/.copilot/copilot-instructions.md` instead, which is not qualified here.
+Native target for GitHub Copilot CLI in default `~/.copilot` (`COPILOT_HOME` is not followed) and project `.github/`. User installs also write the shared VS Code Local-agent profile instruction file (Copilot Agent Host reads `~/.copilot/copilot-instructions.md` and is unqualified here). See [docs/reference/targets.md](../../reference/targets.md) for category selection and shared MCP/external-pack rules.
 
-User scope:
+## Outputs
 
-- `~/.copilot/skills/<name>/SKILL.md`
-- `~/.copilot/agents/<name>.agent.md`
-- `~/.copilot/copilot-instructions.md`
-- `~/.copilot/mcp-config.json`
-- the VS Code user `prompts/agent-surface.instructions.md`, in the folder VS Code discovers, which `applyTo: "**"` attaches to every request
+- **Skills & explicit commands** (`disable-model-invocation: true`, invoked as `/<name>`): `~/.copilot/skills/<name>/SKILL.md` (user), `.github/skills/<name>/SKILL.md` (project)
+- **Custom agents** (6 roles): `~/.copilot/agents/<name>.agent.md` (user), `.github/agents/<name>.agent.md` (project)
+- **Instructions**: `~/.copilot/copilot-instructions.md` and VS Code user `prompts/agent-surface.instructions.md` (`applyTo: "**"`, shared with `vscode`) at user scope; `.github/copilot-instructions.md` at project scope
+- **MCP merge** (`mcpServers` entries with `"type": "stdio"`): `~/.copilot/mcp-config.json` (user), `.mcp.json` (project)
 
-Project scope uses `.github/skills`, `.github/agents`, `.github/copilot-instructions.md`, and `.mcp.json`. Copilot CLI loads a project's `.mcp.json` only once the folder is trusted: on 1.0.98, `copilot mcp list` printed `No MCP servers configured.` for a generated project until the folder was listed in `trustedFolders` in `~/.copilot/config.json`. Canonical and reviewed external skills use the same native skill roots. High-impact workflows remain explicit-invocation skills.
+## Runtime notes
 
-Custom agents list no `tools`, which Copilot reads as every available tool. Copilot has no persistent allow-all setting equivalent to other hosts; headless real runs must pass `--allow-all` (or `COPILOT_ALLOW_ALL=true`) and record that invocation.
+- Project `.mcp.json` loads only after the folder is trusted in `~/.copilot/config.json` (`trustedFolders`).
+- Custom agents omit `tools`, which Copilot treats as enabling every available tool.
+- Copilot CLI has no persistent allow-all config key; headless autonomous runs must pass `--allow-all` (or `COPILOT_ALLOW_ALL=true`).
 
-First-party secretless MCP servers are non-destructively merged as command-plus-args entries. External or secret-bearing MCP services remain opt-in.
+## Qualification & references
 
-References:
-
-- [CLI configuration directories](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)
-- [Agent Skills](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills)
-- [Custom agents](https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/invoke-custom-agents)
+- Copilot CLI `1.0.98`: `copilot mcp list` printed `No MCP servers configured.` for a project `.mcp.json` until the folder was added to `trustedFolders` in `~/.copilot/config.json`.
+- [CLI configuration directories](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference) · [Custom agents](https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/invoke-custom-agents)

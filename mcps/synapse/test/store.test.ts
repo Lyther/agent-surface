@@ -251,7 +251,7 @@ test("query recall pages through every match by following the cursor", () => {
   } finally { cleanup(); }
 });
 
-test("F001: global memory round-trips recall -> get -> forget", () => {
+test("global memory round-trips recall -> get -> forget", () => {
   const { store, P, cleanup } = setup();
   try {
     const w = store.remember({ projectDbPath: P, agentId: "a", content: "global preference alpha", global: true });
@@ -267,7 +267,7 @@ test("F001: global memory round-trips recall -> get -> forget", () => {
   } finally { cleanup(); }
 });
 
-test("F004: forget scrubs plaintext content (real redaction, audit kept)", () => {
+test("forget scrubs plaintext content (real redaction, audit kept)", () => {
   const { store, P, cleanup } = setup();
   try {
     const w = store.remember({ projectDbPath: P, agentId: "a", content: "leaked value ZZ9SECRET token", tags: ["t"] });
@@ -282,7 +282,7 @@ test("F004: forget scrubs plaintext content (real redaction, audit kept)", () =>
   } finally { cleanup(); }
 });
 
-test("F003: `since` is incremental for project but global is always re-scanned (documented)", () => {
+test("`since` is incremental for project but global is always re-scanned (documented)", () => {
   const { store, P, cleanup } = setup();
   try {
     store.remember({ projectDbPath: P, agentId: "a", content: "old global preference omega", global: true });
@@ -297,7 +297,7 @@ test("F003: `since` is incremental for project but global is always re-scanned (
   } finally { cleanup(); }
 });
 
-test("R2: since-drain sees every project record when the backlog exceeds one page", () => {
+test("since-drain sees every project record when the backlog exceeds one page", () => {
   const { store, P, cleanup } = setup();
   try {
     for (let i = 0; i < 31; i++) store.remember({ projectDbPath: P, agentId: "a", content: `backlog record ${i}` });
@@ -314,7 +314,7 @@ test("R2: since-drain sees every project record when the backlog exceeds one pag
   } finally { cleanup(); }
 });
 
-test("R2b: since-drain terminates once the project is drained even when global memory fills a page", () => {
+test("since-drain terminates once the project is drained even when global memory fills a page", () => {
   const { store, P, clock, cleanup } = setup();
   try {
     for (let i = 0; i < 31; i++) { clock.advance(1); store.remember({ projectDbPath: P, agentId: "a", content: `project record ${i}` }); }
@@ -338,7 +338,7 @@ test("R2b: since-drain terminates once the project is drained even when global m
   } finally { cleanup(); }
 });
 
-test("R3: recall ranks project and global by recency, not by incomparable per-DB row ids", () => {
+test("recall ranks project and global by recency, not by incomparable per-DB row ids", () => {
   const { store, P, clock, cleanup } = setup();
   try {
     for (let i = 0; i < 25; i++) store.remember({ projectDbPath: P, agentId: "a", content: `older global pref ${i}`, global: true });
@@ -352,7 +352,7 @@ test("R3: recall ranks project and global by recency, not by incomparable per-DB
   } finally { cleanup(); }
 });
 
-test("R4: recall byte budget accounts for the whole serialized record, not just the snippet", () => {
+test("recall byte budget accounts for the whole serialized record, not just the snippet", () => {
   const { store, P, cleanup } = setup();
   try {
     for (let i = 0; i < 20; i++) {
@@ -365,7 +365,7 @@ test("R4: recall byte budget accounts for the whole serialized record, not just 
   } finally { cleanup(); }
 });
 
-test("R4b: memory_get fails loud (PAYLOAD_TOO_LARGE) when combined content is too large", () => {
+test("memory_get fails loud (PAYLOAD_TOO_LARGE) when combined content is too large", () => {
   const { store, P, cleanup } = setup();
   try {
     const big = "z".repeat(40 * 1024); // < CONTENT_BYTES_MAX, so a single record is always fetchable
@@ -482,7 +482,7 @@ test("a v0.4 database opens with every memory and lock intact, and without its o
   } finally { if (old.isOpen) old.close(); cleanup(); }
 });
 
-test("F005: explicit project recall ignores caller SYNAPSE_NAMESPACE env override", () => {
+test("explicit project recall ignores caller SYNAPSE_NAMESPACE env override", () => {
   const { store, dir, cleanup } = setup();
   const projectA = join(dir, "project-a");
   const projectB = join(dir, "project-b");
@@ -507,7 +507,7 @@ test("F005: explicit project recall ignores caller SYNAPSE_NAMESPACE env overrid
   }
 });
 
-test("F016: lock list globFilter performs literal substring matching, not SQL LIKE wildcards", () => {
+test("lock list globFilter performs literal substring matching, not SQL LIKE wildcards", () => {
   const { store, P, cleanup } = setup();
   try {
     for (const key of ["src/foo_bar.py", "src/foo/bar.py", "src/foo-bar.py", "src/fooXbar.py", "src/100%_done.txt"]) {
@@ -515,5 +515,38 @@ test("F016: lock list globFilter performs literal substring matching, not SQL LI
     }
     assert.deepEqual(store.listLocks({ projectDbPath: P, globFilter: "foo_bar" }).map((l) => l.glob), ["src/foo_bar.py"]);
     assert.deepEqual(store.listLocks({ projectDbPath: P, globFilter: "%" }).map((l) => l.glob), ["src/100%_done.txt"]);
+  } finally { cleanup(); }
+});
+
+test("recall uses OR + filler stripping and BM25 ranks stronger multi-term hits first", () => {
+  const { store, P, cleanup } = setup();
+  try {
+    const single = store.remember({ projectDbPath: P, agentId: "a", content: "tls certificate chain validation" });
+    const both = store.remember({ projectDbPath: P, agentId: "a", content: "tls cipher renegotiation and service timeout" });
+    const hit = store.recall(recall(P, { query: "configure tls/renegotiation for missingword" }));
+    assert.deepEqual(hit.results.map((r) => r.id), [both.id, single.id], "extra unmatched word does not drop matches; stronger hit ranks first");
+  } finally { cleanup(); }
+});
+
+test("listLocks stays read-only without creating missing DBs or deleting expired rows; release removes under writeTx", () => {
+  const { clock, dir, store, P, cleanup } = setup();
+  try {
+    const missing = join(dir, "never-created.sqlite");
+    assert.deepEqual(store.listLocks({ projectDbPath: missing }), []);
+    assert.equal(statSync(missing, { throwIfNoEntry: false }), undefined, "listLocks does not create missing DB");
+
+    assert.equal(store.acquire({ projectDbPath: P, agentId: "a", glob: "src/expire.ts", ttlMs: 100 }).ok, true);
+    assert.equal(store.acquire({ projectDbPath: P, agentId: "a", glob: "src/keep.ts", ttlMs: 5000 }).ok, true);
+    clock.advance(200);
+    assert.deepEqual(store.listLocks({ projectDbPath: P }).map((l) => l.glob), ["src/keep.ts"]);
+
+    const check = new DatabaseSync(P, { readOnly: true });
+    try {
+      const count = (check.prepare("SELECT COUNT(*) AS n FROM locks").get() as { n: number }).n;
+      assert.equal(count, 2, "listLocks filters expired leases in SELECT without deleting them");
+    } finally { check.close(); }
+
+    assert.equal(store.release({ projectDbPath: P, agentId: "a", glob: "src/keep.ts" }).released, true);
+    assert.equal(store.release({ projectDbPath: P, agentId: "a", glob: "src/keep.ts" }).released, false);
   } finally { cleanup(); }
 });

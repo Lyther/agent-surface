@@ -3,10 +3,17 @@
 Per host and profile, from a fresh container of the host image with the profile's arm extracted into HOME, with
 one trivial prompt:
 
-- OpenCode: the skills are an `<available_skills>` block in the developer message of the model request. A local
-  forwarding proxy (`capture_proxy.py`) keeps the request body, which also shows the output limit it sends.
-- Droid: the host writes the model's first context message, an "Available skills" system reminder, into its
-  own session transcript (`~/.factory/sessions/<cwd>/<id>.jsonl`).
+- OpenCode: `<available_skills>` block in the developer message of the Responses request, captured through a local
+  forwarding proxy (`capture_proxy.py`), which also shows the output limit it sends.
+- Droid: "Available skills" system reminder in the model's first context message in its session transcript
+  (`~/.factory/sessions/<cwd>/<id>.jsonl`).
+- Claude Code: `- name: description` lines after the Skill-tool marker in a Messages request, captured through the
+  forwarding proxy.
+- Codex: `- name: description (file: ...)` lines under `### Available skills` in the developer message of a
+  Responses request, captured through the forwarding proxy. Starting with `codex-cli` `0.176.0`,
+  `omit_skill_descriptions` defaults to `true` (rendering `- name: (file: ...)` without descriptions unless
+  `[features] omit_skill_descriptions = false` or `--disable omit_skill_descriptions` is set), so those entries
+  classify as `name-only`.
 
 Each installed skill is then `surfaced` (name and description shown), `name-only` or `absent`; a surfaced
 description that differs from the installed one is flagged `truncated` when it is a shortened prefix.

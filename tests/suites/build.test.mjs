@@ -13,8 +13,8 @@ import {
   assertCodexAgentTomlParses,
   disposableCheckout,
   files,
-  hasLocalOpsServerCommand,
-  hasLocalOpsSwarmCommand,
+  hasLocalOpsServerSkill,
+  hasLocalOpsSwarmSkill,
   ownTempRoot, root, run, status,
 } from "../lib/helpers.mjs";
 
@@ -45,21 +45,21 @@ assertCodexAgentTomlParses();
 const mustExist = [
   ["claude-code", path.join(".claude", "skills", "dev-feature", "SKILL.md")],
   ["claude-code", path.join(".claude", "skills", "dev-spec", "SKILL.md")],
-  ["claude-code", path.join(".claude", "skills", "verify-readiness", "SKILL.md")],
+  ["claude-code", path.join(".claude", "skills", "ship-commit", "SKILL.md")],
   ["claude-code", path.join(".claude", "settings.json")],
   ["codex", path.join(".agents", "skills", "dev-feature", "SKILL.md")],
   ["codex", path.join(".agents", "skills", "ops-docs", "SKILL.md")],
   ["codex", path.join(".agents", "skills", "dev-spec", "SKILL.md")],
   ["codex", path.join(".codex", "AGENTS.md")],
   ["cline", path.join(".cline", "skills", "dev-feature", "SKILL.md")],
-  ["cline", path.join(".cline", "skills", "verify-readiness", "SKILL.md")],
+  ["cline", path.join(".cline", "skills", "ship-commit", "SKILL.md")],
   ["cline", path.join("Documents", "Cline", "Rules", "agent-surface.md")],
   ["cline", path.join(".cline", "agents", "explorer.yaml")],
   ["kilo", path.join(".config", "kilo", "kilo.jsonc")],
   ["kilo", path.join(".kilo", "skills", "dev-feature", "SKILL.md")],
-  ["kilo", path.join(".kilo", "skills", "verify-readiness", "SKILL.md")],
+  ["kilo", path.join(".kilo", "skills", "ship-commit", "SKILL.md")],
   ["kimi-code", path.join("skills", "dev-feature", "SKILL.md")],
-  ["kimi-code", path.join("skills", "verify-readiness", "SKILL.md")],
+  ["kimi-code", path.join("skills", "ship-commit", "SKILL.md")],
   ["kimi-code", "AGENTS.md"],
   ["kimi-code", path.join("agents", "explorer.md")],
   ["kimi-code", "config.toml"],
@@ -143,15 +143,29 @@ for (const target of [
   "zed",
 ]) {
   const targetFiles = generated.filter((file) => file.includes(`${path.sep}dist${path.sep}${target}${path.sep}`));
-  if (hasLocalOpsServerCommand && target !== "dsh") {
+  if (hasLocalOpsServerSkill) {
     const opsServer = targetFiles.find((file) => file.endsWith(`${path.sep}ops-server${path.sep}SKILL.md`));
-    assert.ok(opsServer, `${target}: private ops-server command missing`);
+    assert.ok(opsServer, `${target}: private ops-server skill missing`);
   }
-  if (hasLocalOpsSwarmCommand && target !== "dsh") {
+  if (hasLocalOpsSwarmSkill) {
     const opsSwarm = targetFiles.find((file) => file.endsWith(`${path.sep}ops-swarm${path.sep}SKILL.md`));
-    assert.ok(opsSwarm, `${target}: private ops-swarm command missing`);
+    assert.ok(opsSwarm, `${target}: private ops-swarm skill missing`);
   }
-  for (const servedSkill of ["workflow-boss", "dev-pr-iterate", "ops-db-migrate", "api-auth-and-jwt-abuse", "diagram-design", "open-code-review-delegate"]) {
+  for (const servedSkill of [
+    "workflow-boss",
+    "workflow-orchestrator",
+    "dev-converge",
+    "dev-pr-iterate",
+    "ops-db-migrate",
+    "ops-pentest-report",
+    "ship-artifact",
+    "ship-cicd",
+    "ship-deploy",
+    "verify-readiness",
+    "api-auth-and-jwt-abuse",
+    "diagram-design",
+    "open-code-review-delegate",
+  ]) {
     assert.equal(
       targetFiles.some((file) => file.includes(`${path.sep}${servedSkill}${path.sep}SKILL.md`)),
       false,
@@ -433,10 +447,10 @@ run(["build", "--target", "all"]);
 {
   const skills = await readSkills();
   const qaTrace = skills.find((skill) => skill.name === "qa-trace");
-  assert.ok(qaTrace.resources.length > 0, "the pilot L2 skill carries companion files");
+  assert.ok(qaTrace.resources.length > 0, "the representative L2 skill carries companion files");
   const commands = await readCommands();
   const opsDocs = commands.find((command) => command.name === "ops-docs");
-  assert.ok(opsDocs.resources.length > 0, "the pilot L3 directory command carries companion files");
+  assert.ok(opsDocs.resources.length > 0, "the representative L3 directory command carries companion files");
   for (const resource of [...qaTrace.resources, ...opsDocs.resources]) {
     assert.ok(!resource.resourcePath.includes("\\"), `resource paths are POSIX-spelled for the body to reference: ${resource.resourcePath}`);
     assert.equal(typeof resource.text, "string");
@@ -444,7 +458,7 @@ run(["build", "--target", "all"]);
   // Every reference the body names must be a file that actually ships with it.
   // Backtick or Markdown-link spelling; the contract is that what the body points at is carried.
   const referenced = [...new Set([...qaTrace.text.matchAll(/(?:\]\(|`)(references\/[^)`\s]+)(?:\)|`)/g)].map((match) => match[1]))];
-  assert.ok(referenced.length > 0, "the pilot body points at its companions");
+  assert.ok(referenced.length > 0, "the representative skill body points at its companions");
   const carried = new Set(qaTrace.resources.map((resource) => resource.resourcePath));
   for (const reference of referenced) assert.ok(carried.has(reference), `${reference} is referenced by the body and carried with it`);
 
@@ -527,7 +541,7 @@ if (process.platform !== "win32" && existsSync(externalScriptRoot)) {
   assert.equal(modeOf(path.join(path.dirname(path.dirname(installedSkill)), "SKILL.md")), 0o644, "an installed external document stays 0644");
 }
 
-// F013: An installed Archify skill must pass its own doctor check and attach a story end-to-end
+// An installed Archify skill must pass its own doctor check and attach a story end-to-end
 // without missing packaged assets such as story/brand.svg.
 if (existsSync(externalScriptRoot)) {
   const workDir = ownTempRoot("archify-e2e")("run");
@@ -572,7 +586,7 @@ if (existsSync(externalScriptRoot)) {
     assert.equal(attached.ok, true, "installed Archify story attach succeeds");
     assert.ok(statSync(storyHtml).size > 100_000, "installed Archify story attach writes complete HTML");
 
-    // F020: Code Analysis prepare must also succeed directly from the installed Archify skill copy.
+    // Code Analysis prepare must also succeed directly from the installed Archify skill copy.
     const sampleRepo = path.join(workDir, "sample-repo");
     const analysisOut = path.join(workDir, "analysis-out");
     mkdirSync(sampleRepo, { recursive: true });

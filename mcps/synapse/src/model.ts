@@ -1,6 +1,6 @@
 // synapse — row entities + mappers + the canonical runtime schema (mirrors schema.sql).
+import { LIMITS } from "./constants.js";
 import type { CompactMemory, FullMemory, LockRecord, MemoryStatus, Store } from "./contract.js";
-import { LIMITS } from "./contract.js";
 
 export const SCHEMA_VERSION = 1;
 

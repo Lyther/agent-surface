@@ -13,7 +13,7 @@ import { exportableCatalog, outputSourceKindError, requireKnownSourceKind } from
 import {
   collectMissingRequired, CredentialPromptCancelled, credentialStatus, ensureSecretIgnored,
   formatCredentialPlan, formatEnvOnlyWarning, formatMissingCredentialError, missingRequiredKeys,
-  readEnvFile, resolveEnvFilePath, secretIgnorePatterns, writeEnvExample, writeEnvValues,
+  readEnvFile, resolveEnvFilePath, secretIgnorePatterns, serviceCredentialKeys, writeEnvExample, writeEnvValues,
 } from "./credentials.mjs";
 import { osDocumentsDir } from "./documents.mjs";
 import { readFileIfExists, removeTree } from "./io.mjs";
@@ -77,9 +77,7 @@ export async function build(args) {
 
       await mkdir(path.dirname(targetPath), { recursive: true });
       await writeFile(targetPath, output.content);
-      // The same mode install honours. An export target is buildOnly, so dist/ is not a preview of
-      // the artifact — it IS the artifact someone hands to a plugin manager, and a companion script
-      // that arrives there unrunnable is broken at the only point it gets materialized.
+      // Preserve declared file modes in dist/ so executable companion scripts stay runnable.
       if (output.mode !== undefined) await applyOutputMode(targetPath, output.mode);
     }
 
@@ -105,10 +103,10 @@ export async function install(args) {
   const optionalServices = optionalServiceFilter(args);
   if (fullProfile && optionalServices) fail("--category everything cannot be combined with --service; run the service install separately");
   const agentName = argValue(args, "--agent") ?? "agent";
-  // Resolve the credential env-file ONCE so the installer validates and the launcher loads exactly
+  // Resolve the credential env-file once so the installer validates and the launcher loads exactly
   // the same file, independent of the launch working directory. Project scope keeps it beside the
   // target (dest or cwd); user scope uses the per-user config path; --credentials-file overrides
-  // (NOT --env-file: Node claims that flag during bootstrap before the CLI can parse it). This
+  // (not --env-file: Node claims that flag during bootstrap before the CLI can parse it). This
   // absolute path is both classified against (below) and baked into each wrapped server's launch
   // args, so install-validated credentials are the credentials the MCP process actually receives.
   const credentialEnvRoot = dest ? path.resolve(dest) : process.cwd();
@@ -136,8 +134,9 @@ export async function install(args) {
   const requestedMcps = mcpServiceIds.filter((id) => optionalServices?.has(id));
   if (requestedMcps.length > 0) fail(`--no-mcps conflicts with --service ${requestedMcps.join(",")}: those are MCP servers, which --no-mcps excludes`);
   const excludeServices = noMcps ? new Set(mcpServiceIds) : undefined;
+  const catalog = await exportableCatalog();
 
-  const planContext = { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, noMcps };
+  const planContext = { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, noMcps, catalog };
   let plans = await buildInstallPlans(planContext);
 
   // One credential plan drives interactive and headless installs. Reads existing values
@@ -146,18 +145,14 @@ export async function install(args) {
   const credentials = await resolveInstallCredentials({ args, scope, categoryFilter, fullProfile, optionalServices, agentName, envFilePath, excludeServices, installRoot: credentialEnvRoot });
 
   // Detect (read-only) the executable prerequisites and runtime floors of the MCP services this
-  // install will ACTUALLY WIRE, so the plan shows what would be installed and the install can
+  // install will actually wire, so the plan shows what would be installed and the install can
   // establish anything missing before it writes config. Service *selection* is broader than what a
   // category-filtered run wires (an `--category external` skills install writes no MCP config at
   // all), and provisioning a server nobody is wiring would block the run over an irrelevant gap.
   const provisioning = resolveProvisioning({ serviceEntries: wiredServiceEntries(plans, credentials.serviceEntries), args });
   const packProvisioning = await selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps });
 
-  // The apply phase plans against resolved launcher paths; a plan built without them reads as a
-  // config merge on an unchanged profile (the preview counted 22 merges where apply wrote none).
-  // When the apply would run no recipe (`proceed`: nothing missing, or only optional gaps headless
-  // without -y) it wires from this same detection, so preview with that wiring. A dry run still runs
-  // no recipe: this only re-plans from the read-only detection.
+  // Re-plan from read-only prerequisite detection when no recipe will run so --dry-run matches apply.
   // The apply judges "nothing installable" on the plans before provisioning drops any service.
   const initialPlans = plans;
   const applyDecision = provisioningDecision({
@@ -293,7 +288,8 @@ async function buildInstallPlans(context) {
   const excludeServices = context.excludeServices ?? null;
   const launchWiring = context.launchWiring ?? null;
   const noMcps = context.noMcps === true;
-  const options = { agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, launchWiring, noMcps };
+  const catalog = context.catalog ?? await exportableCatalog();
+  const options = { agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, launchWiring, noMcps, catalog };
   const selection = [];
   for (const target of selectedTargets) {
     const adapter = targets[target];
@@ -304,8 +300,8 @@ async function buildInstallPlans(context) {
   }
   const participants = new Set(selection.map(([target, , installRoot]) => participantKey(installRoot, target)));
   // Claims are read once per install root and shared by every plan writing into it. A server another
-  // owner records on a config route is kept there (contract Migration step 3): an owner outside this
-  // run by its manifest on disk, a participant by its next manifest (`participantOwners`).
+  // owner records on a config route is kept there: an owner outside this run by its manifest on
+  // disk, a participant by its next manifest (`participantOwners`).
   const claimsByRoot = new Map();
   const planFor = async (target, adapter, installRoot, participantOwners = []) => {
     if (!claimsByRoot.has(installRoot)) claimsByRoot.set(installRoot, await readRootClaims(installRoot));
@@ -359,9 +355,9 @@ function addCrossPlanInstallConflicts(plans) {
   }
 }
 
-// A successor taking part in this run is judged by its next manifest, like every other participant
-// (contract Migration step 3): a handed-over path or server ID it now records leaves the former key's
-// record in this run, and the path is reported as kept for the successor rather than held.
+// A successor taking part in this run is judged by its next manifest, like every other participant:
+// a handed-over path or server ID it now records leaves the former key's record in this run, and
+// the path is reported as kept for the successor rather than held.
 function releaseSameRunHandovers(plans) {
   const participants = new Map(plans.map((plan) => [participantKey(plan.installRoot, plan.target), plan]));
   for (const plan of plans) {
@@ -398,8 +394,8 @@ function protectCrossPlanLiveOutputs(plans) {
 
 // A manifest records who manages a path, not a policy inside the file, so another owner's claim is
 // not a veto: a co-owned file is regenerated for this selection, and a stale path is removed only
-// once no other owner claims it (contract Migration steps 2 and 3). Owners taking part in this run
-// are judged by their next manifests, every other owner by what is on disk.
+// once no other owner claims it. Owners taking part in this run are judged by their next manifests,
+// every other owner by what is on disk.
 function resolveSharedOwnership(plans) {
   const participants = new Map(plans.map((plan) => [participantKey(plan.installRoot, plan.target), plan]));
   for (const plan of plans) {
@@ -548,7 +544,12 @@ async function resolveInstallCredentials({ args, scope, categoryFilter, fullProf
   const serviceEntries = await selectedMcpServiceEntries(true, {
     mode: "install", scope, categoryFilter, fullProfile, optionalServices, agentName, excludeServices,
   });
-  const status = credentialStatus(serviceEntries, { fileValues: await readEnvFile(envFilePath), processEnv: process.env });
+  const needsCredentials = serviceEntries.some(([, service]) => {
+    const keys = serviceCredentialKeys(service);
+    return keys.required.length > 0 || keys.optional.length > 0;
+  });
+  const fileValues = needsCredentials ? await readEnvFile(envFilePath) : {};
+  const status = credentialStatus(serviceEntries, { fileValues, processEnv: process.env });
   // Interactive only when a real TTY is attached and the caller did not pass -y.
   const interactive = process.stdin.isTTY === true && !args.includes("-y");
   return { status, serviceEntries, envFilePath, installRoot, interactive };
@@ -664,19 +665,9 @@ function confirmProvisioning(actions) {
   });
 }
 
-// Map each wired service to the absolute path provisioning resolved for its launch binary — matched
-// Build the launch wiring per wired service from provisioning's resolved paths — the same "carry
-// resolved paths into the launch config" principle used for the command, extended to launch args:
-//   - `command`: when the service's ORIGINAL launch command is a bare name, the absolute path of the
-//     prerequisite whose resolved binary matches it (by basename), so the config points at the real
-//     executable regardless of the host's PATH. Service entries are already env-wrapped for
-//     credentialed services (command = launcher, real command after "--"), so the original command is
-//     read back out of the wrapper args.
-//   - `args`: for each prerequisite that declares `launch_arg` (e.g. the browser → `--executablePath`),
-//     the flag followed by that prerequisite's resolved absolute path, so a server that must be told
-//     which binary to drive (e.g. chrome-devtools-mcp against system Chromium) gets it.
-// targets.mjs substitutes the command only for a bare command and appends the args; a path command is
-// a harmless no-op. Returns null when there is nothing to wire.
+// Build launch wiring from provisioning results: map each wired service's launch command to its
+// matching resolved prerequisite binary, and collect any prerequisite launch_arg flags (such as
+// --executablePath for a browser). Returns null when there is nothing to wire.
 function resolveLaunchWiring(status, serviceEntries) {
   const byId = new Map(serviceEntries);
   const invocation = mcpLauncherInvocation();
@@ -690,7 +681,7 @@ function resolveLaunchWiring(status, serviceEntries) {
     if (typeof original !== "string") continue;
     const commandBase = launchNameOf(original);
     const entry = {};
-    // Match on the launch NAME so a Windows binary (npx.cmd, uv.exe) still matches its registry
+    // Match on the launch name so a Windows binary (npx.cmd, uv.exe) still matches its registry
     // command; on POSIX this is a plain basename comparison.
     const cmdMatch = service.prerequisites.find(
       (prereq) => prereq.resolvedPath && launchNameOf(prereq.resolvedPath) === commandBase,
@@ -709,10 +700,10 @@ function resolveLaunchWiring(status, serviceEntries) {
 // Establish missing prerequisites before any config is written, then rebuild the plans so the wired
 // config carries the resolved absolute launch paths. Returns { plans, failed, error }.
 //
-// An unestablished prerequisite drops THAT service's wiring (its existing config is preserved) and
+// An unestablished prerequisite drops that service's wiring (its existing config is preserved) and
 // reports a non-zero run — it never fails the whole install. One MCP server whose binary is absent
 // must not stop a user's skills and rules from installing, and on a platform with no recipe at all
-// (Synapse/Grimoire on native Windows) the opposite policy would make the tool refuse to run.
+// (e.g. manual-install services such as rea or ida-pro-mcp) the opposite policy would make the tool refuse to run.
 async function establishPrerequisites({ provisioning, planContext }) {
   // A service that cannot be provisioned here at all is dropped, and its recipes are not run — but
   // it never decides anything for its siblings: under -y, a runnable recipe still runs.
@@ -835,18 +826,9 @@ const shQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 // quote characters so it embeds in a single-quoted sh argument, as in mcp-shims.mjs.
 const LAUNCHER_FLOOR_CHECK = "const v=process.versions.node.split(/\\./).map(Number);process.exit(v[0]>20||(v[0]===20&&v[1]>=12)?0:1)";
 
-// Materialize the shared env-loader wrapper. Every platform gets the per-user copy of the
-// self-contained launcher .mjs that wrapped servers run (see mcpLaunchScriptCopy). POSIX also gets
-// ~/.local/bin/agent-surface-mcp-env (see mcpLauncherInvocation), a tiny shell script that PINS the
-// Node executable validated at install time, through Homebrew's opt link when that resolves to it
-// (see pinnedNodePath). An IDE launches MCP servers with a minimal PATH, so a `#!/usr/bin/env node`
-// wrapper would fail to find Node (exit 127); the pinned absolute path avoids that. An uninstall or
-// a version manager can still remove that path, so the wrapper then falls back to PATH's node once
-// that node passes the floor, as the first-party shims in mcp-shims.mjs re-check theirs.
-// Regenerated every install so a newer launcher or upgraded Node is picked up, and each file is
-// replaced whole so a server starting meanwhile never reads a torn one. The destination tracks
-// os.homedir() — the same $HOME the generated config's "~" resolves against — so the wrapper always
-// lands exactly where the config points (tests isolate via a disposable HOME, not an override).
+// Materialize the shared MCP launcher wrapper: copy mcp-env-launch.mjs into ~/.local/share/agent-surface,
+// and on POSIX write ~/.local/bin/agent-surface-mcp-env pinning the validated Node binary (falling back
+// to PATH's node above 20.12 if removed). Both files are replaced atomically on every install.
 async function materializeMcpLauncher() {
   const copy = mcpLaunchScriptCopy();
   await replaceLauncherFile(copy, await readFile(MCP_ENV_LAUNCH_SCRIPT), 0o644);
@@ -896,8 +878,6 @@ async function replaceFile(target, content, mode) {
   }
 }
 
-// Windows has no POSIX mode bits to set, and a failure to set one must not abort an install that
-// otherwise succeeded — the file is written either way, and its content is the deliverable.
 // Reconcile only the execute bits of an installed file with a declared mode. Read and write bits are
 // the operator's (a 0600 document stays private under their umask), so a declared executable gets
 // execute wherever read is granted and a declared non-executable loses execute, nothing more. Owner-only
@@ -927,7 +907,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const excludeServices = options.excludeServices ?? null;
   const launchWiring = options.launchWiring ?? null;
   const noMcps = options.noMcps === true;
-  const catalog = await exportableCatalog();
+  const catalog = options.catalog ?? await exportableCatalog();
   const sourceKindsConfig = await readSourceKinds();
   const version = await packageVersion();
   const generatedAt = new Date().toISOString();
@@ -1018,8 +998,8 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     }
 
     // An existing file nobody claims is the operator's, identical bytes included: never overwrite
-    // or adopt it (contract Migration step 2). With an unreadable manifest in the root the claim set
-    // is incomplete, so the root block stands alone rather than beside false unowned reports.
+    // or adopt it. With an unreadable manifest in the root the claim set is incomplete, so the root
+    // block stands alone rather than beside false unowned reports.
     item.existed = true;
     const claimed = rootClaims.blocked.length > 0
       || rootClaims.byPath.has(claimKey(item.relativeOutput));
@@ -1045,10 +1025,9 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const liveOutputs = new Set(managed.map((item) => item.output));
   const previousFileEntries = manifestFileEntries(previousManifest, target);
   const selectedCategories = profileAssetCategories({ categoryFilter, fullProfile });
-  // A moved document keeps its identity (contract Migration step 4): once a selection plans the new
-  // route, the owned old route is retired with it, so a client that reads both never loads two copies.
-  // An output the adapter relocates between installs, such as Cline's when the OS Documents folder
-  // moves, is a moved route too.
+  // A moved document keeps its identity: once a selection plans the new route, the owned old route
+  // is retired with it, so a client that reads both never loads two copies. An output the adapter
+  // relocates between installs, such as Cline's when the OS Documents folder moves, is a moved route too.
   const movedRoutes = [
     ...(adapter.movedRoutes ?? []).flatMap((route) => {
       const from = route.from({ scope });
@@ -1075,10 +1054,10 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const partialStaleManaged = [...new Map(
     [...staleExternalManaged, ...staleCategoryManaged, ...staleMovedRoutes].map((item) => [item.output, item]),
   ).values()];
-  // A split key (contract Migration step 3) keeps what it wrote for a successor claimed and untouched
-  // until the successor's own manifest in this root claims it. A path the successor claims is then
-  // ordinary stale output, kept while the successor holds it; a server ID the successor records on a
-  // handed-over config route leaves this key's record unpruned (releaseSuccessorIds).
+  // A split key keeps what it wrote for a successor claimed and untouched until the successor's own
+  // manifest in this root claims it. A path the successor claims is then ordinary stale output,
+  // kept while the successor holds it; a server ID the successor records on a handed-over config
+  // route leaves this key's record unpruned (releaseSuccessorIds).
   const successors = adapter.successors ?? [];
   const isHeld = (output) => successors.some((item) => (item.paths ?? []).some((prefix) => isPathInside(prefix, claimKey(output)))
     && !(rootClaims.byPath.get(claimKey(output)) ?? []).some((claim) => claim.owner === item.target));
@@ -1092,6 +1071,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const configMerges = [];
   const heldConfigIds = options.heldConfigIds ?? new Map();
   const previousConfigEntries = manifestConfigEntries(previousManifest);
+  const previousHookEntries = manifestHookEntries(previousManifest);
   const categoryRegistry = await readAssetCategories();
   const pruneMcpCategories = mcpPruneCategories(categoryFilter, optionalServices);
   const liveConfigRoutes = new Set();
@@ -1130,7 +1110,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     const merge = await kiloConfigMerge(installRoot, scope, {
       ...configRouteContext,
       includeInstructions: selectsRules,
-      includeMcp: !categoryFilter || categoryFilter.has("mcps") || categorySelectsMcp,
+      includeMcp: !noMcps && (!categoryFilter || categoryFilter.has("mcps") || categorySelectsMcp),
       includeRootProperties: !categoryFilter,
     });
     liveConfigRoutes.add(configEntryKey(merge.relativeOutput, merge.format));
@@ -1142,6 +1122,10 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       const merge = await mcpConfigMerge(mcpConfig, installRoot, scope, {
         ...configRouteContext,
       });
+      if (merge.noMcps && merge.entries.length === 0 && Object.keys(merge.rootProperties ?? {}).length === 0) {
+        liveConfigRoutes.add(configEntryKey(merge.relativeOutput, merge.format));
+        continue;
+      }
       const absence = await routeAbsence(mcpConfig, merge, installRoot, scope);
       if (absence?.error) {
         blocked.push(absence.error);
@@ -1184,7 +1168,13 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   // The Synapse hook follows the synapse server this plan wires or prunes (synapse-hook.mjs).
   const hookMerges = [];
   try {
-    const hook = await planSynapseHook({ target, installRoot, configMerges });
+    const hook = await planSynapseHook({
+      target,
+      installRoot,
+      configMerges,
+      previousLaunchers: previousHookEntries.map((entry) => entry.launcher),
+      previousConfigEntries,
+    });
     const routeError = hook && await installPathError(installRoot, hook.output, `hook config ${hook.relativeOutput}`);
     if (routeError) blocked.push(routeError);
     else if (hook) hookMerges.push(hook);
@@ -1233,12 +1223,16 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     configMerges,
     pruneObsoleteConfigRoutes ? keptConfigRoutes : null,
   ), handedRoutes, rootClaims.manifests);
+  const nextHookEntries = hookMerges.length === 0
+    ? previousHookEntries
+    : unionHookEntries([], hookMerges.flatMap((hook) => (hook.change === "add" ? [{ path: hook.relativeOutput, launcher: hook.launcher }] : [])));
   const manifest = {
     target,
     scope,
     generated_at: generatedAt,
     managed: manifestManaged,
     config_entries: nextConfigEntries,
+    ...(nextHookEntries.length > 0 ? { hook_entries: nextHookEntries } : {}),
   };
 
   return {
@@ -1266,13 +1260,14 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     rootClaims,
     previousFileEntries,
     previousConfigEntries,
+    previousHookEntries,
     handedRoutes,
     nextEntries: new Map(manifestManaged.map((entry) => [claimKey(entry.output), entry])),
   };
 }
 
 // Server IDs a successor's manifest records on a config route handed over to it leave the former
-// key's record; the former key never prunes that route (contract Migration step 3).
+// key's record; the former key never prunes that route.
 function releaseSuccessorIds(entries, handedRoutes, manifests) {
   return entries.flatMap((entry) => {
     const key = configEntryKey(entry.path, entry.format);
@@ -1288,11 +1283,10 @@ function releaseSuccessorIds(entries, handedRoutes, manifests) {
   });
 }
 
-// Ownership claims on one install root (contract Migration step 2): every <id>-manifest.json directly
-// in its .agent-surface/ (retired and unknown IDs included; other files there are not manifests).
-// A claim grants ownership and cleanup retention; removal stays with a target's own manifest. A
-// manifest that cannot be read or parsed, or a manifest directory that cannot be listed or searched,
-// blocks every plan in the root.
+// Ownership claims on one install root: every <id>-manifest.json directly in its .agent-surface/
+// (retired and unknown IDs included; other files there are not manifests). A claim grants ownership
+// and cleanup retention; removal stays with a target's own manifest. A manifest that cannot be read
+// or parsed, or a manifest directory that cannot be listed or searched, blocks every plan in the root.
 const MANIFEST_FILE = /^(.+)-manifest\.json$/;
 
 async function readRootClaims(installRoot) {
@@ -1452,6 +1446,26 @@ function manifestFileEntries(manifest, target) {
       version: typeof item.version === "string" ? item.version : undefined,
       asset_category: typeof item.asset_category === "string" ? item.asset_category : undefined,
     }));
+}
+
+function manifestHookEntries(manifest) {
+  if (!Array.isArray(manifest?.hook_entries)) return [];
+  return manifest.hook_entries
+    .filter((item) => typeof item?.path === "string" && typeof item?.launcher === "string" && item.launcher.length > 0)
+    .map((item) => ({ path: item.path, launcher: item.launcher }));
+}
+
+function unionHookEntries(previousEntries, nextEntries) {
+  const seen = new Set();
+  const out = [];
+  for (const entry of [...previousEntries, ...nextEntries]) {
+    const key = `${entry.path}\0${entry.launcher}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(entry);
+    }
+  }
+  return out.sort((left, right) => left.path.localeCompare(right.path) || left.launcher.localeCompare(right.launcher));
 }
 
 function manifestConfigEntries(manifest) {
@@ -1706,10 +1720,6 @@ function isEmptyConfigNoop(merge) {
   return false;
 }
 
-// Every generated output must declare a source kind and that kind must be
-// defined in the registry. Missing/unknown source kinds are checked in generated
-// validation and install planning; this helper exists for call sites that do not
-// already validate the output through those paths.
 function printInstallPlan(plan) {
   console.log(`target: ${plan.target}`);
   console.log(`scope: ${plan.scope}`);
@@ -1729,8 +1739,7 @@ function printInstallPlan(plan) {
     for (const item of plan.warnings) console.log(`  ${item}`);
   }
   console.log(`counts: ${formatPlanCounts(planCounts(plan))}`);
-  // Identical files are counted, not listed: a plan that names every unchanged file buries the few
-  // that change (a fully installed all-target plan was thousands of lines of "planned writes").
+  // Print only changed outputs and list unchanged counts compactly.
   console.log("planned writes:");
   const octal = (mode) => mode.toString(8).padStart(4, "0");
   for (const item of plan.writes.filter((write) => write.action === "write" || write.action === "permissions")) {
@@ -1868,9 +1877,9 @@ function printKeptMcpServers(merge) {
 }
 
 // Every participant's pending manifest lands before the run's first write, removal or config merge,
-// so a path one target releases and another newly claims stays claimed throughout (contract
-// Migration steps 6 and 7). There is no multi-file transaction: a late failure is reported, never
-// rolled back, and the pending manifests let the same install be rerun to finish.
+// so a path one target releases and another newly claims stays claimed throughout. There is no
+// multi-file transaction: a late failure is reported, never rolled back, and the pending manifests
+// let the same install be rerun to finish.
 async function applyInstallPlans(plans) {
   let current = null;
   try {
@@ -1895,10 +1904,17 @@ async function applyInstallPlans(plans) {
 function pendingManifest(plan) {
   const managed = new Map(plan.previousFileEntries.map((entry) => [claimKey(entry.output), entry]));
   for (const entry of plan.manifest.managed) managed.set(claimKey(entry.output), entry);
+  const retiredHookEntries = (plan.hookMerges ?? []).flatMap((hook) =>
+    (hook.retiredLaunchers ?? []).map((launcher) => ({ path: hook.relativeOutput, launcher })));
+  const hookEntries = unionHookEntries(
+    unionHookEntries(plan.previousHookEntries ?? [], retiredHookEntries),
+    plan.manifest.hook_entries ?? [],
+  );
   return {
     ...plan.manifest,
     managed: [...managed.values()].sort((left, right) => left.output.localeCompare(right.output)),
     config_entries: unionConfigEntries(plan.previousConfigEntries, plan.manifest.config_entries),
+    ...(hookEntries.length > 0 ? { hook_entries: hookEntries } : {}),
   };
 }
 
@@ -1995,12 +2011,12 @@ async function applyInstallPlan(plan) {
   console.log(`  skipped unchanged: ${skipped}`);
   console.log(`  removed stale: ${removed}`);
   console.log(`  config merges: ${configMerges}`);
-  // ADR-17: Codex runs a hook only once a user has trusted it, and agent-surface cannot do that for them.
+  // Codex runs a hook only after the user trusts it once via /hooks.
   if (plan.target === "codex" && plan.hookMerges.some((item) => item.change === "add" && item.action === "write")) {
     console.log(`NOTE: Codex runs the Synapse hook in ${plan.hookMerges[0].relativeOutput} only after you trust it: open codex and review it once with /hooks`);
   }
   // Antigravity runs the copy `agy plugin install` imported, so a change to the staged plugin reaches it
-  // only through another import; redistributions left it on months-old skills while nothing said so.
+  // only through another import.
   if (plan.target === "antigravity-cli" && written + permissionChanges + removed + configMerges > 0) {
     const plugin = path.join(plan.installRoot, antigravityCliStagedPlugin);
     console.log(`NOTE: Antigravity runs its imported copy of this plugin, not these files; import them with: agy plugin install "${plugin}"`);
@@ -2067,18 +2083,20 @@ async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
 }
 
 async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategories, categories, heldConfigIds) {
-  if (!merge.safetyRoot) {
-    return { ...merge, action: "blocked", error: `unsafe MCP config path: ${merge.relativeOutput}` };
-  }
-  const routeError = await installPathError(merge.safetyRoot, merge.output, `MCP config ${merge.relativeOutput}`);
-  if (routeError) return { ...merge, action: "blocked", error: routeError };
-
   const currentIds = merge.entries.map(([id]) => id).sort();
   const previousIds = previousConfigIds(previousConfigEntries, merge.relativeOutput, merge.format, pruneCategories, categories);
   // A service excluded because its prerequisites failed this run, or any server under --no-mcps,
   // is a pure no-op: not added and never pruned, so existing config survives untouched.
   const removeIds = merge.noMcps ? [] : previousIds.filter((id) => !currentIds.includes(id) && !merge.excludeServices?.has(id));
   const { deleteIds, kept: keptMcpServers } = splitHeldConfigIds(heldConfigIds, merge.relativeOutput, merge.format, removeIds);
+  if (merge.entries.length === 0 && deleteIds.length === 0 && Object.keys(merge.rootProperties ?? {}).length === 0) {
+    return { ...merge, action: "skip", addMcpServers: [], removeMcpServers: [], keptMcpServers, removeIds, content: "" };
+  }
+  if (!merge.safetyRoot) {
+    return { ...merge, action: "blocked", error: `unsafe MCP config path: ${merge.relativeOutput}` };
+  }
+  const routeError = await installPathError(merge.safetyRoot, merge.output, `MCP config ${merge.relativeOutput}`);
+  if (routeError) return { ...merge, action: "blocked", error: routeError };
   const read = await readDestination(merge.output, `MCP config ${merge.relativeOutput}`);
   if (read.error) return { ...merge, action: "blocked", error: read.error };
   const existing = read.content;
@@ -2124,8 +2142,8 @@ async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategori
     }
     return { ...merge, action: "blocked", error: `${merge.relativeOutput}: ${error.message}` };
   }
-  if (content === text) return { ...merge, action: "skip", addMcpServers: [], removeMcpServers: [], keptMcpServers, removeIds, content };
-  return { ...merge, action: "merge", addMcpServers, removeMcpServers, keptMcpServers, removeIds, content };
+  if (content === text) return { ...merge, action: "skip", addMcpServers: [], removeMcpServers: [], keptMcpServers, removeIds, previousContent: text, content };
+  return { ...merge, action: "merge", addMcpServers, removeMcpServers, keptMcpServers, removeIds, previousContent: text, content };
 }
 
 function configRouteSafetyRoot(configPath, allowAbsoluteOutput, installRoot) {
@@ -2284,17 +2302,32 @@ async function applyConfigMerge(merge) {
 }
 
 async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategories, categories, heldConfigIds) {
-  if (!isSafeRelativePath(merge.relativeOutput)) {
-    return { ...merge, action: "blocked", error: `unsafe Kilo config path: ${merge.relativeOutput}` };
-  }
-  const routeError = await installPathError(merge.safetyRoot, merge.output, `Kilo config ${merge.relativeOutput}`);
-  if (routeError) return { ...merge, action: "blocked", error: routeError };
-
   const currentMcpIds = merge.mcpEntries.map(([id]) => id).sort();
   const previousMcpIds = previousConfigIds(previousConfigEntries, merge.relativeOutput, merge.format, pruneCategories, categories);
   // Never prune a service excluded for failed provisioning or under --no-mcps.
   const removeMcpIds = merge.noMcps ? [] : previousMcpIds.filter((id) => !currentMcpIds.includes(id) && !merge.excludeServices?.has(id));
   const { deleteIds, kept: keptMcpServers } = splitHeldConfigIds(heldConfigIds, merge.relativeOutput, merge.format, removeMcpIds);
+  if (merge.instructions.length === 0
+    && merge.legacyInstructions.length === 0
+    && merge.mcpEntries.length === 0
+    && deleteIds.length === 0
+    && Object.keys(merge.rootProperties ?? {}).length === 0) {
+    return {
+      ...merge,
+      action: "skip",
+      addInstructions: [],
+      removeInstructions: [],
+      addMcpServers: [],
+      removeMcpServers: [],
+      keptMcpServers,
+      removeIds: removeMcpIds,
+    };
+  }
+  if (!isSafeRelativePath(merge.relativeOutput)) {
+    return { ...merge, action: "blocked", error: `unsafe Kilo config path: ${merge.relativeOutput}` };
+  }
+  const routeError = await installPathError(merge.safetyRoot, merge.output, `Kilo config ${merge.relativeOutput}`);
+  if (routeError) return { ...merge, action: "blocked", error: routeError };
   const read = await readDestination(merge.output, `Kilo config ${merge.relativeOutput}`);
   if (read.error) return { ...merge, action: "blocked", error: read.error };
   const existing = read.content;

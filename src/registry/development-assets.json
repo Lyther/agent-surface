@@ -3,7 +3,6 @@
   "skills": [
     "dev-feature",
     "dev-fix",
-    "dev-plan",
     "dev-refactor",
     "dev-spec",
     "lint-kernel",
@@ -18,18 +17,12 @@
     "boot-concept",
     "boot-new",
     "boot-report",
-    "dev-converge",
     "ops-clean",
     "ops-deps",
+    "ops-instruction-prune",
     "ops-nuke",
-    "ops-prune",
-    "ship-artifact",
-    "ship-cicd",
     "ship-commit",
-    "ship-deploy",
-    "ship-release",
-    "verify-readiness",
-    "workflow-orchestrator"
+    "ship-release"
   ],
   "subagents": [
     "explorer",

@@ -38,11 +38,11 @@ from evals.scrub import Secret, load_known, parse_secrets, scan_receipt
 from evals.served import FIELDS as SERVED_FIELDS, compare as compare_served, identity as served_identity, ledger_value, probe_droid, probe_gateway
 
 HOSTS = {
-    # Through the gateway; a candidate host that is not scored, so it keeps gpt-5.5 while codex moved to gpt-5.4.
+    # Through the gateway; a candidate host that is not scored.
     "opencode": {"agent": "evals.agents:ArmOpenCode", "model": "gpt-5.5"},
     "droid": {"agent": "evals.agents:ArmDroid", "model": "claude-sonnet-5"},
     # Through the gateway: a catalog id, so the requested model is the served one.
-    # Codex uses gpt-5.4 (newer models are busy on the gateway); gpt-5.3-codex failed 3 of 6 control verifiers in each of two runs (it reported work it had not done).
+    # Codex uses gpt-5.4 because newer models are rate-limited on the gateway and gpt-5.3-codex failed control verifiers.
     "claude-code": {"agent": "evals.agents:ArmClaude", "model": CLAUDE_MODEL},
     "codex": {"agent": "evals.agents:ArmCodex", "model": "gpt-5.4"},
 }
@@ -73,7 +73,7 @@ class Unit:
 
 
 def limits(args, unit: Unit) -> dict:
-    """Container caps and the agent timeout of a unit: the run's override when given (the preregistration's value), else what the task declares.
+    """Container caps and the agent timeout of a unit: the run's override when given (see docs/contracts/skill-evaluation.md), else what the task declares.
 
     The environment is read by Harbor's own model, so a benchmark task's `memory = "2G"` means the megabytes Harbor would give it.
     """
@@ -218,7 +218,7 @@ def make_units(scenarios: list[Path], queries: list[dict]) -> dict[str, Unit]:
 
 
 def read_keys(stream) -> dict[str, str]:
-    """Keys from stdin, one `NAME=value` per line; a bare first line is the Droid key (the SQ0.1 protocol)."""
+    """Keys from stdin, one `NAME=value` per line; a bare first line is the Droid key."""
     keys: dict[str, str] = {}
     for number, raw in enumerate(stream):
         line = raw.rstrip("\r\n")
@@ -239,9 +239,8 @@ def injected_secrets(keys: dict[str, str]) -> list[Secret]:
 
 
 # A try that is not an attempt is retried at most this many times, each in a fresh job directory: a launch failure (no trial result: the container never
-# started the agent) or a capacity end (the gateway's upstream provider cut the agent off, `end_reason: capacity`). The two share the budget.
-# Basis: GR2 amendment 1 allowed three retries for connection failures; orchestrator decision O-14 extends it to upstream capacity ends, which say
-# nothing about the skill and could penalise whichever arm sends more requests.
+# started the agent) or a capacity end (the gateway's upstream provider cut the agent off, `end_reason: capacity`). The two share the budget so upstream
+# rate limits do not penalise whichever arm sends more requests.
 RETRIES = 3
 
 
@@ -521,10 +520,9 @@ def seed_spend(gate: SpendGate, host: str, rows: list[dict]) -> None:
             gate.charge(spend_reading(host, row))
 
 
-# Basis (preregistration section 8, rules 3 and 4): two setup failures with one exception on a host separated a deterministic arm-extraction fault
-# from a one-off (12 attempts failed identically in about 18 s each); three attempts in a row ending at the agent cap or in one agent-end exception
-# wasted ten minutes of a slot each (all three opencode attempts that reached the agent ended in the 600 s cap). A benchmark run exempts the agent
-# cap (`--timeouts-are-outcomes`): there each task declares its own limit, and an attempt that reaches it has failed the task, not found a fault.
+# Per-host stop thresholds (see docs/contracts/skill-evaluation.md): stop after two consecutive identical setup failures (separating deterministic
+# arm-extraction faults from one-offs) or three consecutive identical agent-end failures. A benchmark run exempts the agent timeout cap
+# (`--timeouts-are-outcomes`): there each task declares its own limit, and reaching it is a task outcome rather than a harness fault.
 SETUP_FAILURES_TO_STOP = 2
 AGENT_ENDS_TO_STOP = 3
 
@@ -627,7 +625,7 @@ async def main(args) -> None:
     kept = {host: found["start"] for host, found in prior.get("served_model", {}).items() if served_identity(found["start"]) is not None}
     args.served_start = {**await asyncio.to_thread(probe_hosts, [h for h in hosts if h not in kept], images, keys), **kept}
     unnamed = [h for h in hosts if HOST_KEY[h] in keys and h in GATEWAY_HOSTS and served_identity(args.served_start[h]) is None]
-    if unnamed:  # gate 3 of the preregistration: a gateway host whose served model is not known does not start
+    if unnamed:  # fail closed if a gateway host's served model cannot be identified (see docs/contracts/skill-evaluation.md)
         sys.exit("; ".join(f"served-model probe of {h} named no model: {args.served_start[h].get('reason')}" for h in unnamed))
     write_cohort(args, cohort_metadata(prior, args.prereg, hosts, args.served_start, None))
     known = load_known(args.input_fingerprints) if args.input_fingerprints else frozenset()

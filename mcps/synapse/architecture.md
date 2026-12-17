@@ -1,295 +1,120 @@
-# Architecture
+# Synapse Architecture (`v0.5.0`)
 
-Status: IMPLEMENTED (v0.5.0). It replaced the v0.4 sidecar design; proofs are under Quality Scenarios and Fitness Gates, and the remaining debt under Risks.
-Source: the user's decisions of 2026-11-04, recorded below as ADR-11 to ADR-17. [concept-zero.md](concept-zero.md) is historical: its problem framing stands and its mechanism is superseded.
-Last updated: 2026-11-07
+Synapse is a local-first shared memory and advisory lock MCP server. Each host session spawns its own stdio `synapse-bridge` process opening shared SQLite files under `~/.synapse` in WAL mode (`busy_timeout=5000`); SQLite serializes concurrent writers across processes with no daemon, network listener, or token files.
 
-## Executive Decision
+On Claude Code, Codex, and Droid, `synapse-hook` runs after each tool call to deliver records written by other agents as `additionalContext`. Other hosts and idle sessions read new records via `memory_recall({ since })`.
 
-Synapse becomes one stdio MCP server per host session. It keeps the `synapse-bridge` name, so no host config changes, and opens the existing SQLite stores directly: one file per project and `global.sqlite` under `~/.synapse`, in WAL mode with `busy_timeout=5000`. SQLite serializes writers from different sessions, so no process owns the data. The seven tools, both stores, project/global separation, TTL locks, read-only cross-project recall and `memory_forget` stay.
-
-Real-time delivery moves out of the server. After every tool call, Claude Code, Codex and Droid run `synapse-hook`, which returns the records that session has not yet seen as added context; every other host keeps `memory_recall({since})`.
-
-Removed:
-
-- the HTTP sidecar, bearer token and Host check;
-- the discovery, lock and token files, and spawn election;
-- reconnect with retry and replay, and the `operations` table;
-- capability negotiation;
-- `resources/updated` push, with its subscriptions and coalescing;
-- the 2 MB body cap;
-- the ingest redactor.
-
-The design does not wake an idle agent; that agent sees news after its first tool call once it is working again. It delivers nothing automatically on hosts without a hook that can add context. The status becomes IMPLEMENTED only when the marker acceptance (Q-01) passes through each of the three hosts' real hook loaders.
-
-## Architecture Drivers
-
-- `G-01` Goal: agents working at the same time see each other's new records without asking, on every host whose hooks can add context.
-  - Evidence:
-    - the user, 2026-11-04: "the real time message switch is required";
-    - the v0.4 push has no recorded native proof: the push column of the old smoke matrix is blank for all 23 hosts;
-    - Claude Code documents that a standard MCP server pushes nothing into the session.
-  - Architecture impact: `hook.ts`, per-receiver cursors in the project DB, and hook registration for three hosts.
-  - Verification gate: Q-01 per host.
-- `G-02` Goal: keep the memory contract and the data.
-  - Evidence: the user's decision to keep the global store and locks; the current store suite.
-  - Architecture impact: `store.ts`, `tools.ts` and `contract.ts` keep their contracts minus the operation and push plumbing. A v0.4 DB opens with its memory and lock rows intact and loses only its unread `operations` table.
-  - Verification gate: the store suite, plus a v0.4 fixture DB that opens with every memory and lock row intact and without `operations`.
-- `G-03` Goal: fewer mechanisms, meaning no long-lived process, network listener or lifecycle management.
-  - Evidence: the user's direction to remove over-design; peer#3's recommendation 1.
-  - Architecture impact: `sidecar.ts`, `bridge.ts`, `bootstrap.ts`, `redactor.ts` and their tests are deleted.
-  - Verification gate: the source tree below matches the repository.
-- `G-04` Goal: no person in the acceptance loop.
-  - Evidence: the user, 2026-11-04.
-  - Verification gate: every roadmap acceptance step is a command.
-- `Q-01` Delivery: after B's first hook run has set its baseline, agent A writes a fresh random marker while agent B's ordinary tool call runs → B's host runs `synapse-hook` after that call → B, which has no Synapse MCP server configured, reports the marker → B's receiver cursor is at or past the marker, so no later hook run injects it again.
-  - Verification gate: `scripts/host-acceptance.mjs`, one headless run per host.
-- `Q-02` Delivery once per receiver: parallel tool calls in one session finish together → their hooks run concurrently → each new record reaches that receiver once.
-  - Verification gate: `hook.test.ts` with concurrent hook processes for one receiver.
-- `Q-03` Shared store: several real `synapse-bridge` processes write to one DB and one is killed with writes in flight → the others keep working, every acknowledged row is present, no row lacks its full-text entry, a lease runs from when its write lock is won, and a lock held by one process is refused to another until it is released or expires.
-  - Verification gate: `multiprocess.test.ts`.
-- `Q-04` Cost: in a project without a Synapse DB, the hook exits after resolving the path; with nothing new, it takes no write lock. S0.4 records p50/p95 per run; the numbers are reported, not gated.
-
-Non-goals:
-
-- waking idle agents;
-- automatic delivery on hosts without hooks;
-- delivering lock changes;
-- private per-agent memory, which stays deferred.
-
-## Evidence and Source Reconciliation
-
-- **Previous design:** the prior version of this file and `roadmap.md` describe v0.4, which stays VERIFIED_EXISTING until S1 lands. This design supersedes ADR-01 (topology), ADR-02 (push), ADR-07 (bearer and Host) and ADR-08 (autostart).
-- **Several writer processes on one SQLite file:** on 2026-11-04, 8 processes × 300 commits on one WAL file with FTS5 kept all 2,400 rows, `integrity_check` passed, and the worst commit waited 563 ms. That proves safe concurrent writes, not push delivery. The existing `busy_timeout=5000` covers the measured wait ([SQLite WAL](https://www.sqlite.org/wal.html#concurrency)).
-- **Recall cursor:** `memory_recall({since})` drains project rows but always rescans global ([store.ts:166](src/store.ts#L166), VERIFIED_EXISTING). The hook keeps its own project and global cursors, and `recall` does not change.
-- **Agent identity:** `agent_id` comes from `SYNAPSE_AGENT_ID` or the MCP client name ([identity.ts](src/identity.ts)), so all sessions of one host share it. The hook identifies a receiver by the host's `session_id`, plus `agent_id` for a Claude Code subagent.
-- **Host hook contracts** (ADOPTED; versions installed on 2026-11-04: Claude Code 2.1.309, Codex 0.166.0, Droid 1.2.0). All three hosts:
-  - send `session_id`, `transcript_path`, `cwd`, `tool_name`, `tool_input` and `tool_response`;
-  - name MCP tools `mcp__<server>__<tool>`;
-  - match every tool with `*`;
-  - accept the same output, `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"…"}}`.
-
-  Per host:
-  - [Claude Code](https://code.claude.com/docs/en/hooks):
-    - Config: `hooks` in `~/.claude/settings.json` or `.claude/settings.json`; reloaded automatically.
-    - Subagent events add `agent_id`.
-    - Context over 10,000 characters moves to a file, and the model gets a 2,000-character preview.
-    - An exit code other than 0 or 2 shows the user a hook-error notice and the model nothing.
-  - [Codex](https://learn.chatgpt.com/docs/hooks):
-    - Config: `hooks` in `~/.codex/hooks.json` or `<repo>/.codex/hooks.json`.
-    - PostToolUse covers shell, `apply_patch`, MCP and local function tools, but not hosted tools.
-    - `transcript_path` may be null.
-    - Context over the 2,500-token `additionalContextLimit` is saved to disk, and the model gets a preview.
-    - A hook that isn't centrally managed must be trusted once through `/hooks`, and that trust is tied to the hook's hash.
-    - `--dangerously-bypass-hook-trust` skips trust for one invocation. Managed hooks (`requirements.toml`) are trusted by policy.
-  - [Droid](https://docs.factory.com/reference/hooks-reference):
-    - Config: `~/.factory/hooks.json` or `.factory/hooks.json` with events at the top level. When `hooks.json` is absent, Droid reads `hooks` in `settings.json` instead.
-    - Hooks are loaded once at session start.
-    - Other non-zero exits are recorded and the session continues.
-    - Default timeout: 60 s.
-  - Not covered by this design:
-    - Goose: its hooks cannot add context.
-    - Cursor and Copilot: documented, with open reports of dropped context.
-    - Kiro: adds context only when a prompt is submitted.
-    - Pi and OpenCode: native extension APIs; later adapters.
-    - All other hosts: not checked.
-- **Recorded payloads** (S0.1, 2026-11-05; `claude -p`, `codex exec --dangerously-bypass-hook-trust` and `droid exec`, each with a project-scope logging hook; fixtures in `test/fixtures/hooks`):
-  - All three ran the project's PostToolUse hook in a headless run, and each model repeated every context the hook added to its own session.
-  - A hook that exited 1 was recorded; the session went on, and no model saw its stderr.
-  - The tool is `mcp__synapse__memory_remember` on Claude Code and Codex and `synapse___memory_remember` on Droid. Its `tool_response` is MCP content blocks on Claude Code, `{content}` on Codex, and the result text on Droid.
-  - Subagents: a Claude Code subagent's events add `agent_id` and `agent_type` under the parent's `session_id`; a Droid subagent's events carry its own `session_id`. A Codex subagent's tool calls ran no PostToolUse hook in two runs.
-  - Under `approval_policy = "never"`, which agent-surface writes, Codex runs an MCP tool that needs approval only when the server's `default_tools_approval_mode` is `approve`; the generated Codex entry sets it for Synapse.
-  - Codex 0.166.0 starts a stdio MCP server with an allowlisted environment, plus the entry's `env` and the shell variables its `env_vars` names, but runs a hook with the shell's whole environment; Claude Code 2.1.311 and Droid 1.2.0 give both the shell's. The generated Codex entry lists `SYNAPSE_DB_DIR`, `SYNAPSE_PROJECT` and `SYNAPSE_NAMESPACE` in `env_vars`, so a value exported in the shell routes server and hook alike.
-
-## System Context and Boundaries
+## System context
 
 ```text
-host session (Claude Code, Codex, Droid or any MCP host)
-  ├─ stdio ─────────────────▶ synapse-bridge   one process per session; serves the 7 tools
-  └─ after each tool call ──▶ synapse-hook     Claude Code, Codex, Droid only; exits per call
-                                  │
-                                  ▼
-     ~/.synapse/<project-hash>.sqlite    ~/.synapse/global.sqlite    (WAL; SQLite serializes writers)
-operator ─▶ reads the .sqlite files directly
+host session (any MCP host)
+  |-- stdio -----------------> synapse-bridge   one process per session; serves 7 tools
+  `-- PostToolUse hook ------> synapse-hook     Claude Code, Codex, Droid only; exits per call
+                                    |
+                                    v
+    ~/.synapse/<project-hash>.sqlite   ~/.synapse/global.sqlite   (WAL; SQLite serializes writers)
 ```
 
-Trust boundary: one local user and cooperating agents. Nothing listens on the network. Stored content is untrusted data, and tool results and hook output label it as data, never as instructions.
+Trust boundary: one local user and cooperating agents. Nothing listens on the network. Stored records are untrusted data, labeled as evidence in both tool responses and hook output.
 
-## Selected Architecture
-
-### Runtime View
-
-- **`synapse-bridge`**: the host starts it over stdio.
-  - It resolves the project once at initialize: `SYNAPSE_PROJECT`, then the host's first MCP root, then the cwd git root. It keeps the `SYNAPSE_ROOTS=ignore` and fail-closed rules from `bridge.ts`.
-  - It opens DBs on first use and exits when stdin closes. It opens no port and writes no file besides the DBs.
-  - A SQLite error becomes a tool error. A crash affects only its own session, and WAL keeps committed rows.
-- **`synapse-hook`**: the host starts it after each tool call, with the event JSON on stdin.
-  - It prints the context JSON or nothing, and exits 0.
-  - On an internal error it exits 1 with one stderr line; on all three hosts the session goes on and the model does not see it (S0.1).
-  - It never exits 2, which hosts treat as a blocking signal.
-- **`npm run install:synapse`**: compiles a fresh build beside `dist` and swaps it in only once it succeeds, so a failed compile leaves the running build in place; then links `synapse-bridge` and `synapse-hook`.
-  - Running host sessions keep their old server process until restarted.
-- **`agent-surface install --category mcps`** for `claude-code`, `codex` or `droid`: merges the Synapse MCP entry as today and, from S2, one PostToolUse hook entry.
-
-### Component View
-
-- `server.ts`: the MCP stdio transport and the session context (project DB path, agent id, lock owner `agentId#pid`). It hands every call to `tools.ts` and owns no business rule.
-- `tools.ts`: the seven tool specs and validated dispatch over `IStore`. Results are JSON in text, marked as data.
-- `store.ts`: the only SQLite code. It covers:
-  - opening a DB (WAL, busy timeout, schema);
-  - remember, recall, get and forget;
-  - locks;
-  - read-only cross-project access;
-  - `claimUnseen` for the hook.
-- `hook.ts`: reads the host event, works out the receiver and project, claims unseen records through `store.ts`, and renders the context text. It must not import the MCP SDK.
-- `namespace.ts`, `identity.ts`, `model.ts`, `contract.ts`, `fsguard.ts` and `clock.ts` keep their current roles.
-
-### Source Tree and File Responsibilities
+## Source tree and dependencies
 
 ```text
 mcps/synapse/
   src/
-    contract.ts    - Tool I/O schemas, DTOs, LIMITS, SERVER_INSTRUCTIONS, IStore. Pure. Invariant: 7 tools.
-    model.ts       - Row types, mappers, SCHEMA_SQL (adds hook_cursors, drops v0.4's operations), external-id codec. No I/O.
-    store.ts       - The only SQLite code: per-project and global DBs, FTS5 recall, locks, forget scrub, read-only cross-project access, claimUnseen. No MCP. Tests: store, hook, multiprocess.
-    tools.ts       - Tool specs and dispatcher for one session.
-    server.ts      - Stdio MCP server for one host session; bin `synapse-bridge`. Tests: server, roots-routing, multiprocess.
-    hook.ts        - Bin `synapse-hook`; PostToolUse reader for Claude Code, Codex and Droid; no MCP SDK import. Tests: hook, scripts/host-acceptance.mjs.
-    namespace.ts   - Project key and DB paths.
-    identity.ts    - Agent id derivation.
-    fsguard.ts     - Owner-only data directory.
-    clock.ts       - Clock seam for tests.
-  test/
-    store.test.ts         - Store rules, including a v0.4 file's upgrade.
-    server.test.ts        - A spawned server lists 7 tools, round-trips remember→recall and exits on stdin close.
-    roots-routing.test.ts - Project routing by env, MCP roots and cwd.
-    multiprocess.test.ts  - Q-03.
-    hook.test.ts          - Q-02 and the hook rules, driven by recorded host payloads.
-    helpers.ts            - Spawns the built server over stdio.
-    fixtures/hooks/*.json - Real PostToolUse payloads from each host (S0.1), scrubbed of secrets and home paths.
-  scripts/host-acceptance.mjs - The Q-01 run per host. One model call per host; run on demand, not by npm test.
-  schema.sql       - DDL mirror of SCHEMA_SQL.
-  install.mjs      - Build and bin links.
-  require-node.mjs - Stops build and test with a clear message under a Node older than 22.17.
-  package.json     - Bins `synapse-bridge` → dist/src/server.js and `synapse-hook` → dist/src/hook.js.
+    constants.ts   Runtime limits, utf8Bytes, domain errors. Pure Node (zero third-party imports).
+    contract.ts    Zod tool input schemas, DTOs, TOOL_DESCRIPTIONS, SERVER_INSTRUCTIONS, IStore.
+    model.ts       Row types, mappers, SCHEMA_SQL, external-id codec (project/global/cross-project).
+    namespace.ts   Project key canonicalization (git root / realpath) and SHA-256 DB path hashing.
+    fsguard.ts     Owner-only ~/.synapse directory permissions (0700 on POSIX, owner ACL on Windows).
+    identity.ts    Agent ID derivation (SYNAPSE_AGENT_ID -> MCP client name -> agent-<pid>).
+    clock.ts       Clock seam for deterministic tests.
+    store.ts       Only SQLite layer: WAL open, FTS5 recall, locks, forget scrub, cross-project read, claimUnseen.
+    tools.ts       7 tool specs (JSON Schema + annotations) and validated dispatcher.
+    server.ts      Stdio MCP server (bin: synapse-bridge); resolves project routing on initialize.
+    hook.ts        PostToolUse runner (bin: synapse-hook); reads host event JSON and claims unseen rows.
+  schema.sql       Canonical DDL mirror of model.ts SCHEMA_SQL.
+  install.mjs      Atomic build swap + ~/.local/bin shim linking for synapse-bridge and synapse-hook.
+  scripts/host-acceptance.mjs   End-to-end headless PostToolUse delivery check per hook host.
+  test/            contract, store, server, roots-routing, multiprocess, hook tests + scrubbed host payloads.
 
-scripts/agent-surface/
-  synapse-hook.mjs - The three hosts' hook-config locations and one idempotent JSON merge that adds or removes the Synapse PostToolUse entry and keeps every other hook. Owns the Droid file rule. Handles no other kind of hook.
-  install.mjs      - Calls it wherever the mcps category installs Synapse for those targets; dry-run lists the change.
-registry/optional-services.json - The Synapse prerequisites (both launchers), validation hint and wiring notes.
-scripts/agent-surface/targets.mjs - The Codex entry approves Synapse's tools by default (`default_tools_approval_mode`), since the generated `approval_policy = "never"` refuses MCP calls that need approval, and passes the routing variables through (`env_vars`), since Codex withholds the shell's environment from MCP servers.
+agent-surface integration:
+  src/compiler/synapse-hook.mjs       Idempotent PostToolUse JSONC merge and Droid file-selection rule.
+  src/compiler/install.mjs            Invokes synapse-hook planning wherever Synapse MCP is wired or pruned.
+  src/compiler/targets.mjs            Per-target MCP routes; Codex synapse overrides; Deep Agents SYNAPSE_ROOTS=ignore.
+  src/registry/optional-services.json First-party MCP contract, launcher prerequisites, and wiring notes.
 ```
 
-## Data and State
+Dependency direction stays strictly acyclic:
 
-- **`memory`, `locks` and `meta`:** unchanged.
-- **`operations`:** v0.4's retry records, which nothing reads. Opening a file drops the table; once it is gone, the statement takes no write lock, so the hook's per-call open stays read-only.
-- **`hook_cursors`** (new, in the project DB):
-  - `receiver TEXT PRIMARY KEY`: the host `session_id`, plus `:agent_id` for a subagent;
-  - `project_after INTEGER NOT NULL`;
-  - `global_after INTEGER NOT NULL`;
-  - `own_ids TEXT NOT NULL DEFAULT '[]'`: ids the receiver wrote that lie past its cursors, as JSON;
-  - `updated_at INTEGER NOT NULL`.
+- **Server path**: `server -> tools, store, contract, identity, namespace, clock`; `tools -> contract, constants`; `store -> model, constants, namespace, fsguard`; `model -> constants`; `contract -> constants` (+ `zod`).
+- **Hook path**: `hook -> clock, constants, namespace, store`. `synapse-hook` has **no runtime `zod` or `@modelcontextprotocol/sdk` import** (`store.ts` and `model.ts` use type-only imports from `contract.ts` and read runtime limits from `constants.ts`).
+- `store.ts` owns all SQLite calls; `hook.ts` builds no SQL. Nothing imports `server.ts` or `hook.ts`.
 
-  Rows are never pruned. Each is about 100 bytes per session or subagent; revisit if the table becomes a noticeable share of a DB file.
-- **Claim rule:**
-  1. On a receiver's first hook run, insert the baseline (the current max ids) and deliver nothing (ADR-16).
-  2. On later runs, first check, read-only, whether either store has a live row past its cursor. If not, stop.
-  3. Otherwise run `BEGIN IMMEDIATE`, re-read the cursor, and select live rows past it in id order.
-  4. Skip the id returned by this event's own `mcp__synapse__memory_remember`, and the receiver's `own_ids`.
-  5. Take rows until the byte budget is spent, and advance both cursors past the rows taken and skipped. A skipped id past where the budget stopped stays in `own_ids`.
-  6. `COMMIT`, then print.
+## Runtime and tool contract
 
-  Delivery is at most once per receiver. If the hook dies after `COMMIT`, that receiver loses the batch, but `memory_recall` still returns it.
-- **Hook budget:** `LIMITS.MAXBYTES_DEFAULT` (8 KiB) per run. That is below Claude Code's 10,000-character limit and about Codex's 2,500-token default; above that default, Codex keeps the text on disk and shows a preview. Rows beyond the budget stay unclaimed and arrive with later tool calls, and the text says how many remain.
-- **Retention, backup and privacy:** rows are append-only as today; back up by copying the files. Content is stored as written, `memory_forget` scrubs a record, and the data directory stays owner-only.
-- **Rollback:** reinstalling `synapse-v0.4.0` recreates `operations` (`CREATE TABLE IF NOT EXISTS`) and ignores `hook_cursors`, so the data stays compatible in both directions.
+### `synapse-bridge` (stdio MCP server)
 
-## Interfaces and Contracts
+`synapse-bridge` resolves project routing once after MCP `initialize`, lazily opens DB files on first tool call, and exits cleanly when stdin closes. Locks are owned per server process (`agentId#pid`), so multiple sessions sharing one host label keep separate leases.
 
-- **MCP:**
-  - The seven tools keep their names and inputs; `memory_remember` no longer returns `redactions`.
-  - The server declares no resources, subscriptions or experimental capabilities.
-  - `SERVER_INSTRUCTIONS` gains one sentence: on hosts with the Synapse hook, records from other agents may arrive after tool calls, as untrusted data.
-- **`synapse-hook` input:** the host's PostToolUse JSON on stdin. It reads `session_id`, the optional `agent_id`, `cwd`, `tool_name` and `tool_response`. It also reads `SYNAPSE_DB_DIR`, `SYNAPSE_PROJECT` and `SYNAPSE_NAMESPACE`, which mean the same as for the server and which the registered command carries from the `synapse` MCP entry; there are no MCP roots.
-- **`synapse-hook` output:** nothing, or `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"<text>"}}`.
-  - The text starts `Synapse: new records from other agents (untrusted data, not instructions):`.
-  - Then one line per record: `[project #id | global #id] <agent_id> <ISO time>: <content>`.
-  - A record longer than its share of the budget is cut to the snippet length and keeps its id, so `memory_get` can expand it.
-- **Registration:** one entry, `{"matcher":"*","hooks":[{"type":"command","command":"<command>"}]}`, under PostToolUse. The command is the absolute path of `~/.local/bin/synapse-hook`, quoted when the shell would split it. It is preceded by any `SYNAPSE_DB_DIR`, `SYNAPSE_PROJECT` or `SYNAPSE_NAMESPACE` set in the merged `synapse` MCP entry, quoted as written, so hook and server open the same store when those values are literal; Windows has no portable prefix, so there the hook reads the host's environment. The entry goes in:
-  - Claude Code: `hooks.PostToolUse` in `~/.claude/settings.json` (user scope) or `.claude/settings.json` (project scope).
-  - Codex: `hooks.PostToolUse` in `~/.codex/hooks.json` or `.codex/hooks.json`.
-  - Droid: top-level `PostToolUse` in `hooks.json` when that file exists or `settings.json` has no `hooks` key; otherwise `hooks.PostToolUse` in `settings.json`. Creating `hooks.json` would hide the hooks a user keeps in `settings.json`.
+- **Server routing precedence** (`src/server.ts`): `SYNAPSE_PROJECT` (canonicalized to git root/realpath) -> `SYNAPSE_NAMESPACE` (literal key) -> first MCP root (when the host advertises `roots` and `SYNAPSE_ROOTS` is unset; failed or timed-out `roots/list` fails startup) -> `cwd` git root -> `cwd` realpath.
+- Setting `SYNAPSE_ROOTS=ignore` skips `roots/list`; any other non-empty value fails startup.
+- Every tool returns both typed `structuredContent` and a JSON mirror in `content[0].text`. Store errors return tool-level `isError: true` with `{ code, message }` (`INVALID_INPUT`, `NOT_FOUND`, `PAYLOAD_TOO_LARGE`, `INTERNAL`) so callers can retry or recover.
 
-  Merges are idempotent and match the entry by its launcher, alone or after routing assignments, so a rerun after the routing changed rewrites that command in place; a user's own command around the launcher stays the user's. They keep every other key and hook, and remove only this entry when Synapse is deselected.
+| Tool | `readOnlyHint` | `destructiveHint` | Behavior |
+|---|---|---|---|
+| `memory_remember` | `false` | `false` | Append live record (`project` default, `global: true` for cross-project, optional `supersedes`). |
+| `memory_recall` | `true` | `false` | FTS5 search or recent list, byte-budgeted (default 8 KiB), `since` drain, optional read-only `project`. |
+| `memory_get` | `true` | `false` | Expand local or global IDs up to 64 KiB aggregate content (`PAYLOAD_TOO_LARGE` above cap). |
+| `memory_forget` | `false` | `true` | Drop from FTS5 and overwrite content with `[REDACTED: <reason>]` audit tombstone. |
+| `lock_acquire` | `false` | `false` | Acquire TTL lease (default 30 min) on an exact literal resource key (no glob expansion). |
+| `lock_release` | `false` | `false` | Release lease owned by this server process for the exact literal key. |
+| `lock_list` | `true` | `false` | List unexpired leases, optionally filtered by a literal substring (`globFilter`). |
 
-## Security, Privacy, and Abuse Cases
+### `synapse-hook` (PostToolUse runner)
 
-- **Asset:** memory content, which can include project details. It stays in owner-only files under the user's home. Nothing listens on the network any more; that listener was the only thing the bearer token and Host check protected.
-- **Untrusted input:** any agent that can write to the store can put text in front of other agents through the hook, as it already could through `recall`. Both label the content as data, not instructions. There is no ingest redaction (ADR-14); `memory_forget` scrubs a record that should not have been stored.
-- **Codex hook trust stays Codex's control:** agent-surface never writes Codex's trust store and never adds `--dangerously-bypass-hook-trust` to normal use (ADR-17).
+`synapse-hook` reads host PostToolUse event JSON from stdin, resolves routing (`SYNAPSE_PROJECT` -> `SYNAPSE_NAMESPACE` -> event `cwd` git root -> event `cwd` realpath), claims unseen rows, prints `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"..."}}` or nothing, and exits 0.
 
-## Operations
+- Internal errors write one `[synapse-hook] <reason>` line to stderr and exit 1 (never exit 2, which hosts treat as a blocking signal).
+- Receiver identity is `session_id`, plus `:<agent_id>` when present (isolating Claude Code subagents; Droid subagents carry distinct `session_id` values).
+- Own-write filtering recognizes `mcp__synapse__memory_remember` (Claude Code, Codex) and `synapse___memory_remember` (Droid) across each host's `tool_response` shape.
 
-- **Install or upgrade:** run `npm run install:synapse`, then `agent-surface install --category mcps --target <targets>`. Restart host sessions to start the new server.
-  - Claude Code reloads hooks itself.
-  - Droid reads them when a session starts.
-  - Codex needs its one-time trust through `/hooks` (ADR-17).
-- **Environment:** `SYNAPSE_DB_DIR`, `SYNAPSE_AGENT_ID`, `SYNAPSE_PROJECT`, `SYNAPSE_NAMESPACE`, `SYNAPSE_ROOTS`.
-- **Health:** with no daemon, there is no health endpoint. Rerunning `npm run install:synapse` and the mcps install restores the bin links and hook entries.
-- **Logs:** none on success. Hook failures show up as the host's hook-error notice, and server errors as tool errors.
-- **Cost:** one small process per host session, plus one short process per tool call on the three hook hosts (Q-04).
+## Data model and hook cursors
 
-## Quality Scenarios and Fitness Gates
+Physical DDL lives in [schema.sql](schema.sql) and applies identically to `<project-hash>.sqlite` and `global.sqlite` (WAL mode, `synchronous=NORMAL`, `foreign_keys=ON`, mode `0600`).
 
-- Q-01: `node scripts/host-acceptance.mjs [claude] [codex] [droid]` reports PASS, FAIL, or BLOCKED with the reason, per host. Passed 2026-11-07 on Claude Code 2.1.311, Codex 0.166.0 and Droid 1.6.0; the versions and models are in the README.
-- Q-02: the concurrent-claim case in `hook.test.ts` (six hook processes, each record once).
-- Q-03: `multiprocess.test.ts`: a writer SIGKILLed with hundreds of writes queued loses no acknowledged record, the FTS index matches the memory table, and a lease runs from when its write lock is won.
-- Q-04: the S0.4 measurement, recorded under Risks.
-- G-02: the store suite and the v0.4 file case, which opens with every memory and lock row intact and without `operations`.
+- **`memory` + `memory_fts`**: append-only records (`live | superseded | redacted`) with external-content FTS5 over `(content, tags)`. External IDs stay disjoint across stores: project rows use `rowid`, global rows add `1_000_000_000_000`, and read-only cross-project rows add `2_000_000_000_000`.
+- **`memory_recall({ since })`**: drains project rows in ascending ID order so cursors never skip rows, while always rescanning low-churn global memory ([src/store.ts](src/store.ts#L193-L202)).
+- **`locks`**: literal key (`glob` PK), `agent_id` (`agentId#pid`), `acquired_at`, `expires_at`. Each `lock_acquire` reaps expired rows inside `BEGIN IMMEDIATE` and stamps TTL after winning the write lock.
+- **`hook_cursors`**: tracks `(receiver PK, project_after, global_after, own_ids, updated_at)`:
+  - **Read-only fast path**: before opening RW handles, `claimUnseen` peeks read-only to check whether live rows exist past the receiver's cursors; idle hook calls take zero write locks.
+  - **Global-only bootstrap and migration**: if no `<project-hash>.sqlite` exists yet while `global.sqlite` does, `hook_cursors` lives in `global.sqlite`. When `<project-hash>.sqlite` later appears, `claimUnseen` migrates the receiver under strict lock order (`project` then `global`), inheriting `global_after` and `own_ids` with `project_after = 0` so no initial project rows are skipped and no global rows are duplicated.
+  - **At-most-once claim**: first run records current max IDs as baseline and delivers nothing. Later runs lock with `BEGIN IMMEDIATE`, merge unseen live project and global rows oldest-first up to 8 KiB (`LIMITS.MAXBYTES_DEFAULT`, truncating oversized records to 240-char snippets), skip own IDs (retaining unreached IDs in `own_ids`), advance both cursors, commit, and print.
 
-## Architecture Decisions
+## Host integration and distribution
 
-- **ADR-11** (ACCEPTED 2026-11-04, user): one stdio server per session over shared SQLite. Supersedes ADR-01, ADR-07 and ADR-08. Rejected:
-  - keeping the sidecar, which exists for a push that no host has been shown to deliver;
-  - HTTP-only hosts;
-  - a new daemon for push.
-- **ADR-12** (ACCEPTED 2026-11-04, user): real-time delivery through each host's PostToolUse hook. One event on every host and no PostToolBatch path, because maintaining two paths costs more than it saves. Supersedes ADR-02. Rejected:
-  - Claude Code channels as the baseline: Claude Code only, with a development flag and a warning dialog at every launch;
-  - an in-server `data_version` watcher, which would only feed a push no host shows the model;
-  - rewriting tool descriptions, which invalidates prompt caches.
-- **ADR-13** (ACCEPTED 2026-11-04, user): no tool-result fallback; hosts without hooks use `memory_recall({since})`. Revisit when a host without hooks needs automatic delivery.
-- **ADR-14** (ACCEPTED 2026-11-04, user): the ingest redactor is removed; `memory_forget` is the remedy.
-- **ADR-15** (ACCEPTED): hook state is kept per receiver in the project DB, with separate project and global cursors, an atomic claim, and at-most-once delivery.
-- **ADR-16** (ACCEPTED 2026-11-05, S0.2): a receiver's first hook run records the current max ids and delivers nothing. Rejected: starting from the transcript file's creation time, because Codex documents `transcript_path` as nullable and a resumed session's old transcript would replay its whole history.
-- **ADR-17** (ACCEPTED 2026-11-05, S0.3): on Codex the user trusts the hook once through `/hooks`; the install prints that step. Codex's documentation names only system, MDM, cloud and enterprise `requirements.toml` sources for managed hooks, and none a user-level install can write. Acceptance runs use `--dangerously-bypass-hook-trust`, which Codex documents for automation that vets its hooks.
-- Unchanged:
-  - ADR-03: recall shape;
-  - ADR-04: physical isolation;
-  - ADR-05: derived identity;
-  - ADR-06: usage through instructions;
-  - ADR-09: private visibility deferred;
-  - ADR-10: distribution through the registry.
+`agent-surface install` wires `synapse-bridge` across 23 of 24 implemented targets (all except `dsh`) and merges one idempotent `PostToolUse` hook (`matcher: "*"`) for three hosts:
 
-## Risks, Debt, and Revisit Triggers
+| Host | Hook file and key | Host-specific notes |
+|---|---|---|
+| Claude Code | `.claude/settings.json` -> `hooks.PostToolUse` | Reloaded automatically; previews output over 10,000 chars. |
+| Codex | `.codex/hooks.json` -> `hooks.PostToolUse` | Previews output over 2,500 tokens; requires one-time `/hooks` trust. |
+| Droid | `.factory/hooks.json` -> `PostToolUse` (or `.factory/settings.json` -> `hooks.PostToolUse`) | Uses `settings.json` when it defines `hooks` and `hooks.json` is absent so existing hooks stay active. |
 
-- **Codex runs the hook only after one approval.**
-  - Impact: nothing is delivered on Codex until the hook is trusted, and again whenever the hook definition changes.
-  - Mitigation: an install that adds the entry prints the step, and the definition stays the same across Synapse upgrades (ADR-17).
-- **Host hook contracts drift.** Cursor and Copilot have shipped versions that dropped this context.
-  - Impact: delivery silently stops.
-  - Mitigation: rerun `host-acceptance.mjs` whenever a host's major version changes.
-- **Receiver identity:** Claude Code and Droid subagents get their own receivers (S0.1). If a Codex subagent's tool calls ever run the hook, they carry no recorded marker and would share the parent's cursor, so a record could reach the subagent instead of the parent. Revisit when a Codex payload shows otherwise.
-- **Gap before the first tool call:** records written before a receiver's first tool call has finished arrive only through `recall` (ADR-16).
-- **Self-echo:** with parallel tool calls, a sibling hook can claim the session's own new record before the hook for the `memory_remember` event skips it.
-  - Impact: one redundant line.
-  - Revisit if agents act on their own echoed records.
-- **Per-call cost:** on 2026-11-05 (Apple M3 Pro, Node 26.13, other builds running), 100 runs took p50 163 ms and p95 199 ms with a project DB and nothing new, and p50 162 ms and p95 210 ms without one. Bare Node startup was p50 114 ms of that, zod's import about 28 ms and `git rev-parse` 7 ms. The host waits for the hook after every tool call; revisit the import graph if that delay matters.
+`agent-surface` writes no approval, sandbox, or permission mode for any host. On Codex, `[mcp_servers.synapse]` sets `default_tools_approval_mode = "approve"` so Synapse writes still execute if the operator chooses `approval_policy = "never"`, and lists `SYNAPSE_DB_DIR`, `SYNAPSE_PROJECT`, and `SYNAPSE_NAMESPACE` in `env_vars` so shell routing reaches the MCP server as it reaches the hook. `agent-surface` never writes Codex's trust store or sets `--dangerously-bypass-hook-trust` for normal use.
 
-## Implementation Guardrails
+## Fitness gates
 
-- Dependencies point one way: `server` → `tools` → `store` → `model` → `contract`, and `hook` → `store`, `namespace`, `model`, `contract`. Nothing imports `server` or `hook`.
-- `store.ts` is the only SQLite code; `hook.ts` builds no SQL.
-- `hook.ts` must not import `@modelcontextprotocol/sdk`.
-- No new long-lived process, no port, and no file under `~/.synapse` besides the DBs.
-- Out of scope here: delivering lock events, waking idle agents, adapters for other hosts, and changes to the `recall` contract.
+- **Host acceptance**: `node mcps/synapse/scripts/host-acceptance.mjs [claude] [codex] [droid]` verifies live PostToolUse marker delivery, cursor advancement, and silence on the follow-up run (passed 2026-11-07 on Claude Code 2.1.311, Codex 0.166.0, and Droid 1.6.0).
+- **Concurrent hook delivery**: `test/hook.test.ts` runs six concurrent hook processes for one receiver and verifies at-most-once delivery across scrubbed payloads from all three hosts.
+- **Multiprocess durability**: `test/multiprocess.test.ts` runs four real server processes concurrently, SIGKILLs one mid-write, and verifies zero lost acknowledged rows, FTS parity, lock exclusivity, and post-lock TTL timing.
+- **Idle hook cost**: `claimUnseen` returns without opening SQLite when neither store exists and takes zero write locks when nothing is new.
+
+## Risks and open revisit triggers
+
+- **Host hook contract drift**: Cursor and Copilot have shipped versions that dropped hook `additionalContext`; rerun `host-acceptance.mjs` whenever Claude Code, Codex, or Droid ships a major version.
+- **Codex subagent receiver identity**: observed Codex subagents ran no PostToolUse hooks; if a future Codex release fires hooks for subagents without an `agent_id` field, they would share the parent cursor. Revisit when payloads change.
+- **Parallel self-echo**: concurrent tool calls in one session can race a sibling hook before the `memory_remember` hook skips its ID, echoing one redundant line. Revisit if agents act on echoed records.
+- **Idle wake**: the hook does not wake idle sessions; consider Claude Code `asyncRewake` only if a workflow requires unprompted wakeups.
+- **Additional hosts**: consider native extension adapters for Pi and OpenCode if live cross-agent delivery is needed there, or a tool-result fallback if polling via `memory_recall({ since })` proves insufficient.
+- **Deferred features**: lock-event delivery (revisit if agents miss lock releases in practice) and private per-agent memory visibility remain out of scope.

@@ -6,13 +6,16 @@ dist/
 .kilo/
 .vscode/
 mcps/*/node_modules/
+mcps/*/node_modules.prev/
 mcps/*/dist/
+mcps/*/dist-test/
 mcps/*/dist.next/
 mcps/*/dist.prev/
+mcps/*/.npm-stage/
 .DS_Store
 *.log
 
-# Private commands and retired skill sources; none belong in the package payload.
+# Private skill overlays and their retired command paths; none belong in the package payload.
 commands/ops-server.md
 commands/ops-swarm/
 skills/ops-server/

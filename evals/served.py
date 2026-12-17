@@ -5,7 +5,7 @@ The gateway answers every request with the id that was requested in the body, so
 The probe is one non-streaming request on the host's own wire (Messages for claude-code, Responses for codex and opencode), with the host's model
 id and key, to the same gateway address. Droid has no gateway: its `droid exec` stream-json opens with an init event that names the session's model.
 
-A cohort probes every host at its start and at its end (`evals/cohort.py`); a host whose two values differ is not poolable (preregistration section 8, rule 5).
+A cohort probes every host at its start and at its end (`evals/cohort.py`); a host whose two values differ is not poolable (see `docs/contracts/skill-evaluation.md`).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import urllib.request
 from evals.gateway import GATEWAY_HOSTS
 
 PROMPT = "Say hi in one word."
-# Basis: the lab's earlier gateway probes used a 120 s curl limit; a probe that hangs must not hold a cohort's start.
+# Timeout for a single gateway probe so a hung endpoint cannot stall a cohort's start.
 TIMEOUT_SEC = 120
 # The Messages wire needs a limit in the request; this is only enough for a short reply.
 MESSAGES_MAX_TOKENS = 64

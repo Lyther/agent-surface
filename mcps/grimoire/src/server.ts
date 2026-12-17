@@ -1,9 +1,9 @@
 // grimoire — stdio MCP server. Read-only: opens the self-contained index via Store and
-// serves the 4 tools. Every result is structuredContent (the typed status DTO) plus a
-// text mirror labeled so hosts/models recognize the payload as an indexed Agent Skill.
+// serves the 2 tools (grimoire_search, grimoire_get). Every result is structuredContent
+// (the typed status DTO) plus a pure JSON text mirror.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { CONTRACT_VERSION, REFERENCE_LABEL, SEARCH_GET_HINT, buildServerInstructions } from "./contract.js";
+import { CONTRACT_VERSION, SEARCH_GET_HINT, buildServerInstructions } from "./contract.js";
 import { Store } from "./store.js";
 import { grimoireTools } from "./tools.js";
 
@@ -21,14 +21,14 @@ export function createServer(store: Store): McpServer {
   for (const tool of grimoireTools()) {
     server.registerTool(
       tool.name,
-      { description: tool.description, inputSchema: tool.inputShape, annotations: { readOnlyHint: true } },
-      (args) => {
+      { description: tool.description, inputSchema: tool.inputSchema, annotations: { readOnlyHint: true } },
+      (args: unknown) => {
         const result = tool.run(store, args);
-        const hint = tool.name === "grimoire_search" && hasSearchHits(result) ? `\n${SEARCH_GET_HINT}` : "";
-        return {
-          structuredContent: result as Record<string, unknown>,
-          content: [{ type: "text" as const, text: `${REFERENCE_LABEL}\n${JSON.stringify(result)}${hint}` }],
-        };
+        const content: { type: "text"; text: string }[] = [{ type: "text", text: JSON.stringify(result) }];
+        if (tool.name === "grimoire_search" && hasSearchHits(result)) {
+          content.push({ type: "text", text: SEARCH_GET_HINT });
+        }
+        return { structuredContent: result as Record<string, unknown>, content };
       },
     );
   }

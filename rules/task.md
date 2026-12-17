@@ -10,7 +10,7 @@ Use **standard** unless another mode applies:
 - **Spec first**: clear behavior when self-grading is risky; **specifier** locks the contract and failing RED checks, then **worker** implements until green without editing or weakening **specifier**'s assertions.
 - **Prototype first**: the user wants a demo first. Build a small disposable version, show it, and label it a prototype.
 - **Parallel worktrees**: two or more independent workstreams that share no files. One **worker** per isolated worktree; the main session merges.
-- **Formal workflow**: a batch of related tasks that earns spec, review gates, and a durable run ledger. Invoke `/workflow-orchestrator` when `>=2` independent workstreams or multi-round ledger state warrant the coordination cost, fetching the formal role playbooks from Grimoire.
+- **Formal workflow**: a batch of related tasks that earns spec, review gates, and a durable run ledger. Fetch `workflow-orchestrator` (`agent-surface-specialists:workflow-orchestrator`) and formal role playbooks from Grimoire (when wired) if `>=2` independent workstreams or multi-round ledger state warrant the coordination cost.
 
 Any mode can use **explorer**, **researcher**, **reviewer**, and **verifier**.
 

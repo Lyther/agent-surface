@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readCommands } from "../../src/compiler/commands.mjs";
 import { readSkills } from "../../src/compiler/skills.mjs";
 import { targetOutputs, targetProducers, targets } from "../../src/compiler/targets.mjs";
-import { hasLocalOpsServerCommand, root } from "../lib/helpers.mjs";
+import { hasLocalOpsServerSkill, root } from "../lib/helpers.mjs";
 
 const publishableCommandPaths = new Set(
   execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "commands/*.md", "commands/*/SKILL.md"], {
@@ -20,9 +20,10 @@ const publishableSkillPaths = new Set(
     encoding: "utf8",
   }).split(/\r?\n/).filter(Boolean),
 );
-const publishableSkills = (await readSkills()).filter((skill) => publishableSkillPaths.has(skill.relativePath));
+const allSkills = await readSkills();
+const publishableSkills = allSkills.filter((skill) => publishableSkillPaths.has(skill.relativePath));
 const catalog = { commands: publishableCommands, skills: publishableSkills };
-const localCatalog = { commands: allCommands, skills: publishableSkills };
+const localCatalog = { commands: allCommands, skills: allSkills };
 const canonicalDevFeature = publishableSkills.find((skill) => skill.name === "dev-feature").text;
 for (const [target, adapter] of Object.entries(targets)) {
   if (adapter.renderSkill) {
@@ -48,7 +49,7 @@ for (const [target, adapter] of Object.entries(targets)) {
     target !== "dsh",
     `${target}: manual command distribution matches the native surface`,
   );
-  if (hasLocalOpsServerCommand) {
+  if (hasLocalOpsServerSkill) {
     const localOutputs = await targetOutputs(adapter, localCatalog, {
       target,
       scope: "user",
@@ -58,9 +59,9 @@ for (const [target, adapter] of Object.entries(targets)) {
       optionalServices: null,
     });
     assert.equal(
-      localOutputs.some((output) => output.source === "commands/ops-server.md"),
-      target !== "dsh",
-      `${target}: private local ops-server command distribution matches command surface`,
+      localOutputs.some((output) => output.source === "skills/ops-server/SKILL.md"),
+      true,
+      `${target}: private local ops-server skill distributes to every skill target`,
     );
   }
   for (const optionalPack of ["external/archify/"]) {

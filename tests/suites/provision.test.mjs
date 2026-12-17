@@ -26,10 +26,10 @@ try {
   const nonexec = path.join(dir, "plain.txt");
   writeFileSync(nonexec, "not a program\n", { mode: 0o644 });
 
-  // ---- Windows: "exists" is not "executable" either — the OS decides by EXTENSION ----
-  // The same defect class as above, in its Windows form: a POSIX-style extensionless launch path
-  // (`~/.local/bin/uv`) or a stray text file is NOT a runnable binary there, so it must not read
-  // satisfied. Only the executability RULE is platform-driven, so this runs against real files.
+  // ---- Windows: "exists" is not "executable" either — the OS decides by extension ----
+  // The same defect class as the POSIX checks below, in its Windows form: a POSIX-style extensionless
+  // launch path (`~/.local/bin/uv`) or a stray text file is not a runnable binary there, so it must
+  // not read satisfied. Only the executability rule is platform-driven, so this runs against real files.
   const winExe = path.join(dir, "tool.exe");
   writeFileSync(winExe, "MZ\n", { mode: 0o644 }); // no POSIX exec bit: irrelevant on Windows
   const winCmd = path.join(dir, "shim.cmd");
@@ -236,7 +236,7 @@ try {
     ] } }]], { platform: "linux", env: { PATH: dir } });
     assert.equal(orderedStatus[0].prerequisites[1].pythonInterpreter, rootedPy, "provisioningStatus feeds an earlier prerequisite's resolved path to a later one");
 
-    // The exact peer#3 defect: an existing executable does NOT suppress a missing python extra.
+    // An existing executable must not mask missing Python library extras.
     const combined = detectPrerequisite({ id: "c", kind: "tool", detect: { paths: [bin], python: { interpreter: [badPy], modules: ["shodan"] } }, recipes: pyRecipe }, { platform: "linux", env: { PATH: dir } });
     assert.equal(combined.satisfied, false, "an existing executable does NOT mask a missing python extra");
 

@@ -82,6 +82,55 @@ function listSupportingFiles(skillDir: string): string[] {
   return out.sort();
 }
 
+/** Extract ATX H1-H3 Markdown headings outside triple-backtick or tilde fenced code blocks. */
+export function extractMarkdownHeadings(content: string): string[] {
+  const headings: string[] = [];
+  let fenceChar: "`" | "~" | null = null;
+  let fenceLen = 0;
+
+  for (const line of content.split(/\r?\n/)) {
+    if (fenceChar !== null) {
+      const closeMatch = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+      if (closeMatch && closeMatch[1]![0] === fenceChar && closeMatch[1]!.length >= fenceLen) {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      continue;
+    }
+    const openMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (openMatch) {
+      const marker = openMatch[1]!;
+      const info = openMatch[2] ?? "";
+      if (marker[0] === "~" || !info.includes("`")) {
+        fenceChar = marker[0] as "`" | "~";
+        fenceLen = marker.length;
+        continue;
+      }
+    }
+    const headingMatch = /^#{1,3}[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$/.exec(line);
+    if (headingMatch) headings.push(headingMatch[1]!);
+  }
+  return headings;
+}
+
+function buildFilesIndex(files: readonly { rel: string; content: string }[]): string {
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  const add = (value: string): void => {
+    const trimmed = value.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      parts.push(trimmed);
+    }
+  };
+  for (const file of files) {
+    add(file.rel);
+    if (!file.rel.toLowerCase().endsWith(".md")) continue;
+    for (const heading of extractMarkdownHeadings(file.content)) add(heading);
+  }
+  return parts.join("\n").slice(0, LIMITS.FILES_INDEX_MAX);
+}
+
 // Discover skill directories beneath a pack's skills root. A child directory holding a SKILL.md is a
 // skill; intermediate directories (e.g. a catalog's category folders) are traversed, but a skill's
 // own subtree is never descended — those files are its companions, listed separately. Returns each
@@ -126,9 +175,10 @@ export function buildIndex(opts: { packs: PackSpec[]; outDir?: string }): BuildR
     db.prepare("INSERT OR REPLACE INTO index_meta(key,value) VALUES('schema_version',?)").run(String(SCHEMA_VERSION));
 
     const insSkill = db.prepare(
-      "INSERT INTO skills(id,pack,name,description,body,category,category_source) VALUES(?,?,?,?,?,?,'derived')",
+      "INSERT INTO skills(id,pack,name,description,body,files_index,category,category_source) VALUES(?,?,?,?,?,?,?,'derived')",
     );
     const insFts = db.prepare("INSERT INTO skills_fts(rowid,name,description,body) VALUES(?,?,?,?)");
+    const insFilesFts = db.prepare("INSERT INTO skills_files_fts(rowid,files_index) VALUES(?,?)");
     const insFile = db.prepare("INSERT INTO skill_files(skill_id,rel_path,content,size) VALUES(?,?,?,?)");
 
     for (const pack of opts.packs) {
@@ -168,18 +218,25 @@ export function buildIndex(opts: { packs: PackSpec[]; outDir?: string }): BuildR
         // insert failure (not a collision) propagating as a hard error instead of a silent skip.
         if (seenIds.has(id)) { result.skipped.push({ pack: pack.serviceId, dir: dirLabel, reason: `duplicate skill id: ${id}` }); continue; }
         seenIds.add(id);
-        const res = insSkill.run(id, pack.serviceId, name, description, body, category);
-        const rowid = Number(res.lastInsertRowid);
-        insFts.run(rowid, name, description, body);
-        result.skills++;
 
+        const supportingFiles: { rel: string; content: string; size: number }[] = [];
         for (const rel of listSupportingFiles(skillDir)) {
-          // grimoire_file_get serves text, so an image or archive beside a skill's scripts is left out
+          // grimoire_get serves text supporting files, so an image or archive beside a skill's scripts is left out
           // instead of failing every pack's index.
           const content = decodeUtf8(join(skillDir, rel));
           if (content === null) continue;
-          const size = Buffer.byteLength(content, "utf8");
-          insFile.run(id, rel, content, size);
+          supportingFiles.push({ rel, content, size: Buffer.byteLength(content, "utf8") });
+        }
+        const filesIndex = buildFilesIndex(supportingFiles);
+
+        const res = insSkill.run(id, pack.serviceId, name, description, body, filesIndex, category);
+        const rowid = Number(res.lastInsertRowid);
+        insFts.run(rowid, name, description, body);
+        insFilesFts.run(rowid, filesIndex);
+        result.skills++;
+
+        for (const file of supportingFiles) {
+          insFile.run(id, file.rel, file.content, file.size);
           result.files++;
         }
       }
@@ -211,27 +268,39 @@ export function buildIndex(opts: { packs: PackSpec[]; outDir?: string }): BuildR
 function main(argv: string[]): void {
   const packs: PackSpec[] = [];
   let outDir: string | undefined;
+  const requireArg = (flag: string, i: number): string => {
+    const value = argv[i + 1];
+    if (value === undefined || !value.trim()) {
+      process.stderr.write(`[grimoire-index] ${flag} requires a value\n`);
+      process.exit(2);
+    }
+    return value;
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--pack") {
-      const spec = argv[++i] ?? "";
+      const spec = requireArg(a, i++);
       const c = spec.indexOf(":");
       if (c <= 0) { process.stderr.write(`[grimoire-index] bad --pack (want serviceId:path): ${spec}\n`); process.exit(2); }
       packs.push({ serviceId: spec.slice(0, c), path: spec.slice(c + 1) });
     } else if (a === "--skills-rel") {
       const last = packs[packs.length - 1];
       if (!last) { process.stderr.write("[grimoire-index] --skills-rel must follow --pack\n"); process.exit(2); }
-      try { last.skillsRel = resolveSkillsRel(argv[++i]); }
+      const val = requireArg(a, i++);
+      try { last.skillsRel = resolveSkillsRel(val); }
       catch (e) { process.stderr.write(`[grimoire-index] ${e instanceof Error ? e.message : String(e)}\n`); process.exit(2); }
     } else if (a === "--include-skills" || a === "--exclude-skills") {
       const last = packs[packs.length - 1];
       if (!last) { process.stderr.write(`[grimoire-index] ${a} must follow --pack\n`); process.exit(2); }
-      const items = (argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+      const items = requireArg(a, i++).split(",").map((s) => s.trim()).filter(Boolean);
       if (items.length === 0) { process.stderr.write(`[grimoire-index] ${a} must not be empty\n`); process.exit(2); }
       if (a === "--include-skills") last.includeSkills = items;
       else last.excludeSkills = items;
     } else if (a === "--out") {
-      outDir = argv[++i];
+      outDir = requireArg(a, i++);
+    } else {
+      process.stderr.write(`[grimoire-index] unknown argument: ${a}\n`);
+      process.exit(2);
     }
   }
   if (!packs.length) { process.stderr.write("[grimoire-index] no --pack given\n"); process.exit(2); }

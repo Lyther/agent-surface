@@ -54,7 +54,7 @@ for (const target of [
     if (installedSkill) {
       const skillDir = path.join(targetDest, path.dirname(installedSkill.output));
       const body = readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
-      // Wait: body points to references/ files explicitly or in Markdown links.
+      // Extract references/ paths from Markdown links and inline code spans.
       const referenced = [...new Set([...body.matchAll(/(?:\]\(|`)(references\/[^)`\s]+)(?:\)|`)/g)].map((match) => match[1]))];
       assert.ok(referenced.length > 0, `${target}: the installed body still points at its companions`);
       for (const reference of referenced) {
@@ -69,7 +69,7 @@ for (const target of [
       const allRules = RULES.map((rule) => `.kilo/rules/agent-surface-${rule}.md`);
       const kiloConfig = JSON.parse(readFileSync(path.join(targetDest, "kilo.jsonc"), "utf8"));
       assert.deepEqual(kiloConfig.instructions, allRules);
-      run([...installArgs, "--category", "development"]);
+      run([...installArgs, "--category", "development", "--no-mcps"]);
       const developmentConfig = JSON.parse(readFileSync(path.join(targetDest, "kilo.jsonc"), "utf8"));
       assert.deepEqual(developmentConfig.instructions, allRules);
       assert.equal(Object.hasOwn(developmentConfig, "permission"), false, "kilo: the permission policy stays the user's");
@@ -83,7 +83,7 @@ for (const target of [
       assert.equal(existsSync(path.join(targetDest, ".codex", "AGENTS.md")), false);
       // Every selection that writes rules writes this same document, so none rewrites it.
       for (const category of ["development", "cybersecurity", "development,cybersecurity", "rules"]) {
-        run([...installArgs, "--category", category]);
+        run([...installArgs, "--category", category, "--no-mcps"]);
         assert.equal(readFileSync(instructionPath, "utf8"), instructions, `codex --category ${category}`);
       }
 
@@ -92,7 +92,7 @@ for (const target of [
       const primaryMcpConfig = TOML.parse(readFileSync(path.join(targetDest, ".codex", "config.toml"), "utf8"));
       assert.deepEqual(Object.keys(primaryMcpConfig.mcp_servers).sort(), ["grimoire", "synapse"]);
       assert.equal(readFileSync(instructionPath, "utf8"), instructions);
-      for (const skill of ["dev-feature", "verify-readiness"]) {
+      for (const skill of ["dev-feature", "ship-commit"]) {
         assert.ok(existsSync(path.join(targetDest, ".agents", "skills", skill, "SKILL.md")), skill);
       }
       assert.equal(existsSync(path.join(targetDest, ".agents", "skills", "solve-challenge", "SKILL.md")), false);
@@ -104,7 +104,7 @@ for (const target of [
       assert.deepEqual(ruleFiles(), ownRules);
       // The operator's own rule named like one of agent-surface's stays as written.
       writeFileSync(path.join(ruleDir, "core.mdc"), "the operator's core rule\n");
-      run([...installArgs, "--category", "development"]);
+      run([...installArgs, "--category", "development", "--no-mcps"]);
       assert.deepEqual(ruleFiles(), ["core.mdc", ...ownRules].sort(), "cursor: a development install writes the same rule files");
       assert.equal(readFileSync(path.join(ruleDir, "core.mdc"), "utf8"), "the operator's core rule\n");
     }

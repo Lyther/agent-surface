@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Installer-wide destination ownership (contract Migration steps 2, 3, 6 and 7), exercised through the
+// Installer-wide destination ownership (see docs/architecture.md), exercised through the
 // real CLI against disposable install roots. POSIX only, like the rest of `npm test`: the Windows CI
 // job runs the platform suites instead.
 //
@@ -113,7 +113,7 @@ function escapeRegExp(text) {
 }
 
 try {
-  // Step 2, no claim: an existing file nobody claims blocks the whole plan, differing or identical,
+  // Unowned destination: an existing file nobody claims blocks the whole plan, differing or identical,
   // with nothing written and nothing adopted into a manifest.
   {
     const dest = path.join(scratch, "unowned-differing");
@@ -138,7 +138,7 @@ try {
     assert.deepEqual(snapshot(dest), before, "an identical unowned file is not adopted");
   }
 
-  // Step 2, differing bytes with another owner's claim: regenerated, because another target's
+  // Differing bytes with another owner's claim: regenerated, because another target's
   // manifest is not a veto, and both owners keep their claim.
   {
     const dest = path.join(scratch, "droid-then-zed");
@@ -151,12 +151,12 @@ try {
     assert.ok(claims(dest, "droid", "AGENTS.md") && claims(dest, "zed", "AGENTS.md"), "both owners keep their claim");
   }
 
-  // Step 3, two development co-owners: one owner's reset keeps what the other still claims, the last
+  // Shared file ownership: one owner's reset keeps what the other still claims, the last
   // owner's release deletes it, and a joint reset and its repeat run without conflict or change.
   {
     const dest = path.join(scratch, "co-owners");
-    assert.equal(project(dest, "droid", ["--category", "development"]).code, 0);
-    const second = project(dest, "zed", ["--category", "development"]);
+    assert.equal(project(dest, "droid", ["--category", "development", "--no-mcps"]).code, 0);
+    const second = project(dest, "zed", ["--category", "development", "--no-mcps"]);
     assert.equal(second.code, 0, second.out);
     assert.ok(claims(dest, "zed", "AGENTS.md") && claims(dest, "zed", devFeature), "identical shared bytes become co-owned");
 
@@ -169,8 +169,8 @@ try {
     assert.equal(project(dest, "droid").code, 0);
     assert.ok(!existsSync(path.join(dest, devFeature)), "the last owner's release deletes the file");
 
-    assert.equal(project(dest, "droid", ["--category", "development"]).code, 0);
-    assert.equal(project(dest, "zed", ["--category", "development"]).code, 0);
+    assert.equal(project(dest, "droid", ["--category", "development", "--no-mcps"]).code, 0);
+    assert.equal(project(dest, "zed", ["--category", "development", "--no-mcps"]).code, 0);
     const joint = install(["--target", "droid,zed", "--scope", "project", "--dest", dest]);
     assert.equal(joint.code, 0, joint.out);
     assert.ok(!existsSync(path.join(dest, devFeature)), "two participants that both stop claiming a path both remove it");
@@ -179,7 +179,7 @@ try {
     assert.equal(count(repeat.out, /^ {2}wrote: 0$/gm), 2, "a repeat install writes nothing");
   }
 
-  // Step 3 for config routes: Claude Code and Copilot share a project's .mcp.json. One owner's reset
+  // Shared config routes: Claude Code and Copilot share a project's .mcp.json. One owner's reset
   // keeps a server the other still records there, in either order, the last owner's reset deletes it,
   // and a joint reset by both deletes it in that run. fenjing is an opt-in server with no prerequisites.
   {
@@ -217,7 +217,13 @@ try {
   // over all targets has no same-run conflict. The plan also fits the 2 GB heap Node gives itself
   // on a host with less than 16 GB of memory (2038 MB measured in a 4 GB container, 2096 MB in an
   // 8 GB one), where the development plan once aborted out of memory.
-  const smallHostHeap = { NODE_OPTIONS: [process.env.NODE_OPTIONS, "--max-old-space-size=2048"].filter(Boolean).join(" ") };
+  const planBin = path.join(scratch, "plan-bin");
+  mkdirSync(planBin, { recursive: true });
+  writeFileSync(path.join(planBin, "google-chrome"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const smallHostHeap = {
+    PATH: [env.PATH, planBin].filter(Boolean).join(path.delimiter),
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, "--max-old-space-size=2048"].filter(Boolean).join(" "),
+  };
   for (const selection of [[], ["--category", "development"], ["--category", "rules"], ["--category", "everything"]]) {
     const label = `project all ${selection.join(" ") || "general"}`;
     const plan = install(["--target", "all", "--scope", "project", "--dest", path.join(scratch, "all-project"), ...selection, "--dry-run"], smallHostHeap);
@@ -258,7 +264,7 @@ try {
     assert.doesNotMatch(broken.out, /UNOWNED_DESTINATION/, "an incomplete claim set reports no unowned files");
   }
 
-  // Step 3, key split: the pre-split trae target also wrote the CN IDE's ~/.trae-cn/user_rules and the
+  // Target key split: the pre-split trae target also wrote the CN IDE's ~/.trae-cn/user_rules and the
   // CLI's ~/.trae/traecli.toml. trae keeps each path and server claimed and untouched until trae-cn's
   // or trae-cli's own manifest claims it, then lets go of it without removing or pruning it.
   // SUBSTITUTE_JUSTIFICATION
@@ -332,7 +338,7 @@ try {
     assert.match(all.out, new RegExp(`^  ${cnRule.replaceAll("/", "\\/").replaceAll(".", "\\.")} \\(claimed by trae-cn\\)$`, "m"), "the plan reports the path as kept for trae-cn");
   }
 
-  // Step 4, moved route: Poolside's personal instructions moved from .poolside to AGENTS.md, and a
+  // Moved route: Poolside's personal instructions moved from .poolside to AGENTS.md, and a
   // selection that plans the new route retires the owned old one, so a client that reads both never
   // gets two copies.
   // SUBSTITUTE_JUSTIFICATION
@@ -452,7 +458,7 @@ try {
   if (spawnSync("xdg-user-dir", ["DOCUMENTS"]).status === 0) {
     const dest = path.join(scratch, "cline-relocated");
     const userDirs = path.join(home, ".config", "user-dirs.dirs");
-    const cline = () => install(["--target", "cline", "--scope", "user", "--dest", dest, "--category", "development"]);
+    const cline = () => install(["--target", "cline", "--scope", "user", "--dest", dest, "--category", "development", "--no-mcps"]);
     const oldRules = path.join("Documents", "Cline", "Rules", "agent-surface.md");
     const newRules = path.join("Cline", "Rules", "agent-surface.md");
     mkdirSync(path.dirname(userDirs), { recursive: true });
@@ -475,7 +481,7 @@ try {
     console.log("ownership: xdg-user-dir is not installed — skipping the Cline relocation case");
   }
 
-  // Steps 6 and 7: every participant's pending manifest lands before the run's first mutation and
+  // Pending manifests: every participant's pending manifest lands before the run's first mutation and
   // keeps an interrupted run's paths claimed, so rerunning the same selection finishes without
   // deleting anything by hand.
   // SUBSTITUTE_JUSTIFICATION
@@ -603,8 +609,8 @@ try {
   // a command a later general install no longer plans, and it has lost its read permission.
   {
     const dest = path.join(scratch, "unreadable-stale");
-    const staleCommand = path.join(".cursor", "skills", "ship-deploy", "SKILL.md");
-    const developed = project(dest, "cursor", ["--category", "development"]);
+    const staleCommand = path.join(".cursor", "skills", "ship-release", "SKILL.md");
+    const developed = project(dest, "cursor", ["--category", "development", "--no-mcps"]);
     assert.equal(developed.code, 0, developed.out);
     const content = read(dest, staleCommand);
     const recorded = manifest(dest, "cursor");
@@ -614,7 +620,7 @@ try {
       if (!canOpen(file)) {
         const refused = project(dest, "cursor");
         assert.equal(refused.code, 1, refused.out);
-        assert.match(refused.out, /^ {2}stale managed output \.cursor\/skills\/ship-deploy\/SKILL\.md cannot be read \(EACCES\)$/m);
+        assert.match(refused.out, /^ {2}stale managed output \.cursor\/skills\/ship-release\/SKILL\.md cannot be read \(EACCES\)$/m);
         assert.doesNotMatch(refused.out, /EACCES: permission denied/, "no bare filesystem error");
       }
     } finally {

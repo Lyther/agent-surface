@@ -1,17 +1,12 @@
 #!/usr/bin/env node
 // A host posix_spawns an MCP stdio command with no shell, so a bare command name only launches when
 // its directory is already on the launching runtime's PATH. For an externally-installed server whose
-// location agent-surface does not fix, the installer must DETECT the real executable and wire its
+// location agent-surface does not fix, the installer must detect the real executable and wire its
 // absolute path — not assume one directory.
 //
-// NOTHING HERE IS A SUBSTITUTE. The two present-binary cases run the genuinely installed `pentest-ai`
-// console script; they are opt-in (AGENT_SURFACE_LIVE_PENTEST_AI=1) because that binary is a real
-// prerequisite, and an explicitly requested run that cannot get one fails rather than passing. Each
-// case SYMLINKS that same real executable into the layout under test: what varies is only its
-// LOCATION, which is the whole variable, and the file that gets executed is the real application.
-// The absent case plants no file at all, so it needs no binary and stays offline — but it proves
-// REGISTRATION behavior only (what gets wired when nothing is detectable), never that an
-// unavailable service is usable.
+// The opt-in present-binary cases (AGENT_SURFACE_LIVE_PENTEST_AI=1) symlink the genuinely installed
+// `pentest-ai` executable into alternate locations and fail if it is missing. The offline absent case
+// verifies registration fallback behavior only.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
@@ -78,16 +73,16 @@ if (process.platform === "win32") {
       const version = spawnSync(realExecutable, ["--version"], { encoding: "utf8" });
       assert.match(version.stdout, /ptai/, `the located executable is the real application: ${version.stdout || version.stderr}`);
 
-      // The default pipx/uv location, with that directory NOT on PATH — exactly where a runtime
+      // The default pipx/uv location, with that directory not on PATH — exactly where a runtime
       // spawned outside a login shell fails to launch a bare command. Detection resolves it by path.
       const defaultLink = path.join("default-home", ".local", "bin", "pentest-ai");
       const resolvedDefault = wiredCommand("default", { link: defaultLink });
       assert.ok(resolvedDefault && path.isAbsolute(resolvedDefault), `default-location install must wire an absolute path, got: ${resolvedDefault}`);
       assert.equal(resolvedDefault, path.join(dir, defaultLink), "and it is the detected executable's own path");
 
-      // A supported alternate layout: the executable is in a directory that IS on PATH and is not
-      // ~/.local/bin (uv honours UV_TOOL_BIN_DIR; MOMO's Kali image sets it to /usr/local/bin). A
-      // path hard-coded to ~/.local/bin is ENOENT here, so detection must follow PATH instead.
+      // A supported alternate layout: the executable is in a directory that is on PATH and is not
+      // ~/.local/bin (e.g. UV_TOOL_BIN_DIR=/usr/local/bin). A path hard-coded to ~/.local/bin is
+      // ENOENT here, so detection must follow PATH instead.
       const altLink = path.join("altbin", "pentest-ai");
       const resolvedAlt = wiredCommand("alternate", { link: altLink, onPath: "altbin" });
       assert.ok(resolvedAlt && path.isAbsolute(resolvedAlt), `alternate-PATH install must wire an absolute path, got: ${resolvedAlt}`);
@@ -96,7 +91,7 @@ if (process.platform === "win32") {
       // The point of resolving a path is that the emitted command spawns at all. Run the wired
       // command itself from an environment with neither directory on PATH — the exact condition a
       // bare name fails under. `--version` is used instead of the generated ["mcp"] args because the
-      // claim here is EXECUTABLE RESOLUTION, not MCP behavior: a server started here would hold the
+      // claim here is executable resolution, not MCP behavior: a server started here would hold the
       // pipe open. End-to-end MCP acceptance belongs to the live first-party/launch suites.
       for (const [label, command] of [["default", resolvedDefault], ["alternate", resolvedAlt]]) {
         const launched = spawnSync(command, ["--version"], { encoding: "utf8", env: { HOME: os.homedir(), PATH: "/usr/bin:/bin" } });

@@ -1,19 +1,21 @@
-# Cursor adapter
+# Cursor
 
-The target covers the Cursor desktop editor. [Cursor CLI](https://cursor.com/docs/cli/using) documents only project `.cursor/rules` and `mcp.json`, so for the CLI only MCP and, through `--dest`, project rules are documented; the home-directory surfaces below are unverified there. Cloud Agents are not targeted.
+Target for Cursor desktop editor. Installs are home-only (`--scope project` requires `--dest`). Cursor CLI documents only project `.cursor/rules` and `mcp.json`; home-directory surfaces are unverified in CLI, and Cloud Agents are not targeted. See [docs/reference/targets.md](../../reference/targets.md) for category selection and shared MCP/external-pack rules.
 
-Cursor CLI `2026.10.16-e3cb207` on macOS arm64, `mcp list` without a model call (2026-10-19): servers from `~/.cursor/mcp.json` load without approval in a workspace other than the home directory; servers from a project `.cursor/mcp.json`, and from the user file when the workspace is the home directory itself, show `not loaded (needs approval)` until `mcp enable <name>`. Read from its bundle, not runtime-tested: it loads `.cursor/rules/**/*.mdc` from the workspace and every ancestor directory, so `~/.cursor/rules` applies only to workspaces under the home directory, it looks for agents only under the workspace, and it has no `.cursor/commands` loader.
+## Outputs
 
-Native surfaces:
+- **Skills & explicit commands** (`disable-model-invocation: true`): `~/.cursor/skills/<name>/SKILL.md` (project via `--dest`: `.cursor/skills/<name>/SKILL.md`)
+- **Subagents** (6 roles): `~/.cursor/agents/<name>.md` (project via `--dest`: `.cursor/agents/<name>.md`)
+- **Rules** (8 files): `~/.cursor/rules/agent-surface-<rule>.mdc` (project via `--dest`: `.cursor/rules/agent-surface-<rule>.mdc`); loading from `~/.cursor/rules` is undocumented and unverified
+- **MCP merge** (`mcpServers`): `~/.cursor/mcp.json` (project via `--dest`: `.cursor/mcp.json`)
+- **Project ignore**: `.cursorignore` (emitted on `build` and `--dest` project installs; skipped on user installs; blocks indexing, Agent, Tab, and `@`-mentions but not terminal or MCP tool access)
 
-- global canonical skills, explicit-only manual commands (`disable-model-invocation: true`), and reviewed external skill packs: `~/.cursor/skills/` (project: `.cursor/skills/`)
-- global subagents: `~/.cursor/agents/*.md`
-- global rules: `~/.cursor/rules/agent-surface-<rule>.mdc` (Cursor documents `.cursor/rules` as project rules and User Rules as a settings entry; loading from the home directory is undocumented and unverified, and existing files are retained)
-- MCP: `~/.cursor/mcp.json` / `.cursor/mcp.json` `mcpServers.{synapse,grimoire}`
-- project ignore: `.cursorignore` (rendered from `ignores/default.ignore`; emitted in `build` and by project-scope `--dest` installs. User-scope installs skip it as non-applicable. It uses `.gitignore` syntax and blocks indexing/Agent/Tab/@-mentions but not terminal or MCP tool access.)
+## Runtime notes
 
-First-party MCP wiring (Synapse and Grimoire) is generated and safely merged. External or secret-bearing MCPs remain opt-in.
+- Subagents emit `name`, `description`, and `is_background: false`. Omitting `model` inherits the session model and omitting `readonly` defaults to `false`, giving each agent the session's tools.
+- Launch CLI probes via `cursor agent ...`, not bare `agent` (which collides with Grok Build).
 
-The current subagent batch emits `subagents/{explorer,researcher,reviewer,specifier,verifier,worker}.md` to `.cursor/agents/*.md` with Cursor's documented Markdown frontmatter fields `name`, `description` and `is_background`. `model` is left out, which Cursor documents as `inherit`, and so is `readonly`, which defaults to `false`, so each agent runs with the session's tools. Runtime launch probes must call `cursor agent ...`; do not use a bare `agent` command because Grok Build also has an `agent`-named surface.
+## Qualification & references
 
-Canonical skills remain available for Cursor's automatic skill discovery. Explicit-only manual commands render into `~/.cursor/skills/<name>/SKILL.md` (project: `.cursor/skills/<name>/SKILL.md`) with `disable-model-invocation: true`, matching Cursor's removal of native `.cursor/commands` loading.
+- Cursor CLI `2026.10.16-e3cb207` (macOS arm64, 2026-10-19, `mcp list`): `~/.cursor/mcp.json` servers load without approval in workspaces outside `$HOME`, while project `.cursor/mcp.json` servers (and user servers when the workspace is `$HOME`) require `mcp enable <name>`. Bundle inspection indicates Cursor CLI reads `.cursor/rules/**/*.mdc` from the workspace and ancestors and scans agents only under the workspace.
+- [Cursor rules](https://cursor.com/docs/rules) · [Cursor skills](https://cursor.com/docs/skills) · [Cursor MCP](https://cursor.com/docs/mcp) · [Cursor CLI](https://cursor.com/docs/cli/using)

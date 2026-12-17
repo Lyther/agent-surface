@@ -8,12 +8,12 @@ import { shimFileName } from "../../src/compiler/mcp-shims.mjs";
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const cli = path.join(root, "src", "cli.mjs");
 export const stripAiAttributionHook = path.join(root, "src", "hooks", "strip-ai-attribution.sh");
-const opsServerCommandPath = path.join(root, "commands", "ops-server.md");
-const opsSwarmCommandPath = path.join(root, "commands", "ops-swarm", "SKILL.md");
-export const hasLocalOpsServerCommand = existsSync(opsServerCommandPath);
-export const hasLocalOpsSwarmCommand = existsSync(opsSwarmCommandPath);
-export const expectedCommandCount = 20 + Number(hasLocalOpsServerCommand) + Number(hasLocalOpsSwarmCommand);
-export const expectedSkillCount = 9;
+const opsServerSkillPath = path.join(root, "skills", "ops-server", "SKILL.md");
+const opsSwarmSkillPath = path.join(root, "skills", "ops-swarm", "SKILL.md");
+export const hasLocalOpsServerSkill = existsSync(opsServerSkillPath);
+export const hasLocalOpsSwarmSkill = existsSync(opsSwarmSkillPath);
+export const expectedCommandCount = 13;
+export const expectedSkillCount = 8 + Number(hasLocalOpsServerSkill) + Number(hasLocalOpsSwarmSkill);
 
 export function clineIdeUserDataRoot(product) {
   if (process.platform === "darwin") return path.join("Library", "Application Support", product);

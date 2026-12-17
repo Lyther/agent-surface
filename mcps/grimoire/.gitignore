@@ -1,3 +1,6 @@
 node_modules/
+node_modules.prev/
 dist/
+dist-test/
+.npm-stage/
 *.tgz

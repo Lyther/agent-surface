@@ -1,69 +1,79 @@
 # synapse
 
-Local-first **shared memory + file-lock coordination** MCP for coding agents working on one machine. Each host session starts its own stdio server, and all of them share the SQLite files under `~/.synapse`. On Claude Code, Codex and Droid, a PostToolUse hook also hands each session the records other agents wrote since its last tool call.
+Local-first shared memory and advisory lock coordination MCP for coding agents sharing one machine. Each host session spawns its own stdio `synapse-bridge` process over shared SQLite files under `~/.synapse`. On Claude Code, Codex, and Droid, `synapse-hook` also delivers new records from other agents after each tool call.
 
-- **Design**: [architecture.md](architecture.md) (source of truth) · [roadmap.md](roadmap.md) · [concept-zero.md](concept-zero.md) (historical)
-- **Stack**: TypeScript, `@modelcontextprotocol/sdk` `>=1.24.0 <2`, `node:sqlite` (WAL). Node **>=22.17**.
+- **Architecture**: [architecture.md](architecture.md)
+- **Stack**: TypeScript, `@modelcontextprotocol/sdk` (`>=1.24.0 <2`), `node:sqlite` (WAL), `zod`; Node `>=22.17.0`.
 
-## What it does
+## Tools
 
 | Tool | Purpose |
 |---|---|
-| `memory_remember` | store a durable fact/decision/lesson (project default; `global:true` for cross-project) |
-| `memory_recall` | FTS search, **compact + byte-budgeted**, `since` cursor, optional read-only cross-`project` read (`mode:full` for complete cross-project content) |
-| `memory_get` | expand specific local/global ids to full content |
-| `memory_forget` | scrub a stale or leaked record (the row stays for audit; its content becomes a tombstone) |
-| `lock_acquire` / `lock_release` / `lock_list` | advisory file leases (TTL, auto-reap, in-band conflict hints) |
+| `memory_remember` | Store one compact fact, decision, or lesson (`project` default; `global: true` for cross-project preferences; optional `supersedes`). |
+| `memory_recall` | FTS5 search or recent list, byte-budgeted (`maxBytes` default 8 KiB), `since` cursor for project drain, optional read-only cross-`project` query (`mode: "full"` for complete cross-project content). |
+| `memory_get` | Expand specific local or global IDs to full content (64 KiB aggregate ceiling; cross-project IDs are read-only). |
+| `memory_forget` | Redact a stale, wrong, or leaked local/global record with an audit tombstone (never hard-deleted). |
+| `lock_acquire` | Acquire an optional advisory TTL lease (default 30 min) on a **literal resource key** (no glob expansion or path normalization; cooperating agents must use the identical key). |
+| `lock_release` | Release an advisory lease held by this server process using the exact literal key passed to `lock_acquire`. |
+| `lock_list` | List active advisory leases, optionally filtered by a literal substring (`globFilter`, no glob expansion). |
 
-### Delivery after each tool call
+### PostToolUse delivery
 
-`synapse-hook` runs after every tool call on Claude Code, Codex and Droid. It prints the records this session (or subagent) has not been handed yet, under a header that marks them as untrusted data, and the host adds them to the model's context:
+`synapse-hook` runs after every tool call on Claude Code, Codex, and Droid and prints unseen records under an untrusted-data header:
 
-- Each record reaches a session once. The first hook run in a session only records where it starts, so records written before that arrive through `memory_recall`.
-- A run carries at most 8 KiB; the rest arrive with later tool calls, and the text says how many remain. A record longer than the budget arrives as a snippet whose id `memory_get` expands.
-- The record a session's own `memory_remember` returned is not handed back to it.
-- The hook stays silent in a project where no agent has used Synapse, and when nothing is new.
+- Each record reaches a receiver (session or subagent) at most once. The first hook run records the current baseline IDs and delivers nothing; earlier records are fetched with `memory_recall`.
+- Each run caps output at 8 KiB (`LIMITS.MAXBYTES_DEFAULT`). Overflow records arrive after later tool calls, and oversized records truncate to a 240-char snippet with an ID for `memory_get`.
+- Records returned by the session's own `memory_remember` call are skipped.
+- The hook stays silent when neither the project DB nor `global.sqlite` exists and when nothing is new.
 
-Other hosts, and idle sessions on any host, see new records through `memory_recall({since})`.
+Other hosts and idle sessions inspect new records with `memory_recall({ since })`.
 
-## Run
+## Build, install, and run
 
 ```sh
-npm install && npm run build
-npm test            # store, real server processes, the hook on recorded host payloads
-node install.mjs    # link synapse-bridge and synapse-hook into ~/.local/bin
+# From repo root: compile and link synapse-bridge + synapse-hook into ~/.local/bin
+npm run install:synapse
+
+# Run the unit, server, multiprocess, roots-routing, and hook test suite
+npm --prefix mcps/synapse test
 ```
 
-Point any MCP host at `synapse-bridge` (stdio). It needs no token, URL or env:
+Point any MCP host at the stdio launcher `~/.local/bin/synapse-bridge` (no token, port, or required environment variables):
 
 ```jsonc
-// generic MCP host config (Cursor ~/.cursor/mcp.json, Claude Code `claude mcp add`, etc.)
 { "mcpServers": { "synapse": { "command": "~/.local/bin/synapse-bridge" } } }
 ```
 
-Optional env: `SYNAPSE_AGENT_ID` (provenance label; a lock belongs to one server process, so sessions sharing the label still hold separate leases, and a crashed session's leases expire with their TTL, 30 minutes by default), `SYNAPSE_PROJECT` (pin a repo root), `SYNAPSE_ROOTS=ignore` (skip MCP roots; see below), `SYNAPSE_NAMESPACE`, `SYNAPSE_DB_DIR` (default `~/.synapse`). The hook reads `SYNAPSE_DB_DIR`, `SYNAPSE_PROJECT` and `SYNAPSE_NAMESPACE` the same way. `install` copies the ones set in the `synapse` MCP entry into the hook command, so rerun it after changing them, and write them as literal values: a host that expands `${VAR}` for the server leaves it unexpanded in the hook command. Codex withholds the shell's environment from MCP servers but not from hooks, so its generated entry lists the three in `env_vars`, and a value exported in the shell reaches the server as it reaches the hook. On Windows, set them in the environment that starts the host instead.
+Optional environment variables:
 
-### Project routing
+- `SYNAPSE_DB_DIR`: storage directory (default `~/.synapse`).
+- `SYNAPSE_AGENT_ID`: provenance label (locks are owned per server process `agentId#pid`, so sessions sharing a label keep separate leases; crashed leases expire at TTL).
+- `SYNAPSE_PROJECT`: pin a project path (canonicalized to its git root).
+- `SYNAPSE_NAMESPACE`: literal namespace key override.
+- `SYNAPSE_ROOTS=ignore`: disable MCP `roots/list` routing (any other non-empty value fails startup).
 
-The namespace resolves as: **`SYNAPSE_PROJECT`** (a path, canonicalized to its git root) → else **`SYNAPSE_NAMESPACE`** (a literal key) → else the **git root of the server's working directory** → else that directory's realpath. Hosts start the stdio server with the open workspace as cwd, so the git-root default isolates projects automatically; set `SYNAPSE_PROJECT` only for hosts that launch outside the repo or to force a specific root. A host that advertises MCP roots routes by its first root instead, and a failed or timed-out `roots/list` stops the server rather than guess from cwd. FastMCP's multi-server proxy advertises roots it cannot serve outside a request, so the installer sets `SYNAPSE_ROOTS=ignore` on Deep Agents Code project installs not rooted at the home directory (verified to start the server in the workspace). Any other non-empty value stops the server. The hook never sees MCP roots, so it routes by `SYNAPSE_PROJECT`, then the session's cwd.
+`agent-surface install` copies literal `SYNAPSE_DB_DIR`, `SYNAPSE_PROJECT`, and `SYNAPSE_NAMESPACE` values from the merged `synapse` MCP entry into the POSIX hook command (rerun install after changing them; on Windows, export them in the host environment). Codex withholds shell env from MCP servers, so its generated entry lists those three variables in `env_vars`.
+
+### Project routing precedence
+
+- **Server (`synapse-bridge`)**: `SYNAPSE_PROJECT` -> `SYNAPSE_NAMESPACE` -> first MCP root (when the host advertises `roots` and `SYNAPSE_ROOTS` is unset; failed or timed-out `roots/list` fails startup) -> `cwd` git root -> `cwd` realpath.
+- **Hook (`synapse-hook`)**: `SYNAPSE_PROJECT` -> `SYNAPSE_NAMESPACE` -> event `cwd` git root -> event `cwd` realpath (hooks never see MCP roots).
+
+FastMCP's proxy advertises roots it cannot serve outside a request, so `agent-surface install` sets `SYNAPSE_ROOTS=ignore` on Deep Agents Code project installs not rooted at `$HOME`.
 
 ## Distribution
 
-`synapse` ships through the agent-surface registry as a **first-party MCP** (no submodule pin):
+`synapse` ships as a first-party MCP in `src/registry/optional-services.json`:
 
-1. **`npm run install:synapse`** (repo root) builds synapse and links `synapse-bridge` and `synapse-hook` into `~/.local/bin`; the databases under `~/.synapse` persist. There is no service on any platform.
-2. **`agent-surface build` / `install`** writes or safely merges the `synapse` stdio entry into all 23 generated MCP hosts; [docs/reference/targets.md](../../docs/reference/targets.md) is the per-host matrix. For Claude Code, Codex and Droid it also merges one PostToolUse entry that runs `~/.local/bin/synapse-hook`, beside any hooks already there: `.claude/settings.json`, `.codex/hooks.json`, and `.factory/hooks.json` (or `.factory/settings.json` when that file holds the hooks and `hooks.json` does not exist), under the user's home or the project. A rerun changes nothing. The Codex entry also approves Synapse's tools by default, because under `approval_policy = "never"` Codex refuses any MCP call that needs approval.
-3. **Codex**: trust the hook once with `/hooks` in an interactive session. Codex runs an untrusted hook nowhere, and the entry stays the same across Synapse upgrades.
-4. **External or secret-bearing MCPs** remain opt-in: a non-first-party MCP service renders only when requested with `--category mcps --service <id>`.
-5. **Update** = re-run step 1, then step 2, then restart host sessions: a running session keeps the server it started with until it exits.
-
-### Coverage boundary
-
-Antigravity desktop and DSH intentionally have no generated Synapse route. Use the Antigravity CLI plugin target for that family; DSH remains skills-only while its developer-preview profile contract changes. All other implemented targets are represented in the generated matrix. Only Claude Code, Codex and Droid get the hook; the other hosts recall explicitly.
+1. `npm run install:synapse` compiles `mcps/synapse` and links `synapse-bridge` and `synapse-hook` into `~/.local/bin`; existing SQLite databases under `~/.synapse` persist.
+2. `agent-surface install` writes or safely merges `synapse` into 23 of the 24 implemented targets (**only `dsh`** has no MCP wiring; see [docs/reference/targets.md](../../docs/reference/targets.md)). For Claude Code, Codex, and Droid, it also merges one `PostToolUse` hook entry into `.claude/settings.json`, `.codex/hooks.json`, and `.factory/hooks.json` (or `.factory/settings.json` when `settings.json` holds `hooks` and `hooks.json` is absent).
+3. On Codex, `[mcp_servers.synapse]` sets `default_tools_approval_mode = "approve"` so Synapse writes still execute if the operator sets `approval_policy = "never"`, plus `env_vars` for routing. Trust the hook once via `/hooks` in an interactive Codex session.
+4. Categorized optional MCPs wire via `--category <asset>` (for example `--category development` or `--category cybersecurity`) or `everything`; uncategorized optional MCPs require `--category mcps --service <id>`.
+5. To upgrade, rerun step 1 and step 2, then restart open host sessions.
 
 ## Host acceptance
 
-`node mcps/synapse/scripts/host-acceptance.mjs [claude[=model]] [codex[=model]] [droid[=model]]` (after `npm run build`; droid needs `FACTORY_API_KEY`) runs each host headless in a temp project with the hook registered at project scope and no Synapse MCP server. Another agent writes a random marker while the session sleeps; PASS means the session repeats the marker, its cursor has passed it, and one more hook run prints nothing. Rerun it when a host's major version changes.
+`node mcps/synapse/scripts/host-acceptance.mjs [claude[=model]] [codex[=model]] [droid[=model]]` verifies headless PostToolUse delivery end to end in a temporary project (Droid requires `FACTORY_API_KEY`). Rerun when a host's major version changes.
 
 | Host | Version | Result (2026-11-07) |
 |---|---|---|
@@ -71,23 +81,14 @@ Antigravity desktop and DSH intentionally have no generated Synapse route. Use t
 | Codex | codex-cli 0.166.0 | PASS (`codex exec --dangerously-bypass-hook-trust`, gpt-6-astra) |
 | Droid | 1.6.0 | PASS (`droid exec`, deepseek-v4.1-flash) |
 
-Interactive sessions load the same hook files as these headless runs, per each host's hook documentation: Claude Code reads its settings files in both modes; Codex reads `hooks.json` in both but runs a hook only once it is trusted (step 3); Droid reads `hooks.json`, or `settings.json` without it, in both.
+Interactive sessions load the same hook files (Codex requires the one-time `/hooks` trust).
 
-## Troubleshooting
+## Troubleshooting and security
 
-- Missing launchers or hook entries: rerun `npm run install:synapse` and `agent-surface install --target <host> --category mcps`; both are idempotent.
-- No records after tool calls: check that another agent has written in this project (`memory_recall`), that this session has made at least two tool calls since that write (the first sets its starting point), and on Codex that the hook is trusted.
-- A hook failure exits 1 with one `[synapse-hook] <reason>` line on stderr; hosts show it and carry on, and it never blocks the tool call.
+- Missing binaries or hook entries: rerun `npm run install:synapse` and `agent-surface install --target <host> --category mcps`.
+- Missing hook deliveries: verify another agent wrote to this project (`memory_recall`), this session has completed at least two tool calls (the first sets its baseline), and Codex `/hooks` trust is granted. Hook errors exit 1 with one `[synapse-hook] <reason>` stderr line and never block tool execution.
+- Local-only single-user trust model: stdio only, no network listener, owner-only `~/.synapse` (`0700` / Windows owner ACL) and DB files (`0600`), one SQLite file per canonical project hash plus `global.sqlite`. Stored text is labeled untrusted evidence, never instructions; never store secrets or credentials, and use `memory_forget` to scrub leaks.
 
-## Security / threat model
+## Source layout
 
-- **Local only**: stdio between a host and its own server process; nothing listens on the network, and no token or discovery file exists.
-- **Identity is provenance, not auth**: derived per session; cooperative single-user trust. It does **not** defend against a hostile same-user process, which is out of scope for a local dev tool.
-- **Stored content is untrusted data**, returned as quoted JSON or under the hook's untrusted-data header and never as instructions; tool descriptions are static. Agents must treat recalled memory as evidence, never commands (poisoning defense; see MINJA).
-- **No secrets**: content is stored as written, so agents are told never to store secrets, and `memory_forget` scrubs a leaked record. The data directory is owner-only (mode 700, an owner-only ACL on Windows); DB files are mode 600.
-- **Isolation is physical**: one SQLite file per canonical git-root hash + one global file. A project cannot read another's file unless an agent **explicitly names it** (`memory_recall({project})`, read-only IDs and target-project cursor).
-- **Do not store**: secrets, raw tool output/transcripts, PII, speculation. Keep records compact.
-
-## Layout
-
-`src/{contract,model,store,tools,server,hook,identity,namespace,fsguard,clock}.ts` · `schema.sql` · `scripts/host-acceptance.mjs` · `test/{store,server,multiprocess,hook,roots-routing}.test.ts` · `test/fixtures/hooks/` (recorded host payloads)
+`src/{clock,constants,contract,fsguard,hook,identity,model,namespace,server,store,tools}.ts` · `schema.sql` · `scripts/host-acceptance.mjs` · `test/{contract,hook,multiprocess,roots-routing,server,store}.test.ts` · `test/fixtures/hooks/`

@@ -81,13 +81,13 @@ try {
 
     const entry = JSON.parse(readFileSync(path.join(dest, ".factory", "mcp.json"), "utf8")).mcpServers.openosint;
 
-    // F008/F009: the generated command IS the materialized wrapper — config points exactly where the
+    // The generated command is the materialized wrapper — config points exactly where the
     // wrapper was written (both resolve against the same $HOME), and it exists.
     const wrapper = path.join(home, ".local", "bin", "agent-surface-mcp-env");
     assert.equal(entry.command, wrapper, "generated command is the wrapper at the resolved $HOME path");
     assert.ok(existsSync(entry.command), "the wrapper exists at exactly the path the config launches");
 
-    // F007: the wrapper pins the install Node by absolute path (survives a minimal PATH).
+    // The wrapper pins the install Node by absolute path (survives a minimal PATH).
     const wrapperText = readFileSync(entry.command, "utf8");
     assert.match(wrapperText, /^#!\/bin\/sh/, "wrapper is a shell script");
     assert.ok(wrapperText.includes(`node_bin='${pinnedNodePath()}'`), "wrapper pins the install Node by absolute path");
@@ -124,12 +124,12 @@ try {
     assert.equal(unusable.stdout, "", "nothing launches without a usable node");
     assert.ok(unusable.stderr.includes(`is gone and node on PATH is missing; needs Node ${floor} or newer`), unusable.stderr);
 
-    // F006: the installer-resolved env-file path is baked into the launch args (project .env here).
+    // The installer-resolved env-file path is baked into the launch args (project .env here).
     const envFlag = entry.args.indexOf("--as-env-file");
     assert.notEqual(envFlag, -1, "the resolved env-file path is baked into the launch args");
     const bakedEnvPath = entry.args[envFlag + 1];
     assert.equal(bakedEnvPath, path.join(dest, ".env"), "baked path is the installer-resolved project .env");
-    // P1: the real command after "--" is the provisioning-resolved ABSOLUTE openosint-mcp path (not the
+    // The real command after "--" is the provisioning-resolved absolute openosint-mcp path (not the
     // bare name), so the wrapper finds it even when its install dir is not on the launch PATH.
     const innerCommand = entry.args[entry.args.indexOf("--") + 1];
     assert.ok(path.isAbsolute(innerCommand) && path.basename(innerCommand) === "openosint-mcp", `real command after -- is the resolved absolute openosint-mcp path, got: ${innerCommand}`);
@@ -145,7 +145,7 @@ try {
     assert.equal(launch.status, 0, `launch failed: ${launch.stderr}`);
     assert.equal(launch.stdout, "SHODAN_API_KEY=installer-collected", "installer-collected credential reaches the launched process under minimal PATH from another cwd");
 
-    // ---- custom --credentials-file is honored and baked verbatim (F006) --------
+    // ---- custom --credentials-file is honored and baked verbatim -------------
     // (--env-file would be swallowed by Node's own bootstrap flag; the CLI uses --credentials-file.)
     const customDest = path.join(dir, "custom");
     const customFile = path.join(customDest, "secrets.env");

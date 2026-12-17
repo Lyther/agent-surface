@@ -1,8 +1,8 @@
 // grimoire — row entities + mappers + the id codec + the canonical runtime schema
 // (mirrors schema.sql). Pure: no node:sqlite, no fs, no Date.
-import { LIMITS, SLUG_RE, type FileManifestEntry, type SkillFull, type SkillHit, type SkillRef } from "./contract.js";
+import { SLUG_RE, type FileManifestEntry, type SkillFull, type SkillHit } from "./contract.js";
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 // External id codec. id = "<pack>:<skillName>"; both segments are slugs (no ":"),
 // so decId splits on the FIRST ":". Ids are content-independent → stable across rebuilds.
@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS skills (
   name            TEXT NOT NULL,
   description     TEXT NOT NULL,
   body            TEXT NOT NULL,
+  files_index     TEXT NOT NULL DEFAULT '',
   category        TEXT NOT NULL,
   category_source TEXT NOT NULL DEFAULT 'derived' CHECK (category_source IN ('derived')),
   UNIQUE (pack, name)
@@ -58,30 +59,37 @@ CREATE VIRTUAL TABLE IF NOT EXISTS skills_fts USING fts5(
   content='skills', content_rowid='rowid',
   tokenize='porter unicode61'
 );
+CREATE VIRTUAL TABLE IF NOT EXISTS skills_files_fts USING fts5(
+  files_index,
+  content='skills', content_rowid='rowid',
+  tokenize='porter unicode61'
+);
 CREATE TABLE IF NOT EXISTS index_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
 export interface SkillRow {
   id: string; pack: string; name: string; description: string; body: string;
+  files_index?: string;
   category: string; category_source: string;
 }
 export interface SkillFileRow { skill_id: string; rel_path: string; content: string; size: number }
 
-const summarize = (description: string): string =>
-  description.length > LIMITS.SUMMARY_CHARS ? description.slice(0, LIMITS.SUMMARY_CHARS - 1) + "…" : description;
+export type HitRow = Pick<SkillRow, "id" | "description">;
 
-export type RefRow = Pick<SkillRow, "id" | "pack" | "name" | "description">;
-
-export function rowToRef(r: RefRow): SkillRef {
-  return { id: r.id, pack: r.pack, name: r.name, summary: summarize(r.description) };
-}
-export function rowToHit(r: RefRow, score: number): SkillHit {
-  return { ...rowToRef(r), score };
+export function rowToHit(r: HitRow): SkillHit {
+  return { id: r.id, description: r.description };
 }
 
-export function rowToFull(r: SkillRow, files: FileManifestEntry[]): SkillFull {
+export function rowToFull(
+  r: SkillRow,
+  files: FileManifestEntry[],
+  manifestMeta?: { totalFiles: number; nextFilesOffset: number },
+): SkillFull {
   return {
-    id: r.id, pack: r.pack, name: r.name, description: r.description, body: r.body,
+    id: r.id, pack: r.pack, name: r.name, description: r.description,
+    bodyBytes: Buffer.byteLength(r.body, "utf8"),
+    body: r.body,
     category: r.category, categorySource: "derived", files,
+    ...(manifestMeta ? { totalFiles: manifestMeta.totalFiles, nextFilesOffset: manifestMeta.nextFilesOffset } : {}),
   };
 }

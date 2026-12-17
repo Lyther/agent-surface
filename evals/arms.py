@@ -429,7 +429,7 @@ def line_diff_problems(before: bytes | None, after: bytes | None, is_skill_file:
 def detector_start(target: str) -> str:
     """Start the file-open watcher on the installed skills directories; each event gets a sub-second timestamp.
 
-    The audit is a cross-check only: both hosts open every SKILL.md at startup to build their catalogue, so
+    The audit is a cross-check only: hosts open every SKILL.md at startup to build their catalogue, so
     `evals/detect.py` decides loads from the host's own tool-call record and uses these events to confirm it.
     """
     dirs = " ".join(f'"$HOME/{d}"' for d in SKILL_DIRS[target])

@@ -1,18 +1,19 @@
-// grimoire — the 4 read-only tool definitions: their input shapes (zod, for the host
+// grimoire — the 2 read-only tool definitions: their strict input schemas (zod, for the host
 // schema + validation) and the dispatch to the store. server.ts wires these onto an
 // McpServer. Results are the typed status DTOs from store; the server renders them as
-// structuredContent + a labeled text mirror.
-import type { ZodRawShape } from "zod";
+// structuredContent + a pure JSON text mirror.
 import {
-  FileGetInput, GetInput, ListInput, SearchInput, TOOL_DESCRIPTIONS,
-  type FileGetArgs, type GetArgs, type ListArgs, type SearchArgs,
+  GetInput, SearchInput, TOOL_DESCRIPTIONS,
+  type GetArgs, type SearchArgs,
 } from "./contract.js";
 import type { Store } from "./store.js";
+
+export type GrimoireInputSchema = typeof SearchInput | typeof GetInput;
 
 export interface GrimoireTool {
   name: string;
   description: string;
-  inputShape: ZodRawShape;
+  inputSchema: GrimoireInputSchema;
   run(store: Store, args: unknown): unknown;
 }
 
@@ -21,26 +22,14 @@ export function grimoireTools(): GrimoireTool[] {
     {
       name: "grimoire_search",
       description: TOOL_DESCRIPTIONS["grimoire_search"]!,
-      inputShape: SearchInput.shape,
-      run: (s, a) => { const x = a as SearchArgs; return s.search(x.query, x.k); },
-    },
-    {
-      name: "grimoire_list",
-      description: TOOL_DESCRIPTIONS["grimoire_list"]!,
-      inputShape: ListInput.shape,
-      run: (s, a) => { const x = a as ListArgs; return s.list(x.category, x.cursor); },
+      inputSchema: SearchInput,
+      run: (s, a) => s.search((a ?? {}) as SearchArgs),
     },
     {
       name: "grimoire_get",
       description: TOOL_DESCRIPTIONS["grimoire_get"]!,
-      inputShape: GetInput.shape,
-      run: (s, a) => { const x = a as GetArgs; return s.get(x.id); },
-    },
-    {
-      name: "grimoire_file_get",
-      description: TOOL_DESCRIPTIONS["grimoire_file_get"]!,
-      inputShape: FileGetInput.shape,
-      run: (s, a) => { const x = a as FileGetArgs; return s.fileGet(x.id, x.path); },
+      inputSchema: GetInput,
+      run: (s, a) => s.get(a as GetArgs),
     },
   ];
 }

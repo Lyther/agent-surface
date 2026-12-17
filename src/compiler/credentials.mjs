@@ -228,8 +228,8 @@ export async function ensureSecretIgnored(repoRoot, patterns) {
   return updated;
 }
 
-// Derive the ignore patterns for the secret file actually in use. Only a file INSIDE the repo is
-// returned (user-scope env-files sit outside any checkout and rely on 0600). A custom --env-file
+// Derive the ignore patterns for the secret file actually in use. Only a file inside the repo is
+// returned (user-scope env-files sit outside any checkout and rely on 0600). A custom --credentials-file
 // name is excluded by its own relative path, not by the default `.env` glob, so it can never be
 // left committable.
 export function secretIgnorePatterns(envFilePath, repoRoot) {

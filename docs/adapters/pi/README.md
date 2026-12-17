@@ -1,17 +1,26 @@
-# Pi Adapter
+# Pi
 
-Generates Pi Agent Skills and instruction files for the Pi coding agent CLI (npm `@earendil-works/pi-coding-agent`; the `@mariozechner` package is deprecated), in the default `~/.pi/agent` (`PI_CODING_AGENT_DIR` is not followed) or project roots.
+Targets the Pi coding agent CLI (`@earendil-works/pi-coding-agent`; `@mariozechner/pi-coding-agent` is deprecated) across `--scope user` (`~/.pi/agent`) and `--scope project` (`.pi/` and root `AGENTS.md`). `agent-surface` ignores `PI_CODING_AGENT_DIR`.
 
 ## Outputs
 
-- User: `.pi/agent/skills/<name>/SKILL.md`, `.pi/agent/AGENTS.md`
-- Project: `.pi/skills/<name>/SKILL.md`, `AGENTS.md`
-- MCP: Synapse and Grimoire merge into `mcpServers` in `.pi/agent/mcp.json` (user) or `.pi/mcp.json` (project), keeping any existing servers.
-- External skills mirror into the same skill root.
+- User: `~/.pi/agent/skills/<name>/SKILL.md`, `~/.pi/agent/AGENTS.md`, and `~/.pi/agent/mcp.json` (merges `mcpServers`).
+- Project: `.pi/skills/<name>/SKILL.md`, root `AGENTS.md`, and `.pi/mcp.json` (merges `mcpServers`).
+- This adapter omits subagents because Pi disables subagent delegation by default. Shared catalog and first-party MCP details live in [targets.md](../../reference/targets.md).
 
-## Notes
+## Runtime notes
 
-- Pi supports the Agent Skills format and reads `AGENTS.md`.
-- Pi 1.3.0 reads MCP servers natively and connects them when a session starts; it reads `.pi/mcp.json` only in trusted projects. Pi's default `codemode` exposure is kept, so the tools are callable from codemode scripts and are not declared to the model. `pi mcp list` connected both generated user entries; task-level use is not tested.
-- Subagents are not generated because Pi does not enable sub-agent behavior by default.
-- Available high-impact commands use explicit-invocation compatibility skills with `disable-model-invocation: true`, which Pi documents as hiding a skill from automatic selection; this is not runtime-tested. Project `.pi/skills` need project trust.
+- Explicit-only commands render into the skill roots with `disable-model-invocation: true`, which Pi documents as hiding them from automatic selection.
+- Pi loads project `.pi/skills/` and `.pi/mcp.json` only after the user trusts the project.
+- Pi keeps its default `codemode` MCP exposure, so codemode scripts call server tools directly without declaring them to the model.
+
+## Qualification & references
+
+Local checks with Pi `1.3.0` ran `pi mcp list`, which connected both generated user MCP servers and listed their tools. Live task execution and `disable-model-invocation` enforcement have no runtime test yet.
+
+- [Pi quickstart](https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/docs/quickstart.md)
+- [Pi skills](https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/docs/skills.md)
+- [Pi settings](https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/docs/settings.md)
+- [Pi MCP](https://raw.githubusercontent.com/earendil-works/pi/v1.3.0/packages/coding-agent/docs/mcp.md)
+- [Pi configuration](https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/docs/configuration.md)
+- [npm @mariozechner/pi-coding-agent (deprecated)](https://www.npmjs.com/package/@mariozechner/pi-coding-agent)
