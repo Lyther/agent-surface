@@ -54,7 +54,7 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
 // - necessity: boundary sizes need exact bodies that no canonical skill can hold
 // - real-option: the real parseSkill and checkSkillMetadata run unchanged; only the input is constructed
 // - proof-limit: proves the check's arithmetic, not how much Antigravity CLI loads
-// - real-proof: Antigravity CLI 1.4.2 `plugin validate --json`, recorded in docs/adapters/antigravity-cli/README.md
+// - real-proof: Antigravity CLI 1.4.2 `plugin validate --json`, recorded in docs/targets.md
 {
   const bodyErrors = (body) => {
     const errors = [];

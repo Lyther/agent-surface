@@ -9,7 +9,7 @@ import path from "node:path";
 import process from "node:process";
 import { localCommandOverlays, readCommands } from "./commands.mjs";
 import { approximateTokens } from "./format.mjs";
-import { directDirectories, files } from "./fs-tree.mjs";
+import { files } from "./fs-tree.mjs";
 import { readFileIfExists } from "./io.mjs";
 import { gitIgnoredPaths, gitStagedGitlinkMap, gitSubmoduleStatusMap } from "./proc.mjs";
 import { readAssetCategories, readOptionalServices, readSourceKinds, relative, root } from "./registry.mjs";
@@ -133,20 +133,20 @@ export async function check() {
   }
 
   for (const name of banned) {
-    if (await exists(path.join(root, "docs", "adapters", name))) {
-      errors.push(`out-of-scope adapter exists: ${name}`);
+    if (Object.hasOwn(targets, name)) {
+      errors.push(`out-of-scope CLI adapter exists: ${name}`);
     }
   }
 
-  for (const dir of await directDirectories(path.join(root, "docs", "adapters"))) {
-    const name = path.basename(dir);
-    if (banned.has(name)) errors.push(`out-of-scope adapter exists: ${name}`);
-    if (!Object.hasOwn(targetsConfig.in_scope, name)) errors.push(`adapter missing from registry: ${name}`);
+  const targetsDocPath = path.join(root, "docs", "targets.md");
+  const targetsDoc = await exists(targetsDocPath) ? await readFile(targetsDocPath, "utf8") : null;
+  if (targetsDoc === null) {
+    errors.push("missing docs/targets.md");
   }
 
   for (const name of Object.keys(targetsConfig.in_scope)) {
-    if (!(await exists(path.join(root, "docs", "adapters", name)))) {
-      errors.push(`registry target missing adapter directory: ${name}`);
+    if (targetsDoc !== null && !targetsDoc.includes(`| \`${name}\``)) {
+      errors.push(`docs/targets.md missing registry target: ${name}`);
     }
     const implemented = Object.hasOwn(targets, name);
     if (targetsConfig.in_scope[name].build_supported && !implemented) {

@@ -1,4 +1,4 @@
-"""Analyse a cohort's ledgers as specified in docs/contracts/skill-evaluation.md, from the frozen parameter file and the ledgers and nothing else.
+"""Analyse a cohort's ledgers as specified in evals/README.md, from the frozen parameter file and the ledgers and nothing else.
 
 Usage: python -m evals.analyze --params analysis-params.json --ledger LEDGER.jsonl [--ledger ...] [--out result.json]
 
@@ -29,7 +29,7 @@ SHOULD, NEAR = "should-trigger", "near-miss"
 METRIC_CLASS = {"recall": SHOULD, "false_trigger": NEAR, "misrouting": SHOULD}
 GOOD = {"recall": 1, "false_trigger": -1, "misrouting": -1, "reward": 1}
 POOLED = "pooled"
-# Attempt classes included in the denominator, and the excluded classes (see docs/contracts/skill-evaluation.md).
+# Attempt classes included in the denominator, and the excluded classes (see evals/README.md).
 ATTEMPT_CLASSES = ("completed", "setup_failure", "agent_end_failure", "verifier_failure", "skipped", "group_incomplete", "quarantined")
 # A disagreement the audit cannot avoid (`evals/detect.py`): it cannot see a skill-tool load, and a catalogue rescan is reported as one entry.
 EXPECTED_DISAGREEMENT = "audit cannot see a load by"

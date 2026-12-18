@@ -5,7 +5,7 @@ The gateway answers every request with the id that was requested in the body, so
 The probe is one non-streaming request on the host's own wire (Messages for claude-code, Responses for codex and opencode), with the host's model
 id and key, to the same gateway address. Droid has no gateway: its `droid exec` stream-json opens with an init event that names the session's model.
 
-A cohort probes every host at its start and at its end (`evals/cohort.py`); a host whose two values differ is not poolable (see `docs/contracts/skill-evaluation.md`).
+A cohort probes every host at its start and at its end (`evals/cohort.py`); a host whose two values differ is not poolable (see `evals/README.md`).
 """
 
 from __future__ import annotations

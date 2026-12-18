@@ -73,7 +73,7 @@ class Unit:
 
 
 def limits(args, unit: Unit) -> dict:
-    """Container caps and the agent timeout of a unit: the run's override when given (see docs/contracts/skill-evaluation.md), else what the task declares.
+    """Container caps and the agent timeout of a unit: the run's override when given (see evals/README.md), else what the task declares.
 
     The environment is read by Harbor's own model, so a benchmark task's `memory = "2G"` means the megabytes Harbor would give it.
     """
@@ -531,7 +531,7 @@ def seed_spend(gate: SpendGate, host: str, rows: list[dict]) -> None:
             gate.charge(spend_reading(host, row))
 
 
-# Per-host stop thresholds (see docs/contracts/skill-evaluation.md): stop after two consecutive identical setup failures (separating deterministic
+# Per-host stop thresholds (see evals/README.md): stop after two consecutive identical setup failures (separating deterministic
 # arm-extraction faults from one-offs) or three consecutive identical agent-end failures. A benchmark run exempts the agent timeout cap
 # (`--timeouts-are-outcomes`): there each task declares its own limit, and reaching it is a task outcome rather than a harness fault.
 SETUP_FAILURES_TO_STOP = 2
@@ -636,7 +636,7 @@ async def main(args) -> None:
     kept = {host: found["start"] for host, found in prior.get("served_model", {}).items() if served_identity(found["start"]) is not None}
     args.served_start = {**await asyncio.to_thread(probe_hosts, [h for h in hosts if h not in kept], images, keys), **kept}
     unnamed = [h for h in hosts if HOST_KEY[h] in keys and h in GATEWAY_HOSTS and served_identity(args.served_start[h]) is None]
-    if unnamed:  # fail closed if a gateway host's served model cannot be identified (see docs/contracts/skill-evaluation.md)
+    if unnamed:  # fail closed if a gateway host's served model cannot be identified (see evals/README.md)
         sys.exit("; ".join(f"served-model probe of {h} named no model: {args.served_start[h].get('reason')}" for h in unnamed))
     write_cohort(args, cohort_metadata(prior, args.prereg, hosts, args.served_start, None))
     known = load_known(args.input_fingerprints) if args.input_fingerprints else frozenset()

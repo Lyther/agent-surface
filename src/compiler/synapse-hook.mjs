@@ -1,5 +1,5 @@
 // The Synapse PostToolUse hook entry for the three hosts whose hooks can add context to the model:
-// Claude Code, Codex and Droid (mcps/synapse/architecture.md, Registration). The install adds the entry
+// Claude Code, Codex and Droid (mcps/synapse/README.md). The install adds the entry
 // wherever it wires the synapse MCP server for those targets and removes it wherever it prunes that
 // server. One JSON merge keeps every other key and hook; this module handles no other kind of hook.
 import * as TOML from "@decimalturn/toml-patch";
