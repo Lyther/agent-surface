@@ -628,6 +628,9 @@ async def main(args) -> None:
         HOSTS[host] = {**HOSTS[host], "model": model}
     args.units = make_units(args.scenario, load_queries(args.queries) if args.queries else [])
     ledger = args.out / "ledger.jsonl"
+    prior_rows = list(map(json.loads, ledger.read_text().splitlines() if ledger.exists() else []))
+    if any(row.get("status") == "quarantined" for row in prior_rows):
+        sys.exit("cohort is quarantined; refusing to resume")
     hosts = args.hosts.split(",")
     validate_task_images(args.units, hosts)
     cohort_file = args.out / COHORT_FILE
@@ -640,9 +643,6 @@ async def main(args) -> None:
         sys.exit("; ".join(f"served-model probe of {h} named no model: {args.served_start[h].get('reason')}" for h in unnamed))
     write_cohort(args, cohort_metadata(prior, args.prereg, hosts, args.served_start, None))
     known = load_known(args.input_fingerprints) if args.input_fingerprints else frozenset()
-    prior_rows = list(map(json.loads, ledger.read_text().splitlines() if ledger.exists() else []))
-    if any(row.get("status") == "quarantined" for row in prior_rows):
-        sys.exit("cohort is quarantined; refusing to resume")
     history: dict[tuple, list[dict]] = {}
     for row in prior_rows:
         history.setdefault((row["scenario"], row["host"], row["profile"], row["rep"]), []).append(row)
@@ -713,7 +713,10 @@ async def main(args) -> None:
         if not found["poolable"]:
             print(f"{host}: not poolable: {found['why']}", file=sys.stderr)
     if stopped:
-        sys.exit("receipt scan found a credential: attempt quarantined, cohort stopped (see ledger and out/quarantine)")
+        final_rows = [json.loads(line) for line in ledger.read_text().splitlines()] if ledger.exists() else []
+        had_hits = any(row.get("status") == "quarantined" and row.get("hits", 0) > 0 for row in final_rows)
+        reason = "receipt scan found a credential" if had_hits else "receipt scan failed on unreadable receipt"
+        sys.exit(f"{reason}: attempt quarantined, cohort stopped (see ledger and out/quarantine)")
 
 
 if __name__ == "__main__":

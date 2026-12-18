@@ -3388,21 +3388,44 @@ try {
   rmSync(sandbox, { recursive: true, force: true });
 }
 
-// D1, D2, D5, D10 regressions:
-// 1. D5: empty YAML mapping (`extensions:\n`) and `includeServices: false` TOML/JSON merges do not crash or drop user keys.
+// D1, D2, D5, D10, F015, F019, F020 regressions:
+// 1. D5 + F019 + F020: empty/null YAML mappings preserve inline comments & siblings; `includeServices: false`
+//    TOML merges preserve empty `[mcp_servers]` tables and comments.
 {
-  const yamlNoop = mergeYamlMcpConfig("extensions:\n", "goose-extensions", [], []);
-  assert.equal(yamlNoop.trim(), "extensions:");
+  const yamlNoop = mergeYamlMcpConfig("extensions: # keep-noop\n", "goose-extensions", [], []);
+  assert.match(yamlNoop, /^extensions:\s*# keep-noop/m);
   const yamlMerged = mergeYamlMcpConfig(
-    "extensions:\n",
+    "# top\nextensions: # keep-inline\nother: 1\n",
     "goose-extensions",
     [["synapse", { mcp: { server: { type: "stdio", command: "/bin/synapse", args: [] } } }]],
     [],
   );
+  assert.match(yamlMerged, /# keep-inline/);
+  assert.equal(parseYaml(yamlMerged).other, 1);
   assert.equal(parseYaml(yamlMerged).extensions.synapse.cmd, "/bin/synapse");
-  const tomlUntouched = mergeCodexMcpToml("[mcp_servers]\n", [], [], { merge_all_available_skills: true }, { includeServices: false });
-  assert.equal(TOML.parse(tomlUntouched).merge_all_available_skills, true);
-  assert.deepEqual({ ...TOML.parse(tomlUntouched).mcp_servers }, {});
+
+  const poolsideNull = mergeYamlMcpConfig(
+    "mcp_servers: null # keep-null\nother: true\n",
+    "poolside-mcp",
+    [["synapse", { mcp: { server: { type: "stdio", command: "/bin/synapse", args: [] } } }]],
+    [],
+  );
+  assert.match(poolsideNull, /# keep-null/);
+  assert.equal(parseYaml(poolsideNull).other, true);
+  assert.equal(parseYaml(poolsideNull).mcp_servers.synapse.command, "/bin/synapse");
+
+  const tomlUntouched = mergeCodexMcpToml(
+    "[mcp_servers]\n# keep-comment\n",
+    [],
+    [],
+    { merge_all_available_skills: true },
+    { includeServices: false },
+  );
+  const parsedToml = TOML.parse(tomlUntouched);
+  assert.equal(parsedToml.merge_all_available_skills, true);
+  assert.equal(Object.hasOwn(parsedToml, "mcp_servers"), true, "F020: empty [mcp_servers] table must remain present");
+  assert.deepEqual({ ...parsedToml.mcp_servers }, {});
+  assert.match(tomlUntouched, /# keep-comment/);
 }
 // 2. D10: trailing value flags fail with missing value, option values matching switch names must
 //    never activate switches (`--credentials-file --allow-scope-root`), and zero-MCP targets (`--target dsh`)
@@ -3424,8 +3447,8 @@ try {
   assert.equal(dshPlan.status, 0, `zero-MCP target dsh must not read .env:\n${dshPlan.stdout}${dshPlan.stderr}`);
   assert.doesNotMatch(dshPlan.stdout, /^mcp credentials:/m);
 }
-// 3. D1 & D2: --scope project refuses obsolete user-only/external absolute routes in manifests, while
-//    cross-OS slash separators in relative manifest paths normalize cleanly on upgrade.
+// 3. D1, D2, F015, F020: --scope project refuses obsolete user-only Cline routes and external absolute routes,
+//    while cross-OS Windows separators in persisted manifests preserve co-owned files and single-target upgrades.
 {
   const d1Root = ownTmp("d1-project-escape");
   const victimHome = ownTmp("d1-victim-home");
@@ -3439,24 +3462,62 @@ try {
     managed: [],
     config_entries: [{ path: victimConfig, format: "mcpServers", ids: ["synapse"] }],
   }, null, 2) + "\n");
-  const d1Res = status(["install", "--target", "cline", "--scope", "project", "--dest", d1Root, "--dry-run"], {
+  const d1AbsRes = status(["install", "--target", "cline", "--scope", "project", "--dest", d1Root, "--dry-run"], {
     env: { ...process.env, HOME: victimHome, USERPROFILE: victimHome },
   });
-  assert.notEqual(d1Res.status, 0, "project-scope install must refuse external absolute obsolete config route");
-  assert.match(d1Res.stdout + d1Res.stderr, /not declared for cleanup|unsafe MCP config path/);
+  assert.notEqual(d1AbsRes.status, 0, "project-scope install must refuse external absolute obsolete config route");
+  assert.match(d1AbsRes.stdout + d1AbsRes.stderr, /not declared for cleanup|unsafe MCP config path/);
 
-  const d2Root = ownTmp("d2-cross-os-manifest");
-  mkdirSync(path.join(d2Root, ".agent-surface"), { recursive: true });
-  mkdirSync(path.join(d2Root, ".factory"), { recursive: true });
-  writeFileSync(path.join(d2Root, ".factory", "mcp.json"), JSON.stringify({ mcpServers: { synapse: { type: "stdio", command: "s", args: [] } } }, null, 2) + "\n");
-  writeFileSync(path.join(d2Root, ".agent-surface", "droid-manifest.json"), JSON.stringify({
-    target: "droid",
+  // F020: Cline's declared user-only relative route must also be refused in --scope project.
+  const d1UserOnlyRoot = ownTmp("d1-project-user-only-route");
+  const clineUserOnlyRel = path.join(".cline", "data", "settings", "cline_mcp_settings.json");
+  mkdirSync(path.join(d1UserOnlyRoot, ".agent-surface"), { recursive: true });
+  mkdirSync(path.dirname(path.join(d1UserOnlyRoot, clineUserOnlyRel)), { recursive: true });
+  writeFileSync(
+    path.join(d1UserOnlyRoot, clineUserOnlyRel),
+    JSON.stringify({ mcpServers: { keep: { command: "keep", args: [] }, synapse: { command: "s", args: [] } } }, null, 2) + "\n",
+  );
+  writeFileSync(path.join(d1UserOnlyRoot, ".agent-surface", "cline-manifest.json"), JSON.stringify({
+    target: "cline",
     scope: "project",
-    managed: [{ target: "droid", source: "rules/*.md", output: ".factory\\AGENTS.md" }],
-    config_entries: [{ path: ".factory\\mcp.json", format: "mcpServers", ids: ["synapse"] }],
+    managed: [],
+    config_entries: [{ path: clineUserOnlyRel, format: "mcpServers", ids: ["synapse"] }],
   }, null, 2) + "\n");
-  const d2Res = status(["install", "--target", "droid", "--scope", "project", "--dest", d2Root, "--dry-run"]);
-  assert.equal(d2Res.status, 0, `cross-OS manifest separators must not block upgrade:\n${d2Res.stdout}${d2Res.stderr}`);
+  const d1UserOnlyRes = status(["install", "--target", "cline", "--scope", "project", "--dest", d1UserOnlyRoot, "--dry-run"]);
+  assert.notEqual(d1UserOnlyRes.status, 0, "F020: project-scope install must refuse Cline user-only obsolete MCP route");
+  assert.match(d1UserOnlyRes.stdout + d1UserOnlyRes.stderr, /obsolete MCP config route is not declared for cleanup/);
+
+  // F015 + F020: Windows-separator manifests keep co-owned files on shared-owner release and reinstall cleanly.
+  const d2Shared = ownTmp("d2-cross-os-shared");
+  run(["install", "--target", "codex,goose", "--scope", "user", "--dest", d2Shared, "--category", "development", "--no-mcps"]);
+  const readManagedPosix = (target) => new Set(
+    JSON.parse(readFileSync(path.join(d2Shared, ".agent-surface", `${target}-manifest.json`), "utf8"))
+      .managed.map((entry) => entry.output.replaceAll("\\", "/")),
+  );
+  const codexManaged = readManagedPosix("codex");
+  const sharedPaths = [...readManagedPosix("goose")].filter((rel) => codexManaged.has(rel));
+  assert.ok(sharedPaths.includes(".agents/skills/dev-fix/SKILL.md"), "fixture must produce shared dev-fix skill");
+  const beforeShared = new Map(sharedPaths.map((rel) => [rel, readFileSync(path.join(d2Shared, rel), "utf8")]));
+  for (const target of ["codex", "goose"]) {
+    const manifestFile = path.join(d2Shared, ".agent-surface", `${target}-manifest.json`);
+    const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+    for (const item of manifest.managed) item.output = item.output.replaceAll("/", "\\");
+    writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+  }
+  run(["install", "--target", "goose", "--scope", "user", "--dest", d2Shared, "--no-mcps"]);
+  for (const [rel, expectedBytes] of beforeShared) {
+    assert.equal(existsSync(path.join(d2Shared, rel)), true, `F015: shared file still owned by codex must not be deleted: ${rel}`);
+    assert.equal(readFileSync(path.join(d2Shared, rel), "utf8"), expectedBytes);
+  }
+
+  const d2Single = ownTmp("d2-cross-os-single");
+  run(["install", "--target", "droid", "--scope", "project", "--dest", d2Single, "--no-mcps"]);
+  const droidManifestPath = path.join(d2Single, ".agent-surface", "droid-manifest.json");
+  const droidManifest = JSON.parse(readFileSync(droidManifestPath, "utf8"));
+  for (const item of droidManifest.managed) item.output = item.output.replaceAll("/", "\\");
+  writeFileSync(droidManifestPath, `${JSON.stringify(droidManifest, null, 2)}\n`);
+  const d2SingleRes = status(["install", "--target", "droid", "--scope", "project", "--dest", d2Single, "--no-mcps"]);
+  assert.equal(d2SingleRes.status, 0, `F015: Windows-separator single-target reinstall must not hit UNOWNED_DESTINATION:\n${d2SingleRes.stdout}${d2SingleRes.stderr}`);
 }
 
 restoreSuiteChromeFixture();

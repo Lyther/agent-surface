@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkSkillMetadata } from "../../src/compiler/check.mjs";
+import { checkSkillMetadata, validateGeneratedTarget } from "../../src/compiler/check.mjs";
 import { kiloConfigPath } from "../../src/compiler/roots.mjs";
 import { readRules } from "../../src/compiler/rules.mjs";
 import { parseSkill } from "../../src/compiler/skills.mjs";
@@ -78,7 +78,8 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
     "valid four-backtick fence containing a single literal three-backtick line passes metadata validation",
   );
 
-  // D12: kiloConfigPath handles both string scope and context object; antigravity-cli README never leaks private skill counts.
+  // D12 + F025 + F016: kiloConfigPath accepts string or context; antigravity-cli README omits volatile skill counts;
+  // validateGeneratedTarget normalizes Windows backslash provenance separators.
   assert.equal(kiloConfigPath("user"), path.join(".config", "kilo", "kilo.jsonc"));
   assert.equal(kiloConfigPath({ scope: "user" }), path.join(".config", "kilo", "kilo.jsonc"));
   assert.equal(kiloConfigPath({ scope: "project" }), "kilo.jsonc");
@@ -86,7 +87,17 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
     skills: [{ name: "dev-fix" }, { name: "ops-server" }, { name: "ops-swarm" }],
   }, { mode: "build" });
   const agyReadme = agyOutputs.find((o) => o.relativeOutput.endsWith("README.md"));
-  assert.match(agyReadme.content, /^Packaged skills: 1$/m);
+  assert.doesNotMatch(agyReadme.content, /^Packaged skills:/m);
+  const dshWindowsOutputs = [
+    { source: "external\\archify\\archify\\SKILL.md", relativeOutput: path.join(".dsh", "skills", "archify", "SKILL.md"), content: "---\nname: archify\n---\n" },
+    { source: "skills\\dev-feature\\SKILL.md", relativeOutput: path.join(".dsh", "skills", "dev-feature", "SKILL.md"), content: "---\nname: dev-feature\n---\n" },
+  ];
+  assert.deepEqual(validateGeneratedTarget("dsh", dshWindowsOutputs), []);
+  const dshBlockedCommand = validateGeneratedTarget("dsh", [
+    ...dshWindowsOutputs,
+    { source: "commands\\probe.md", relativeOutput: path.join(".dsh", "skills", "probe", "SKILL.md"), content: "---\nname: probe\n---\n" },
+  ]);
+  assert.ok(dshBlockedCommand.some((err) => err.includes("unstable command")), "F016: Windows commands\\ provenance must fail DSH check");
 }
 const targetCapabilities = JSON.parse(readFileSync(path.join(root, "src", "registry", "target-capabilities.json"), "utf8"));
 const clineCapabilities = targetCapabilities.targets.cline;
@@ -362,6 +373,19 @@ assert.equal(sandbox.run(["check"]).trim(), "check: ok");
     assert.equal(slashCmds.status, 1, "slash invocation of Grimoire-only skill must fail check:commands");
   } finally {
     writeFileSync(shipCommitPath, shipCommitOriginal);
+  }
+}
+// F022: aggregate `check` retains and surfaces rule-wording warnings while keeping exit 0.
+{
+  const coreRulePath = path.join(sandbox.root, "rules", "core.md");
+  const coreRuleOriginal = readFileSync(coreRulePath, "utf8");
+  try {
+    writeFileSync(coreRulePath, `${coreRuleOriginal}\nZERO TOLERANCE\n`);
+    const warnCheck = sandbox.status(["check"]);
+    assert.equal(warnCheck.status, 0, "rule warning alone must not fail check");
+    assert.match(`${warnCheck.stdout}${warnCheck.stderr}`, /WARN: rules\/core\.md: absolute wording/);
+  } finally {
+    writeFileSync(coreRulePath, coreRuleOriginal);
   }
 }
 assert.equal(sandbox.run(["check"]).trim(), "check: ok");

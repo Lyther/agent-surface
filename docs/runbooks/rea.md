@@ -16,13 +16,14 @@ npm run build
 npm prune --omit=dev --omit=optional --ignore-scripts
 mkdir -p "$HOME/.local/bin"
 ln -s "$PWD/scripts/rea.mjs" "$HOME/.local/bin/rea"
+cd ../..
 ```
 
 Pruning drops dev dependencies and optional native integrations (including Frida's dependency chain). Rerun `npm ci --ignore-scripts` before rebuilding. Avoid running `rea setup`, which edits the same host configs and installs REA's bundled skill.
 
 ## Enable and verify
 
-Preview and register REA on your host (Codex shown):
+From the repository root, preview and register REA on your host (Codex shown):
 
 ```sh
 node src/cli.mjs install --target codex --scope user --category mcps --service rea --dry-run

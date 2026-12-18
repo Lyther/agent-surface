@@ -24,7 +24,7 @@ cd evals
 PYTHONPATH=$PWD/.. uv run --frozen python -m evals.cohort \
   --host-images ../../images/hosts.json --arms ../../arms/arms.json \
   --scenario scenarios/controls/use-by-name --scenario scenarios/controls/no-skill \
-  --profiles dev --out ../../out-controls
+  --profiles dev --spend opencode=1000000:50000 --spend droid=100:20 --out ../../out-controls
 
 # 4. Listing capture, blind trigger queries, receipt scrubbing, and analysis
 cd ..
@@ -48,7 +48,7 @@ uv run --frozen --project evals python -m unittest discover -s evals/tests -t .
 
 Supported profiles are `none`, `rules` (Codex-only `AGENTS.md` without `rules/tool.md`), `dev`, `dev-minus-dev-fix`, `full`, `full-minus-dev-fix`, `full-descB`, and `full-descC`. `images.py arms` verifies profile invariants and records `arm_sha256` in `arms.json`.
 
-`scenarios/controls/` (`use-by-name`, `use-by-file`, `no-skill`) qualifies load detection. `scenarios/dev-fix/` (`qa-f10`, `qa-f13`, `qa-f14`) grades real repo fixes offline via `tests/world.py` (kept identical to `evals/world.py`: `weakening`, `suites`, `regression`, `discriminate`). `scenarios/trigger/` runs against `pocket-ledger`, a Node fixture with zero `SKILL.md` files.
+`scenarios/controls/` (`use-by-name`, `use-by-file`, `no-skill`) qualifies load detection; rerun all three controls (2 reps each) whenever host CLI versions, images, or `detect.py` change. `scenarios/dev-fix/` (`qa-f10`, `qa-f13`, `qa-f14`) grades real repo fixes offline via `tests/world.py` (kept identical to `evals/world.py`: `weakening`, `suites`, `regression`, `discriminate`). `scenarios/trigger/` runs against `pocket-ledger`, a Node fixture with zero `SKILL.md` files.
 
 ## Measurement and integrity rules
 

@@ -203,8 +203,13 @@ export async function check() {
   collectCommandReferenceFindings([...skills, ...commands, ...packSkills], errors, {
     packOnlyNames,
   });
+  const warnings = [];
   for (const rule of await readRules()) {
-    collectRuleReferenceFindings(rule, procedureNames, errors, [], { packOnlyNames });
+    collectRuleReferenceFindings(rule, procedureNames, errors, warnings, { packOnlyNames });
+  }
+
+  if (warnings.length > 0) {
+    for (const warning of warnings) console.warn(`WARN: ${warning}`);
   }
 
   if (errors.length > 0) {
@@ -890,9 +895,10 @@ export function validateGeneratedTarget(target, outputs) {
   const developmentRule = "code";
 
   if (outputs.length === 0) errors.push("no outputs generated");
+  const posixSource = (output) => output.source.replaceAll("\\", "/");
   // Full-catalog (non-buildOnly) targets must distribute optional external skill packs.
   for (const optionalPack of targets[target]?.buildOnly ? [] : ["external/archify/"]) {
-    if (!outputs.some((output) => output.source.startsWith(optionalPack))) {
+    if (!outputs.some((output) => posixSource(output).startsWith(optionalPack))) {
       errors.push(`optional skill pack is not distributed: ${optionalPack}`);
     }
   }
@@ -937,7 +943,7 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".grok", "agents", "explorer.md"), /^---\nname: explorer\ndescription: "[^"]+"\n---\n/);
   } else if (target === "dsh") {
     requireContains(path.join(".dsh", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
-    if (outputs.some((output) => output.source.startsWith("commands/"))) {
+    if (outputs.some((output) => posixSource(output).startsWith("commands/"))) {
       errors.push("DSH must not emit unstable command/profile surfaces");
     }
   } else if (target === "pi") {

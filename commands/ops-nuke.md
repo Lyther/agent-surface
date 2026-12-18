@@ -88,7 +88,7 @@ Users can be lazy; confirm they have enough knowledge about changes.
 Only after authentication:
 
 1. Ensure `./agent-surface/` is listed in `.git/info/exclude` (never `.gitignore`, never tracked).
-2. Re-read live Git status and all untracked/ignored paths (`git status --porcelain=v2 -uall --ignored`). Leave the original worktree untouched (never run `stash push`, `reset`, `clean`, or `checkout` on it). Record the full pre-nuke untracked path set + stateful hashes in `./agent-surface/ops-nuke/untracked.manifest`, CoW-clone stateful assets into an immutable `./agent-surface/ops-nuke/baseline-state/`, and pin `HEAD` in `ledger.md`.
+2. Re-read live Git status and all untracked/ignored paths (`git status --porcelain=v2 -uall --ignored`). Leave the original worktree untouched (never run `stash push`, `reset`, `clean`, or `checkout` on it). Record the full pre-nuke untracked path set + stateful hashes in `./agent-surface/ops-nuke/untracked.manifest`, CoW-clone stateful assets into an immutable `./agent-surface/ops-nuke/baseline-state/`, pin `HEAD` in `ledger.md`, and create `refs/ops-nuke/baseline` at `HEAD` (`git update-ref refs/ops-nuke/baseline HEAD`).
 3. Create an isolated orphan worktree at `./agent-surface/ops-nuke/worktree` and verify its tree and index are completely empty.
 4. Provision isolated writable runtime state for the respawn by CoW-cloning from `baseline-state/`, bind the parent worktree outside `./agent-surface/ops-nuke/` read-only for respawn runs.
 5. Use standard toolchain/framework scaffolding (or Grimoire—never harness `/init` commands) to construct a clean initial skeleton.
@@ -144,6 +144,6 @@ At any point before publication, keep the ability to stop using the respawn work
 Aborting the respawn follows a strict full-state teardown and reconciliation order:
 
 1. Stop active respawn instances, unmount any overlay mounts, and release ports/sockets.
-2. Reconcile the original worktree to exact pre-nuke state: restore any drifted tracked files/index from `refs/ops-nuke/baseline`; atomically restore any mutated/missing stateful untracked files via CoW reflink + `rename()` from `baseline-state/`.
+2. Reconcile the original worktree to exact pre-nuke state: restore drifted previously-clean tracked paths from `refs/ops-nuke/baseline` (never overwrite paths that had pre-existing staged or unstaged edits at freeze from `HEAD`; restore those only from separately saved index/worktree diffs); atomically restore any mutated/missing stateful untracked files via CoW reflink + `rename()` from `baseline-state/`.
 3. Before deleting `./agent-surface/ops-nuke/`, confirm with the user whether to retain `ledger.md` (diagnostics, inventory, lessons) or specific salvaged artifacts.
 4. Unlock and remove `baseline-state/`, remove the worktree cleanly, and delete the temporary respawn branch & `refs/ops-nuke/baseline`.

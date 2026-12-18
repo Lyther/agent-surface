@@ -4,9 +4,12 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
-// True if `file` is a safe repo-relative path (no absolute, no `..` traversal).
+// True if `file` is a safe repo-relative path (no POSIX/Windows absolute, no `..` traversal).
 export function isSafeRelativePath(file) {
-  return file !== "" && !path.isAbsolute(file) && !file.split(/[\\/]+/).includes("..");
+  return file !== ""
+    && !path.posix.isAbsolute(file)
+    && !path.win32.isAbsolute(file)
+    && !file.split(/[\\/]+/).includes("..");
 }
 
 export function fail(message) {

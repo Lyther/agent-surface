@@ -704,7 +704,15 @@ class ResumeAndDenominatorIntegrityTest(unittest.TestCase):
             (out / "arm.tgz").write_bytes(b"")
             arms = root / "arms.json"
             arms.write_text(json.dumps({"droid-full": {"tarball": "../out/arm.tgz"}}))
-            (out / "cohort.json").write_text(json.dumps({"served_model": {"droid": {"start": {"model": "claude-sonnet-5"}, "end": None}}}))
+            cohort_path = out / "cohort.json"
+            cohort_path.write_text(json.dumps({
+                "prereg": "d7-resume",
+                "started": "2026-01-01T00:00:00Z",
+                "ended": "2026-01-01T00:01:00Z",
+                "served_model": {"droid": {"start": {"model": "A"}, "end": {"model": "B"}, "poolable": False, "why": "model changed"}},
+            }, indent=1) + "\n")
+            before_ledger = ledger.read_bytes()
+            before_cohort = cohort_path.read_bytes()
             args = types.SimpleNamespace(
                 host_images=images, arms=arms,
                 scenario=[SCENARIOS / "controls" / "no-skill", SCENARIOS / "controls" / "use-by-name"],
@@ -714,10 +722,13 @@ class ResumeAndDenominatorIntegrityTest(unittest.TestCase):
                 agent_timeout_sec=None, input_fingerprints=None, purpose=None,
             )
             with mock.patch("sys.stdin", io.StringIO(f"FACTORY_API_KEY={FAKE_KEY}\n")), \
-                 mock.patch.object(cohort_mod, "probe_droid", return_value={"model": "claude-sonnet-5"}):
+                 mock.patch.object(cohort_mod, "probe_hosts") as probe_mock:
                 with self.assertRaises(SystemExit) as caught:
                     asyncio.run(cohort_mod.main(args))
             self.assertIn("quarantined", str(caught.exception))
+            probe_mock.assert_not_called()
+            self.assertEqual(ledger.read_bytes(), before_ledger)
+            self.assertEqual(cohort_path.read_bytes(), before_cohort)
 
 
 if __name__ == "__main__":

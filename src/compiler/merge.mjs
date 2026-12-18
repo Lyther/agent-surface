@@ -265,7 +265,21 @@ export function mergeYamlMcpConfig(text, format, entries, removeIds = []) {
   const emptyServers = servers === undefined || servers === null || (isScalar(servers) && servers.value === null);
   if (emptyServers) {
     if (entries.length === 0 && removeIds.length === 0) return document.toString();
-    servers = document.createNode({});
+    const nextMap = document.createNode({});
+    if (isScalar(servers)) {
+      const pair = root.items.find((item) => isScalar(item?.key) && item.key.value === rootKey);
+      if (pair?.key) {
+        if (servers.comment) {
+          pair.key.comment = pair.key.comment ? `${pair.key.comment} ${servers.comment}` : servers.comment;
+        }
+        if (servers.commentBefore) {
+          pair.key.commentBefore = pair.key.commentBefore
+            ? `${pair.key.commentBefore}\n${servers.commentBefore}`
+            : servers.commentBefore;
+        }
+      }
+    }
+    servers = nextMap;
     root.set(rootKey, servers);
   }
   if (!isMap(servers)) throw new Error(`${rootKey} must be a mapping`);

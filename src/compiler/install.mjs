@@ -1318,7 +1318,7 @@ async function readRootClaims(installRoot) {
     if (!manifest) continue;
     claims.manifests.set(owner, manifest);
     for (const item of manifest.managed) {
-      if (usableOutput(item)) addClaim(claims, item.output, { owner });
+      if (usableOutput(item)) addClaim(claims, normalizeManifestPath(item.output), { owner });
     }
   }
   return claims;
@@ -1331,7 +1331,7 @@ function usableOutput(item) {
 }
 
 function claimKey(relativeOutput) {
-  return path.normalize(relativeOutput);
+  return path.normalize(normalizeManifestPath(relativeOutput));
 }
 
 function addClaim(claims, output, claim) {
