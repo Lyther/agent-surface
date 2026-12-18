@@ -1,43 +1,64 @@
 # grimoire
 
-Read-only stdio MCP server that serves large Agent-Skill packs on demand from a local SQLite FTS5 index, keeping large catalogs out of startup context.
-
-- **Docs**: [architecture.md](architecture.md) · [api-contract.md](api-contract.md)
-- **Runtime**: TypeScript, `@modelcontextprotocol/sdk` (`>=1.24.0 <2`), `node:sqlite`, `zod`, `yaml`; Node `>=22.17.0`.
-- **Index**: `~/.grimoire/index.sqlite` (schema v5, mode `0600`; override directory with `GRIMOIRE_DIR`).
-
-## Served packs
-
-Grimoire indexes every `kind: "source-pack"` entry configured with `served_by: ["grimoire"]` in `src/registry/optional-services.json`:
-
-- **First-party (1 pack)**: `agent-surface-specialists` (27 skills under `mcps/grimoire/skills/`).
-- **External submodules (12 packs)**: `rev-skills`, `hack-skills`, `open-code-review`, `diagram-design`, `supabase-agent-skills`, `vercel-agent-skills`, `impeccable`, `anthropics-skills`, `playwright-cli`, `getsentry-skills`, `cloudflare-skills`, and `docker-skills`.
-
-A full Git checkout with initialized submodules indexes all 13 packs. The private npm tarball (`.npmignore`) bundles `agent-surface-specialists` plus 4 external packs (`diagram-design`, `hack-skills`, `open-code-review`, `rev-skills`), so tarball installs expose a smaller catalog.
-
-## Tools
-
-All tools are read-only (`readOnlyHint: true`). See [api-contract.md](api-contract.md) for schemas, limits, and error codes.
-
-| Tool | Role |
-|---|---|
-| `grimoire_search` | Two-tier BM25 keyword search (with exact bare-name rank-1 boost) or cursor-paginated browse when `query` is omitted. |
-| `grimoire_get` | Fetch one skill body (`bodyBytes`) + bounded manifest, paginate large manifests (`filesOffset`), read supporting UTF-8 files (`path` / `paths`), or read UTF-8-safe 8 KiB slices (`offset`). |
-
-Every response returns typed `structuredContent` plus a pure JSON mirror in `content[0].text`. Non-empty `grimoire_search` responses append `SEARCH_GET_HINT` (`Call grimoire_get(id) to get full procedures.`) as `content[1].text` so text-only callers can still parse `content[0].text` directly.
-
-Server `instructions` line 1 (`<= 250` chars) dynamically lists `agent-surface-specialists` domains first, followed by installed external pack labels (`-(?:agent-)?skills$` trimmed) read from `index.sqlite`.
-
-Non-UTF-8 supporting files (such as images or archives) stay out of the index and skill manifests. Missing or unreadable/outdated indexes return `INDEX_MISSING` or `INDEX_STALE` with a rebuild hint.
+Read-only stdio MCP server (contract `v2.1.0`, schema `v5`, Node `>= 22.17`, `node:sqlite`) that serves large Agent-Skill packs on demand from a local SQLite FTS5 index (`~/.grimoire/index.sqlite`, override via `GRIMOIRE_DIR`), keeping large catalogs out of startup context.
 
 ## Build, install, and test
 
 ```sh
-# From repo root: compile, link grimoire-server + grimoire-index into ~/.local/bin, and build ~/.grimoire/index.sqlite
-npm run install:grimoire
-
-# Run the Grimoire test and retrieval-eval suite
-npm --prefix mcps/grimoire test
+npm run install:grimoire        # compile, link grimoire-server + grimoire-index into ~/.local/bin, build index
+npm --prefix mcps/grimoire test # contract, indexer, store, server, and retrieval-floor suites
 ```
 
-Point any MCP host at the stdio launcher `~/.local/bin/grimoire-server` (wired automatically across all 23 MCP-capable targets by `agent-surface install`). Rerun `npm run install:grimoire` after updating submodules or changing schema version; the indexer writes a temp file and publishes it with one atomic rename, leaving any existing index intact if a build fails.
+`agent-surface install` wires `~/.local/bin/grimoire-server` into all 23 MCP-capable targets. Rerun `npm run install:grimoire` after pulling submodule updates or schema changes.
+
+## Served packs
+
+`src/served-packs.ts` indexes every `kind: "source-pack"` entry with `served_by: ["grimoire"]` in `src/registry/optional-services.json`: the first-party `agent-surface-specialists` pack (27 skills under `mcps/grimoire/skills/`) plus 12 external submodules (`anthropics-skills`, `cloudflare-skills`, `diagram-design`, `docker-skills`, `getsentry-skills`, required `hack-skills`, `impeccable`, `open-code-review`, `playwright-cli`, required `rev-skills`, `supabase-agent-skills`, and `vercel-agent-skills`).
+
+A full git checkout with initialized submodules indexes all 13 packs. The private npm tarball (`.npmignore`) bundles `agent-surface-specialists` plus 4 external packs (`diagram-design`, `hack-skills`, `open-code-review`, `rev-skills`).
+
+## Tools and contract
+
+Both tools set `readOnlyHint: true` and never mutate state. Machine-readable Zod schemas and limits live in `src/contract.ts`; SQLite DDL lives in [schema.sql](schema.sql).
+
+Every response returns typed `structuredContent` plus a pure JSON mirror in `content[0].text`. Non-empty `grimoire_search` responses append `SEARCH_GET_HINT` (`Call grimoire_get(id) to get full procedures.`) in `content[1].text`. Server `instructions` line 1 (`<= 250` chars) lists `agent-surface-specialists` domains first, then alphabetically sorted installed external pack labels read from `index.sqlite`.
+
+### `grimoire_search`
+
+```ts
+grimoire_search({
+  query?: string,    // 1..512 chars; omit to browse
+  k?: number,        // 1..50, default 8
+  pack?: string,     // slug: ^[a-z0-9][a-z0-9-]*$
+  category?: string, // browse-only; aliases: re -> reverse, solve -> ctf
+  cursor?: string,   // browse-only opaque base64url token
+})
+```
+
+With `query`, Grimoire tokenizes on whitespace, NUL, and `/ , ; |`, drops common English filler words (keeping all-caps tokens), and `OR`-joins terms across two BM25 tiers: `skills_fts(name, description, body)` weighted `(20.0, 8.0, 0.25)` above `skills_files_fts(files_index)` (`* 0.5`). An exact unique bare skill slug boosts to rank 1. Passing `category` or `cursor` with `query` returns `INVALID_INPUT`.
+
+Without `query`, Grimoire browses in deterministic canonical `id` order (`<pack>:<skillName>`) with optional `pack` and derived `category` filters. Pages cap at `8,192` serialized bytes (`BROWSE_MAX_BYTES`) and continue via `nextCursor`.
+
+### `grimoire_get`
+
+```ts
+grimoire_get({
+  id: string,           // unique bare "<skillName>" or canonical "<pack>:<skillName>"
+  path?: string,        // 1..1024 chars; exact manifest path (<= 256 KiB inline)
+  paths?: string[],     // 1..20 unique paths, <= 256 KiB combined
+  offset?: number,      // integer >= 0 on a UTF-8 char boundary (8 KiB window slice)
+  filesOffset?: number, // integer >= 0; paginates oversized inline manifests (> 2048 B)
+})
+```
+
+Passing `id` alone returns `bodyBytes`, verbatim `body`, derived `category`, and an inline file manifest (paged via `filesOffset` when over `2,048` bytes). Incompatible option pairs (`path` + `paths`, `paths` + `offset`, or `filesOffset` with `path`/`paths`/`offset`), ambiguous bare names, inline payloads over `256 KiB` without `offset`, and mid-codepoint offsets return `INVALID_INPUT`. Unknown IDs or paths absent from the skill's manifest return `NOT_FOUND`.
+
+### Error channels
+
+Strict Zod validation rejects bad types or unknown keys before handlers run (`isError: true`, JSON-RPC `-32602`). Handler errors return `isError: false` with `{ status, hint }`, where `status` is `INDEX_MISSING`, `INDEX_STALE`, `NOT_FOUND`, or `INVALID_INPUT`. Index checks run first; `INDEX_STALE` triggers when the file is unreadable or `index_meta.schema_version != 5`.
+
+## Indexing and security invariants
+
+`grimoire-index` is the sole writer and is never imported by `grimoire-server`. It builds `index.sqlite.tmp.<pid>` (mode `0600`) and publishes with one atomic `renameSync`, leaving any existing index intact if a build fails. At runtime, `Store` opens `index.sqlite` read-only, never touches the filesystem during `grimoire_get`, and reopens automatically when `dev:ino:size:mtimeNs` changes.
+
+Symlinked directories and symbolic `SKILL.md` files are skipped; non-UTF-8 supporting files are omitted from `skill_files` and manifests. `npm --prefix mcps/grimoire test` enforces retrieval floors (`test/eval.test.ts`: fixture `hit@5 == 1.0`, `hack-skills` `hit@5 >= 0.85` / `MRR >= 0.75`, cross-pack held-out `useful@5 >= 0.85` / `direct@5 >= 0.80`) and keeps every first-party `grimoire_get` payload `<= 11,500` bytes.

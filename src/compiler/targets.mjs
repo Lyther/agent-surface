@@ -1391,7 +1391,7 @@ export function adapterMcpConfigs(adapter) {
   return adapter.mcpConfig ? [adapter.mcpConfig] : [];
 }
 
-export async function antigravityCliStaticOutputs(catalog, _context) {
+export async function antigravityCliStaticOutputs() {
   const rules = await readRules();
   return [
     {
@@ -1416,8 +1416,6 @@ export async function antigravityCliStaticOutputs(catalog, _context) {
         "Generated plugin package for Antigravity CLI.",
         "",
         "Validate and register with `agy plugin validate ~/.gemini/antigravity-cli/plugins/agent-surface`, then `agy plugin install ~/.gemini/antigravity-cli/plugins/agent-surface`.",
-        "",
-        `Packaged skills: ${catalog.skills.length}`,
         "",
       ].join("\n"),
     },

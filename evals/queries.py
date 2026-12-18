@@ -4,7 +4,7 @@ The queries come from a JSON file the lab does not author: a list of
 `{"id", "class", "skill", "split", "text"}`. Every query runs through the shared `scenarios/trigger` template, whose
 `instruction.md` has one `{query}` slot, on the fixture workspace described in the README.
 
-`python -m evals.queries check|select` applies the query selection checks in `docs/contracts/skill-evaluation.md` to externally authored candidates (see the
+`python -m evals.queries check|select` applies the query selection checks in `evals/README.md` to externally authored candidates (see the
 README). Word tokenization, used by the five-word-run check: lowercase the text, then take every maximal run of ASCII letters and digits, so
 hyphens, apostrophes and punctuation separate words ("don't" is `don`, `t`). Text with no such run has no words.
 """
@@ -51,7 +51,7 @@ def ledger_fields(query: dict) -> dict:
     return {"query_id": query["id"], "query_class": query["class"], "target_skill": query["skill"], "split": query["split"]}
 
 
-# Selection parameters from docs/contracts/skill-evaluation.md: seed, queries kept per (skill, class), and dev split size.
+# Selection parameters from evals/README.md: seed, queries kept per (skill, class), and dev split size.
 SEED = 20261121
 PER_CLASS = 10
 DEV_PER_CLASS = 6

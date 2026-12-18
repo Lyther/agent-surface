@@ -1,6 +1,6 @@
 // grimoire MCP — FROZEN tool contract (v2.1.0). Source of truth for tool I/O, DTOs,
 // the error model, limits, and the id grammar. Pure: imports only zod, no storage/transport.
-// See mcps/grimoire/api-contract.md (this file is its machine-readable mirror).
+// See mcps/grimoire/README.md for human-readable tool and limit notes.
 import { z } from "zod";
 
 export const CONTRACT_VERSION = "2.1.0";

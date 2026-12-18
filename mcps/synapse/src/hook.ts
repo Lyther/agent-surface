@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { SystemClock } from "./clock.js";
-import { LIMITS, utf8Bytes } from "./constants.js";
+import { LIMITS, sliceUtf16, utf8Bytes } from "./constants.js";
 import { canonicalRoot, hashKey, projectKey } from "./namespace.js";
 import { Store, type UnseenRecord } from "./store.js";
 
@@ -84,7 +84,7 @@ export function runHook(raw: string, env: NodeJS.ProcessEnv = process.env): stri
       take: (r) => {
         // A record too long for what is left is cut to a snippet; its id lets memory_get expand it.
         const whole = line(r, r.content);
-        const cut = r.content.length > LIMITS.SNIPPET_CHARS ? line(r, `${r.content.slice(0, LIMITS.SNIPPET_CHARS)}… (memory_get for the rest)`) : whole;
+        const cut = r.content.length > LIMITS.SNIPPET_CHARS ? line(r, `${sliceUtf16(r.content, LIMITS.SNIPPET_CHARS)}… (memory_get for the rest)`) : whole;
         const text = bytes + utf8Bytes(whole) + 1 <= LIMITS.MAXBYTES_DEFAULT ? whole : cut;
         if (lines.length > 0 && bytes + utf8Bytes(text) + 1 > LIMITS.MAXBYTES_DEFAULT) return false;
         lines.push(text);

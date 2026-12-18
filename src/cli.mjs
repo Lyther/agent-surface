@@ -6,11 +6,11 @@ import { check, checkCommands, checkGenerated, checkRules, checkSkills, commandP
 import { commandPhaseFromName, readCommands } from "./compiler/commands.mjs";
 import { directDirectories, files } from "./compiler/fs-tree.mjs";
 import { build, install } from "./compiler/install.mjs";
-import { root } from "./compiler/registry.mjs";
+import { readOptionalServices, root } from "./compiler/registry.mjs";
 import { readSkills } from "./compiler/skills.mjs";
 import { checkIgnores, checkSubagents } from "./compiler/source-primitives.mjs";
 import { commandRelativeOutput, skillRelativeOutput, targets } from "./compiler/targets.mjs";
-import { argValue, fail, helpRequested, rejectUnknownArgs } from "./compiler/util.mjs";
+import { argValue, fail, hasSwitch, helpRequested, rejectUnknownArgs } from "./compiler/util.mjs";
 import { workflow } from "./compiler/workflow.mjs";
 
 // Declared subcommands and flags for strict CLI argument validation.
@@ -124,7 +124,7 @@ Usage:
   agent-surface check ignores
   agent-surface check subagents
   agent-surface build --target <target|all> [--dry-run]
-  agent-surface install --target <target>[,<target>...] [--runtime <runtime>[,<runtime>...]] [--category <category>[,<category>...]] [--scope project|user] [--dest <path>] [--allow-scope-root] [--dry-run]
+  agent-surface install --target <target>[,<target>...] [--runtime <runtime>[,<runtime>...]] [--category <category>[,<category>...]] [--categories <category>[,<category>...]] [--service <id>[,<id>...]] [--scope project|user] [--dest <path>] [--agent <name>] [--credentials-file <path>] [--allow-scope-root] [--dry-run] [--no-mcps] [-y]
   agent-surface workflow init --run <run_id>
   agent-surface workflow doctor --run <run_id>
   agent-surface workflow apply --role <role> --run <run_id> --artifact <path>
@@ -139,7 +139,7 @@ async function inventory() {
     // Count skill directories via readSkills() so companion files under skills/ are excluded.
     skills: (await readSkills()).length,
     subagents: (await files("subagents", [".md"])).length,
-    mcps: (await files("mcps", [".json", ".toml", ".yaml", ".yml"])).length,
+    mcps: Object.values((await readOptionalServices()).services).filter((service) => service.kind === "mcp").length,
     ignores: (await files("ignores", [".ignore", ".gitignore", ".clineignore", ".md", ".txt"])).length,
     external: (await directDirectories(path.join(root, "external"))).length,
     schemas: (await files(path.join("src", "schemas"), [".json"])).length,
@@ -152,7 +152,7 @@ async function inventory() {
 
 async function commandsList(args) {
   const phase = argValue(args, "--phase");
-  const asJson = args.includes("--json");
+  const asJson = hasSwitch(args, "--json");
   if (phase && !commandPhases.has(phase)) fail(`unsupported command phase: ${phase}`);
 
   let commands = await exportableCommands();
@@ -174,7 +174,7 @@ async function commandsList(args) {
 
 async function skillsList(args) {
   const phase = argValue(args, "--phase");
-  const asJson = args.includes("--json");
+  const asJson = hasSwitch(args, "--json");
   if (phase && !commandPhases.has(phase)) fail(`unsupported skill phase: ${phase}`);
 
   let { skills } = await exportableCatalog();

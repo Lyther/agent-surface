@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { SystemClock } from "../src/clock.js";
 import { LIMITS } from "../src/contract.js";
 import { HEADER, readUtf8Stream, runHook } from "../src/hook.js";
+import { decId } from "../src/model.js";
 import { hashKey, projectKey } from "../src/namespace.js";
 import { Store } from "../src/store.js";
 import { HOOK_JS } from "./helpers.js";
@@ -300,12 +301,20 @@ test("global-to-project cursor handoff delivers each global record once even und
       await delay(50);
       const evt = t.event("codex-shell");
       globalHolder.prepare("UPDATE hook_cursors SET global_after=?, updated_at=? WHERE receiver=?")
-        .run(gPending, Date.now(), evt.session_id);
+        .run(decId(gPending).rowid, Date.now(), evt.session_id);
       globalHolder.exec("COMMIT");
 
       const done = await closed;
       const ctx = contextOf({ status: done.status, stdout, stderr });
       assert.deepEqual(deliveredIds(ctx), [p1], "Hook B must wait for Hook A's global commit and never re-deliver the global record");
+      assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
+
+      const gAfter = t.write("global after handoff", true);
+      assert.deepEqual(
+        deliveredIds(contextOf(t.hook(t.event("codex-shell")))),
+        [gAfter],
+        "F021: migrated raw global_after rowid must deliver subsequent global records exactly once",
+      );
       assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
     } finally {
       globalHolder.close();
@@ -364,4 +373,18 @@ test("hook stdin preserves multibyte UTF-8 characters split across chunk boundar
     store.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("hook snippet truncation does not split UTF-16 surrogate pairs on stdout JSON", () => {
+  const t = setup();
+  try {
+    t.write("baseline", false);
+    assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
+    const payload = "a".repeat(239) + "🚀" + "x".repeat(9000);
+    t.write(payload, false);
+    const out = t.hook(t.event("codex-shell"));
+    assert.equal(out.status, 0, out.stderr);
+    assert.doesNotMatch(out.stdout, /\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f][0-9a-f]{2})/i, "hook JSON output must contain valid UTF-8 with no lone surrogates");
+    assert.match(contextOf(out), /\(memory_get for the rest\)/);
+  } finally { t.cleanup(); }
 });

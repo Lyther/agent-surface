@@ -9,14 +9,14 @@ import path from "node:path";
 import process from "node:process";
 import { localCommandOverlays, readCommands } from "./commands.mjs";
 import { approximateTokens } from "./format.mjs";
-import { directDirectories, files } from "./fs-tree.mjs";
+import { files } from "./fs-tree.mjs";
 import { readFileIfExists } from "./io.mjs";
 import { gitIgnoredPaths, gitStagedGitlinkMap, gitSubmoduleStatusMap } from "./proc.mjs";
 import { readAssetCategories, readOptionalServices, readSourceKinds, relative, root } from "./registry.mjs";
 import { vsCodeUserRoot, zedInstructionPath } from "./roots.mjs";
 import { readRules } from "./rules.mjs";
 import { localSkillOverlays, readPackSkills, readSkills } from "./skills.mjs";
-import { readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
+import { ignoreValidationErrors, readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
 import { generatedOutputMinimums, producerEmitsFor, ruleFileName, sourceKindPolicy, targetOutputs, targetProducers, targets } from "./targets.mjs";
 import { argValue, exists, fail, isSafeTargetName } from "./util.mjs";
 
@@ -133,20 +133,20 @@ export async function check() {
   }
 
   for (const name of banned) {
-    if (await exists(path.join(root, "docs", "adapters", name))) {
-      errors.push(`out-of-scope adapter exists: ${name}`);
+    if (Object.hasOwn(targets, name)) {
+      errors.push(`out-of-scope CLI adapter exists: ${name}`);
     }
   }
 
-  for (const dir of await directDirectories(path.join(root, "docs", "adapters"))) {
-    const name = path.basename(dir);
-    if (banned.has(name)) errors.push(`out-of-scope adapter exists: ${name}`);
-    if (!Object.hasOwn(targetsConfig.in_scope, name)) errors.push(`adapter missing from registry: ${name}`);
+  const targetsDocPath = path.join(root, "docs", "targets.md");
+  const targetsDoc = await exists(targetsDocPath) ? await readFile(targetsDocPath, "utf8") : null;
+  if (targetsDoc === null) {
+    errors.push("missing docs/targets.md");
   }
 
   for (const name of Object.keys(targetsConfig.in_scope)) {
-    if (!(await exists(path.join(root, "docs", "adapters", name)))) {
-      errors.push(`registry target missing adapter directory: ${name}`);
+    if (targetsDoc !== null && !targetsDoc.includes(`| \`${name}\``)) {
+      errors.push(`docs/targets.md missing registry target: ${name}`);
     }
     const implemented = Object.hasOwn(targets, name);
     if (targetsConfig.in_scope[name].build_supported && !implemented) {
@@ -187,7 +187,9 @@ export async function check() {
   await checkExternalServicePins(errors);
   await checkServedBy(errors);
   errors.push(...await subagentValidationErrors());
+  errors.push(...await ignoreValidationErrors(targets));
   const packSkills = await readPackSkills();
+  const packOnlyNames = new Set(packSkills.map((skill) => skill.name));
   checkCommandMetadata(commands, errors);
   checkSkillMetadata(skills, errors);
   checkSkillMetadata(packSkills, errors);
@@ -199,8 +201,16 @@ export async function check() {
     procedureNames.add(procedure.name);
   }
   collectCommandReferenceFindings([...skills, ...commands, ...packSkills], errors, {
-    packOnlyNames: new Set(packSkills.map((skill) => skill.name)),
+    packOnlyNames,
   });
+  const warnings = [];
+  for (const rule of await readRules()) {
+    collectRuleReferenceFindings(rule, procedureNames, errors, warnings, { packOnlyNames });
+  }
+
+  if (warnings.length > 0) {
+    for (const warning of warnings) console.warn(`WARN: ${warning}`);
+  }
 
   if (errors.length > 0) {
     for (const error of errors) console.error(`ERROR: ${error}`);
@@ -885,9 +895,10 @@ export function validateGeneratedTarget(target, outputs) {
   const developmentRule = "code";
 
   if (outputs.length === 0) errors.push("no outputs generated");
+  const posixSource = (output) => output.source.replaceAll("\\", "/");
   // Full-catalog (non-buildOnly) targets must distribute optional external skill packs.
   for (const optionalPack of targets[target]?.buildOnly ? [] : ["external/archify/"]) {
-    if (!outputs.some((output) => output.source.startsWith(optionalPack))) {
+    if (!outputs.some((output) => posixSource(output).startsWith(optionalPack))) {
       errors.push(`optional skill pack is not distributed: ${optionalPack}`);
     }
   }
@@ -932,7 +943,7 @@ export function validateGeneratedTarget(target, outputs) {
     requireContains(path.join(".grok", "agents", "explorer.md"), /^---\nname: explorer\ndescription: "[^"]+"\n---\n/);
   } else if (target === "dsh") {
     requireContains(path.join(".dsh", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\n/);
-    if (outputs.some((output) => output.source.startsWith("commands/"))) {
+    if (outputs.some((output) => posixSource(output).startsWith("commands/"))) {
       errors.push("DSH must not emit unstable command/profile surfaces");
     }
   } else if (target === "pi") {

@@ -34,7 +34,7 @@ from evals.endreason import attempt_end
 from evals.gateway import CLAUDE_MODEL, GATEWAY_HOSTS, KEY_ENV, NO_PROXY_ENV, URL_ENV, gateway_url, no_proxy
 from evals.images import task_image, write_task
 from evals.queries import TEMPLATE as TRIGGER_TEMPLATE, ledger_fields, load_queries, unit_name
-from evals.scrub import Secret, load_known, parse_secrets, scan_receipt
+from evals.scrub import Secret, load_known, parse_secrets, quarantine, scan_receipt
 from evals.served import FIELDS as SERVED_FIELDS, compare as compare_served, identity as served_identity, ledger_value, probe_droid, probe_gateway
 
 HOSTS = {
@@ -73,7 +73,7 @@ class Unit:
 
 
 def limits(args, unit: Unit) -> dict:
-    """Container caps and the agent timeout of a unit: the run's override when given (see docs/contracts/skill-evaluation.md), else what the task declares.
+    """Container caps and the agent timeout of a unit: the run's override when given (see evals/README.md), else what the task declares.
 
     The environment is read by Harbor's own model, so a benchmark task's `memory = "2G"` means the megabytes Harbor would give it.
     """
@@ -300,13 +300,24 @@ def finish_attempt(cell: tuple, image: dict, arm: dict, started: str, exit_code:
     scenario, host, profile, rep = cell
     name = attempt_name(cell, attempt_no)
     receipts = [out / "jobs" / name, out / "logs" / f"{name}.log", out / "tasks" / name]
-    scans = [scan_receipt(path, secrets, out / "quarantine", known) for path in receipts if path.exists()]
+    scan_error: str | None = None
+    scans = []
+    try:
+        scans = [scan_receipt(path, secrets, out / "quarantine", known) for path in receipts if path.exists()]
+    except OSError as error:
+        scan_error = type(error).__name__
+        for path in receipts:
+            if path.exists():
+                quarantine(path, out / "quarantine")
     hits = [hit for found, _ in scans for hit in found]
     echoes = [hit for _, found in scans for hit in found]
-    if hits:
+    if hits or scan_error is not None:
         identity = {k: v for k, v in (extra or {}).items() if k in QUARANTINE_IDENTITY_KEYS and v is not None}
+        hit_names = sorted({hit.name for hit in hits}) if hits else ["UNREADABLE_RECEIPT"]
         row = {"scenario": scenario, "profile": profile, "host": host, "rep": rep, "status": "quarantined", "attempt_no": attempt_no,
-               "hits": len(hits), "hit_names": sorted({hit.name for hit in hits}), "ended": now(), **identity}
+               "hits": len(hits), "hit_names": hit_names, "ended": now(), **identity}
+        if scan_error is not None:
+            row["scan_error"] = scan_error
     else:
         row = ledger_row(scenario, host, profile, rep, image, arm, started, exit_code, out / "jobs" / name, (extra or {}).get("target_skill"))
         row["attempt_no"] = attempt_no
@@ -316,7 +327,7 @@ def finish_attempt(cell: tuple, image: dict, arm: dict, started: str, exit_code:
         row.update(extra or {})
     with ledger.open("a") as f:
         f.write(json.dumps(row) + "\n")
-    return bool(hits)
+    return bool(hits or scan_error is not None)
 
 
 async def attempt(cell: tuple, attempt_no: int, args, images: dict, arms: dict, keys: dict[str, str]) -> tuple[str, int, float]:
@@ -520,7 +531,7 @@ def seed_spend(gate: SpendGate, host: str, rows: list[dict]) -> None:
             gate.charge(spend_reading(host, row))
 
 
-# Per-host stop thresholds (see docs/contracts/skill-evaluation.md): stop after two consecutive identical setup failures (separating deterministic
+# Per-host stop thresholds (see evals/README.md): stop after two consecutive identical setup failures (separating deterministic
 # arm-extraction faults from one-offs) or three consecutive identical agent-end failures. A benchmark run exempts the agent timeout cap
 # (`--timeouts-are-outcomes`): there each task declares its own limit, and reaching it is a task outcome rather than a harness fault.
 SETUP_FAILURES_TO_STOP = 2
@@ -617,6 +628,9 @@ async def main(args) -> None:
         HOSTS[host] = {**HOSTS[host], "model": model}
     args.units = make_units(args.scenario, load_queries(args.queries) if args.queries else [])
     ledger = args.out / "ledger.jsonl"
+    prior_rows = list(map(json.loads, ledger.read_text().splitlines() if ledger.exists() else []))
+    if any(row.get("status") == "quarantined" for row in prior_rows):
+        sys.exit("cohort is quarantined; refusing to resume")
     hosts = args.hosts.split(",")
     validate_task_images(args.units, hosts)
     cohort_file = args.out / COHORT_FILE
@@ -625,11 +639,10 @@ async def main(args) -> None:
     kept = {host: found["start"] for host, found in prior.get("served_model", {}).items() if served_identity(found["start"]) is not None}
     args.served_start = {**await asyncio.to_thread(probe_hosts, [h for h in hosts if h not in kept], images, keys), **kept}
     unnamed = [h for h in hosts if HOST_KEY[h] in keys and h in GATEWAY_HOSTS and served_identity(args.served_start[h]) is None]
-    if unnamed:  # fail closed if a gateway host's served model cannot be identified (see docs/contracts/skill-evaluation.md)
+    if unnamed:  # fail closed if a gateway host's served model cannot be identified (see evals/README.md)
         sys.exit("; ".join(f"served-model probe of {h} named no model: {args.served_start[h].get('reason')}" for h in unnamed))
     write_cohort(args, cohort_metadata(prior, args.prereg, hosts, args.served_start, None))
     known = load_known(args.input_fingerprints) if args.input_fingerprints else frozenset()
-    prior_rows = list(map(json.loads, ledger.read_text().splitlines() if ledger.exists() else []))
     history: dict[tuple, list[dict]] = {}
     for row in prior_rows:
         history.setdefault((row["scenario"], row["host"], row["profile"], row["rep"]), []).append(row)
@@ -700,7 +713,10 @@ async def main(args) -> None:
         if not found["poolable"]:
             print(f"{host}: not poolable: {found['why']}", file=sys.stderr)
     if stopped:
-        sys.exit("receipt scan found a credential: attempt quarantined, cohort stopped (see ledger and out/quarantine)")
+        final_rows = [json.loads(line) for line in ledger.read_text().splitlines()] if ledger.exists() else []
+        had_hits = any(row.get("status") == "quarantined" and row.get("hits", 0) > 0 for row in final_rows)
+        reason = "receipt scan found a credential" if had_hits else "receipt scan failed on unreadable receipt"
+        sys.exit(f"{reason}: attempt quarantined, cohort stopped (see ledger and out/quarantine)")
 
 
 if __name__ == "__main__":

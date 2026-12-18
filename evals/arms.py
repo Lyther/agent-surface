@@ -209,7 +209,7 @@ def keep_rules_document(home: Path, host: str) -> None:
 
 
 # Operator steps the installer documents but never does. Claude Code loads the rules document through an import
-# in ~/.claude/CLAUDE.md, which stays the operator's file (docs/adapters/claude-code/README.md); the operator's real
+# in ~/.claude/CLAUDE.md, which stays the operator's file (docs/targets.md); the operator's real
 # profile has the line, so every Claude Code arm gets exactly it. The other hosts write their own instruction files.
 OPERATOR_FILES = {"claude-code": (".claude/CLAUDE.md", "@agent-surface/rules.md\n")}
 

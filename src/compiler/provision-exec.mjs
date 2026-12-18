@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { launchSpec } from "./mcp-env-launch.mjs";
+import { launchSpec, withRuntimePath } from "./mcp-env-launch.mjs";
 import { launchNameOf, PLATFORM, provisioningActions, provisioningStatus, whichSync } from "./provision.mjs";
 
 // Resolve a recipe's command to an absolute path when a prerequisite installed earlier in this run
@@ -101,7 +101,10 @@ export function runProvisioning(serviceEntries, options = {}) {
       // links) cannot be spawned directly — Node refuses .cmd/.bat without a shell. Route it
       // through cmd.exe with per-token quoting, the same way the MCP launcher does.
       const spec = launchSpec(command, action.run.slice(1), platform);
-      result = spawnFn(spec.file, spec.args, { stdio: "inherit", cwd, env, ...spec.options });
+      const spawnEnv = !whichSync("node", detectOptions) && action.cwd === "repo"
+        ? withRuntimePath(env, process.execPath, platform)
+        : env;
+      result = spawnFn(spec.file, spec.args, { stdio: "inherit", cwd, env: spawnEnv, ...spec.options });
     } catch (error) {
       result = { status: null, error };
     }

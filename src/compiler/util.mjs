@@ -4,9 +4,12 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
-// True if `file` is a safe repo-relative path (no absolute, no `..` traversal).
+// True if `file` is a safe repo-relative path (no POSIX/Windows absolute, no `..` traversal).
 export function isSafeRelativePath(file) {
-  return file !== "" && !path.isAbsolute(file) && !file.split(/[\\/]+/).includes("..");
+  return file !== ""
+    && !path.posix.isAbsolute(file)
+    && !path.win32.isAbsolute(file)
+    && !file.split(/[\\/]+/).includes("..");
 }
 
 export function fail(message) {
@@ -28,14 +31,24 @@ export async function exists(file) {
   }
 }
 
+const DEFAULT_VALUE_OPTIONS = [
+  "--phase", "--target", "--runtime", "--category", "--categories", "--service",
+  "--scope", "--dest", "--agent", "--credentials-file",
+  "--run", "--role", "--artifact", "--state",
+];
+
 // Tokenize raw argv into ordered flag/value and positional tokens.
-function givenArgs(args, { values = [] }) {
+function givenArgs(args, { values = DEFAULT_VALUE_OPTIONS } = {}) {
   const given = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (values.includes(arg)) {
-      given.push({ kind: "option", arg }, { kind: "value", arg: args[index + 1], of: arg });
-      index += 1;
+      if (index + 1 >= args.length) {
+        given.push({ kind: "option", arg, missingValue: true });
+      } else {
+        given.push({ kind: "option", arg }, { kind: "value", arg: args[index + 1], of: arg });
+        index += 1;
+      }
     } else {
       given.push({ kind: arg.startsWith("-") ? "option" : "word", arg });
     }
@@ -47,12 +60,16 @@ export function helpRequested(args, spec = {}) {
   return givenArgs(args, spec).some(({ kind, arg }) => kind === "option" && (arg === "--help" || arg === "-h"));
 }
 
+export function hasSwitch(args, name, spec = {}) {
+  return givenArgs(args, spec).some(({ kind, arg }) => kind === "option" && arg === name);
+}
+
 // Validate parsed tokens against a command's allowed options and arity.
 export function rejectUnknownArgs(command, args, spec = {}) {
   const { values = [], switches = [], lists = [] } = spec;
   const given = givenArgs(args, spec);
   const seen = new Set();
-  for (const [index, { kind, arg }] of given.entries()) {
+  for (const [index, { kind, arg, missingValue }] of given.entries()) {
     if (kind === "word") {
       const flag = given[index - 1]?.kind === "value" ? given[index - 1].of : null;
       const hint = lists.includes(flag) ? `; ${flag} takes a comma-separated list` : "";
@@ -63,24 +80,21 @@ export function rejectUnknownArgs(command, args, spec = {}) {
       const known = [...values, ...switches];
       fail(`unknown option for ${command}: ${arg}; ${known.length > 0 ? `it accepts ${known.join(", ")}` : "it takes no options"}`);
     }
+    if (missingValue) fail(`missing value for ${arg}`);
     if (seen.has(arg) && !lists.includes(arg)) fail(`${arg} is given twice; ${command} reads one value`);
     seen.add(arg);
   }
 }
 
-export function argValue(args, name) {
-  const index = args.indexOf(name);
-  if (index === -1) return null;
-  return args[index + 1] ?? fail(`missing value for ${name}`);
+export function argValue(args, name, spec = {}) {
+  return argValues(args, name, spec)[0] ?? null;
 }
 
-export function argValues(args, name) {
+export function argValues(args, name, spec = {}) {
   const values = [];
-  for (let index = 0; index < args.length; index += 1) {
-    if (args[index] !== name) continue;
-    const value = args[index + 1] ?? fail(`missing value for ${name}`);
-    values.push(value);
-    index += 1;
+  for (const token of givenArgs(args, spec)) {
+    if (token.kind === "option" && token.arg === name && token.missingValue) fail(`missing value for ${name}`);
+    if (token.kind === "value" && token.of === name) values.push(token.arg);
   }
   return values;
 }
