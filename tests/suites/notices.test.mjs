@@ -106,15 +106,20 @@ try {
   // it, a home-root install does not.
   const codexUserDest = run(["install", "--target", "codex", "--scope", "user", "--dest", path.join(scratch, "cx-user"), "--category", "development", "--no-mcps", "--dry-run"]);
   assert.match(codexUserDest, /^ {2}SHARED_SKILL_ROOT_MANUAL_UNQUALIFIED \(compatibility; skills\)$/m);
+  const scratchHomeEnv = (h) => {
+    const next = { ...process.env, HOME: h };
+    delete next.GRIMOIRE_DIR;
+    return next;
+  };
   const codexHome = run(["install", "--target", "codex", "--scope", "user", "--category", "development", "--no-mcps", "--dry-run"], {
-    env: { ...process.env, HOME: home },
+    env: scratchHomeEnv(home),
   });
   assert.doesNotMatch(codexHome, /SHARED_SKILL_ROOT_MANUAL_UNQUALIFIED/, "a home-root install is outside the notice");
 
   // A live install prints notices before its first write and writes none into native files.
   const liveRoot = path.join(scratch, "live");
   const live = run(["install", "--target", "dsh", "--scope", "user", "--dest", liveRoot, "--category", "development"], {
-    env: { ...process.env, HOME: home },
+    env: scratchHomeEnv(home),
   });
   assert.match(live, /DSH_REQUALIFY_AFTER_SECURITY_UPDATE \(security; target\)/);
   assert.ok(live.indexOf("DSH_REQUALIFY_AFTER_SECURITY_UPDATE") < live.indexOf("installed:"), "notices print before the apply phase");
@@ -130,7 +135,7 @@ try {
     // none while a first-party prerequisite is missing, so this home holds the launchers.
     const gooseHome = path.join(scratch, "goose-home");
     writeFirstPartyLaunchers(gooseHome);
-    const gooseEnv = { ...process.env, HOME: gooseHome };
+    const gooseEnv = scratchHomeEnv(gooseHome);
     delete gooseEnv.XDG_CONFIG_HOME;
     const gooseWritten = run(["install", "--target", "goose", "--scope", "user", "--dest", gooseDest, "--dry-run"], {
       env: { ...gooseEnv, XDG_CONFIG_HOME: path.join(gooseDest, ".config") },
@@ -143,7 +148,7 @@ try {
   }
 
   // The OpenCode notices follow the environment too, and only for the user root.
-  const opencodeEnv = { ...process.env, HOME: home };
+  const opencodeEnv = scratchHomeEnv(home);
   delete opencodeEnv.XDG_CONFIG_HOME;
   delete opencodeEnv.OPENCODE_CONFIG_DIR;
   const opencodeUser = run(["install", "--target", "opencode", "--scope", "user", "--dest", path.join(scratch, "opencode"), "--dry-run"], {

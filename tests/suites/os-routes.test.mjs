@@ -17,6 +17,7 @@ const home = path.join(scratch, "home");
 mkdirSync(home);
 writeFirstPartyLaunchers(home);
 const env = { ...process.env, HOME: home, USERPROFILE: home };
+delete env.GRIMOIRE_DIR;
 const windows = process.platform === "win32";
 
 function escapeRegExp(text) {

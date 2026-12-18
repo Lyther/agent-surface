@@ -32,13 +32,28 @@ function resolveActionCommand(command, status, options) {
 // a runtime shared by several selected services (e.g. Node) is installed once, in dependency order
 // (registry order is preserved: tools/runtimes before the binary that needs them).
 export function dedupeActions(actions) {
-  const seen = new Set();
+  const byKey = new Map();
   const deduped = [];
   for (const action of actions) {
     const key = JSON.stringify([action.run, action.cwd ?? null]);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(action);
+    const required = action.optional !== true;
+    let entry = byKey.get(key);
+    if (!entry) {
+      entry = {
+        ...action,
+        optional: !required,
+        requiredServices: required && action.service ? [action.service] : [],
+      };
+      byKey.set(key, entry);
+      deduped.push(entry);
+      continue;
+    }
+    if (required) {
+      entry.optional = false;
+      if (action.service && !entry.requiredServices.includes(action.service)) {
+        entry.requiredServices.push(action.service);
+      }
+    }
   }
   return deduped;
 }
@@ -69,6 +84,25 @@ export function provisioningDecision({ actions, blockers = [], interactive, auth
   return { kind: "proceed", unprovisionable };
 }
 
+// Normalize relative directory overrides (e.g. GRIMOIRE_DIR=./.cache/skills) against the caller's
+// working directory before spawning recipes that run inside repoRoot, so detection and recipe
+// execution agree on the same directory without mutating the caller's environment object.
+function withResolvedDirEnvs(env, serviceEntries, callerCwd) {
+  let next = env;
+  for (const [, service] of serviceEntries) {
+    for (const prereq of service.provisioning?.prerequisites ?? []) {
+      const key = prereq.detect?.dir_env;
+      if (!key || env[key] === undefined) continue;
+      const resolved = path.resolve(callerCwd, env[key]);
+      if (resolved !== env[key]) {
+        if (next === env) next = { ...env };
+        next[key] = resolved;
+      }
+    }
+  }
+  return next;
+}
+
 // Run the missing prerequisites' recipes (deduped), then re-detect so readiness reflects the real
 // filesystem. Returns per-run results plus the set of service ids whose required prerequisites are
 // still unsatisfied afterward. `spawnFn` is injected in tests; recipes inherit stdio in production so
@@ -77,16 +111,19 @@ export function provisioningDecision({ actions, blockers = [], interactive, auth
 export function runProvisioning(serviceEntries, options = {}) {
   const {
     platform = PLATFORM, env = process.env, homedir = os.homedir(),
+    cwd: callerCwd = process.cwd(),
     spawnFn = spawnSync, repoRoot = process.cwd(), onLog = () => {},
     skipServices = new Set(),
   } = options;
-  const detectOptions = { platform, env, homedir };
+  const detectOptions = { platform, env, homedir, cwd: callerCwd };
+  const recipeBaseEnv = withResolvedDirEnvs(env, serviceEntries, callerCwd);
   const before = provisioningStatus(serviceEntries, detectOptions);
   // Do not install anything for a service that cannot be completed here anyway (one of its
   // prerequisites has no recipe on this platform) — that would be a real side effect, e.g. a
   // machine-wide Node install, for a server the run is about to drop.
   const actions = dedupeActions(provisioningActions(before).filter((action) => !skipServices.has(action.service)));
   const ran = [];
+  const failed = new Set();
   for (const action of actions) {
     const cwd = action.cwd === "repo" ? repoRoot : undefined;
     // Re-detect before each step so a prerequisite installed by an earlier step (e.g. uv) resolves to
@@ -102,13 +139,17 @@ export function runProvisioning(serviceEntries, options = {}) {
       // through cmd.exe with per-token quoting, the same way the MCP launcher does.
       const spec = launchSpec(command, action.run.slice(1), platform);
       const spawnEnv = !whichSync("node", detectOptions) && action.cwd === "repo"
-        ? withRuntimePath(env, process.execPath, platform)
-        : env;
+        ? withRuntimePath(recipeBaseEnv, process.execPath, platform)
+        : recipeBaseEnv;
       result = spawnFn(spec.file, spec.args, { stdio: "inherit", cwd, env: spawnEnv, ...spec.options });
     } catch (error) {
       result = { status: null, error };
     }
     const ok = Boolean(result) && result.status === 0 && !result.error;
+    if (!ok) {
+      const owners = action.requiredServices ?? (!action.optional && action.service ? [action.service] : []);
+      for (const serviceId of owners) failed.add(serviceId);
+    }
     ran.push({
       run: action.run,
       source: action.source,
@@ -120,7 +161,6 @@ export function runProvisioning(serviceEntries, options = {}) {
     onLog(ok ? `provisioning: ok ${action.source}` : `provisioning: FAILED ${action.source} (${result?.error?.message ?? `exit ${result?.status}`})`);
   }
   const after = provisioningStatus(serviceEntries, detectOptions);
-  const failed = new Set();
   for (const service of after) {
     for (const prereq of service.prerequisites) {
       if (!prereq.satisfied && !prereq.optional) failed.add(service.id);

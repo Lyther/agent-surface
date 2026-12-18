@@ -10,7 +10,7 @@ import { root, writeFirstPartyLaunchers } from "../lib/helpers.mjs";
 // rule: Windows rejects an extensionless file, so a fixture written for it needs the .cmd names.
 {
   const services = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services;
-  const launcherIds = ["synapse-bridge", "synapse-hook", "grimoire-server"];
+  const launcherIds = ["synapse-bridge", "synapse-hook", "grimoire-server", "grimoire-index"];
   const prerequisites = Object.values(services).flatMap((service) => service.provisioning?.prerequisites ?? [])
     .filter((prereq) => launcherIds.includes(prereq.id));
   assert.equal(prerequisites.length, launcherIds.length);

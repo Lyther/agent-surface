@@ -112,6 +112,16 @@
               "linux": [{ "run": ["npm", "run", "install:grimoire"], "cwd": "repo", "source": "agent-surface repo build (mcps/grimoire/install.mjs)" }],
               "win32": [{ "run": ["npm", "run", "install:grimoire"], "cwd": "repo", "source": "agent-surface repo build (mcps/grimoire/install.mjs)" }]
             }
+          },
+          {
+            "id": "grimoire-index",
+            "kind": "tool",
+            "detect": { "files": ["~/.grimoire/index.sqlite"], "dir_env": "GRIMOIRE_DIR" },
+            "recipes": {
+              "darwin": [{ "run": ["npm", "run", "install:grimoire"], "cwd": "repo", "source": "agent-surface repo build (mcps/grimoire/install.mjs)" }],
+              "linux": [{ "run": ["npm", "run", "install:grimoire"], "cwd": "repo", "source": "agent-surface repo build (mcps/grimoire/install.mjs)" }],
+              "win32": [{ "run": ["npm", "run", "install:grimoire"], "cwd": "repo", "source": "agent-surface repo build (mcps/grimoire/install.mjs)" }]
+            }
           }
         ]
       }

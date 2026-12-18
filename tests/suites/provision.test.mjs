@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   detectPrerequisite, formatProvisioningPlan, isExecutableFile, launchNameOf, provisioningActions,
   provisioningStatus, satisfiesFloor, selectRecipe, unrecipedRequired, whichSync,
@@ -260,6 +261,76 @@ try {
     const plan = formatProvisioningPlan(status);
     assert.ok(plan.some((line) => /uv MISSING .* \[needs elevation\]/.test(line)), "plan shows the missing prerequisite, source, and elevation");
     assert.ok(plan.some((line) => /bin ok/.test(line)), "plan shows a satisfied prerequisite");
+  }
+
+  // ---- F030: detect.files checks regular non-executable artifacts (e.g. ~/.grimoire/index.sqlite) ----
+  {
+    const missingFile = detectPrerequisite({ id: "idx", kind: "tool", detect: { files: [path.join(dir, "absent.sqlite")] } }, { homedir: dir });
+    assert.equal(missingFile.satisfied, false, "absent file is not satisfied");
+    assert.equal(missingFile.resolvedFile, null);
+    assert.equal(missingFile.resolvedPath, null);
+
+    const dirAsFile = detectPrerequisite({ id: "idx", kind: "tool", detect: { files: [subdir] } }, { homedir: dir });
+    assert.equal(dirAsFile.satisfied, false, "directory does not satisfy detect.files");
+
+    const dataFile = path.join(dir, "index.sqlite");
+    writeFileSync(dataFile, "sqlite-bytes", { mode: 0o600 });
+    const presentFile = detectPrerequisite({ id: "idx", kind: "tool", detect: { files: ["~/index.sqlite"] } }, { homedir: dir });
+    assert.equal(presentFile.satisfied, true, "regular 0600 data file satisfies detect.files");
+    assert.equal(presentFile.resolvedFile, dataFile);
+    assert.equal(presentFile.resolvedPath, null, "non-executable data file never populates executable resolvedPath");
+    const planLines = formatProvisioningPlan([{ id: "grimoire", prerequisites: [presentFile] }]);
+    assert.match(planLines[0], /grimoire: idx ok \(.*index\.sqlite\)/);
+
+    // ---- F034: detect.dir_env overrides detect.files exclusively (matching mcps/grimoire GRIMOIRE_DIR) ----
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const registry = JSON.parse(readFileSync(path.join(repoRoot, "src", "registry", "optional-services.json"), "utf8"));
+    const grimoireIndexPrereq = registry.services.grimoire.provisioning.prerequisites.find((p) => p.id === "grimoire-index");
+    assert.equal(grimoireIndexPrereq.detect.dir_env, "GRIMOIRE_DIR", "grimoire-index declares GRIMOIRE_DIR override");
+
+    const defaultHome = path.join(dir, "f034-default-home");
+    const emptyHome = path.join(dir, "f034-empty-home");
+    const customDir = path.join(dir, "f034 custom index");
+    const missingCustomDir = path.join(dir, "f034 missing index");
+    mkdirSync(path.join(defaultHome, ".grimoire"), { recursive: true });
+    mkdirSync(emptyHome, { recursive: true });
+    mkdirSync(customDir, { recursive: true });
+    const defaultIndex = path.join(defaultHome, ".grimoire", "index.sqlite");
+    const customIndex = path.join(customDir, "index.sqlite");
+    writeFileSync(defaultIndex, "default-bytes", { mode: 0o600 });
+    writeFileSync(customIndex, "custom-bytes", { mode: 0o600 });
+
+    const defaultDetected = detectPrerequisite(grimoireIndexPrereq, { homedir: defaultHome, env: {} });
+    assert.equal(defaultDetected.satisfied, true, "unset GRIMOIRE_DIR checks ~/.grimoire/index.sqlite");
+    assert.equal(defaultDetected.resolvedFile, defaultIndex);
+    assert.equal(defaultDetected.resolvedPath, null);
+
+    const customDetected = detectPrerequisite(grimoireIndexPrereq, { homedir: emptyHome, env: { GRIMOIRE_DIR: customDir } });
+    assert.equal(customDetected.satisfied, true, "GRIMOIRE_DIR checks <GRIMOIRE_DIR>/index.sqlite without requiring ~/.grimoire");
+    assert.equal(customDetected.resolvedFile, customIndex);
+    assert.equal(customDetected.resolvedPath, null);
+
+    const missingOverride = detectPrerequisite(grimoireIndexPrereq, { homedir: defaultHome, env: { GRIMOIRE_DIR: missingCustomDir } });
+    assert.equal(missingOverride.satisfied, false, "existing ~/.grimoire/index.sqlite must not mask a missing GRIMOIRE_DIR override");
+    assert.equal(missingOverride.resolvedFile, null);
+
+    // Relative GRIMOIRE_DIR resolves against caller cwd (absolute resolvedFile), not process.cwd().
+    const callerDir = path.join(dir, "f034-caller");
+    const otherCallerDir = path.join(dir, "f034-other-caller");
+    const relCacheDir = path.join(callerDir, ".cache", "skills");
+    mkdirSync(relCacheDir, { recursive: true });
+    mkdirSync(otherCallerDir, { recursive: true });
+    const relIndex = path.join(relCacheDir, "index.sqlite");
+    writeFileSync(relIndex, "rel-bytes", { mode: 0o600 });
+
+    const relDetected = detectPrerequisite(grimoireIndexPrereq, { homedir: emptyHome, cwd: callerDir, env: { GRIMOIRE_DIR: "./.cache/skills" } });
+    assert.equal(relDetected.satisfied, true, "relative GRIMOIRE_DIR resolves against caller cwd");
+    assert.equal(relDetected.resolvedFile, relIndex, "resolvedFile is absolute under caller cwd");
+    assert.equal(relDetected.resolvedPath, null);
+
+    const relMissing = detectPrerequisite(grimoireIndexPrereq, { homedir: defaultHome, cwd: otherCallerDir, env: { GRIMOIRE_DIR: "./.cache/skills" } });
+    assert.equal(relMissing.satisfied, false, "relative GRIMOIRE_DIR absent in caller cwd is not masked by default ~/.grimoire");
+    assert.equal(relMissing.resolvedFile, null);
   }
 
 } finally {

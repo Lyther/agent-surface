@@ -5,7 +5,7 @@
 // the developer's machine.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -462,6 +462,157 @@ try {
       "warning: archify: optional runtime `node-missing` (>=20.12.0) not found or below version floor",
       "warning: archify: optional browser `google-chrome` not found (install Chrome or Chromium for browser/visual checks)",
     ]);
+  }
+
+  // ---- F030: failed required Grimoire recipe must exit 1, skip wiring, and recover on retry ----
+  // SUBSTITUTE_JUSTIFICATION
+  // - substitute: a temporary `npm` wrapper on PATH that emulates `install:synapse` succeeding and
+  //   `install:grimoire` writing its launcher shim before exiting 1 without writing index.sqlite
+  // - replaces: running `npm ci` inside mcps/grimoire during the offline test suite
+  // - necessity: the offline suite must stay hermetic without network/npm registry fetches
+  // - real-option: the real root CLI, real registry prerequisites, real planner/executor, and real
+  //   filesystem detection run unchanged
+  // - proof-limit: proves root installer gating, sibling preservation, and retry recovery on a
+  //   partial Grimoire install failure; does not build mcps/grimoire from source
+  // - real-proof: AGENT_SURFACE_LIVE_FIRST_PARTY=1 node tests/suites/live-first-party.test.mjs runs
+  //   the real unwritable-~/.grimoire failure and recovery with real npm ci + grimoire_search
+  if (process.platform !== "win32") {
+    const f030Home = path.join(dir, "f030-home");
+    const f030Dest = path.join(dir, "f030-dest");
+    const fakeNpmDir = path.join(dir, "f030-npm");
+    mkdirSync(f030Home, { recursive: true });
+    mkdirSync(f030Dest, { recursive: true });
+    mkdirSync(fakeNpmDir, { recursive: true });
+    writeFileSync(
+      path.join(fakeNpmDir, "npm"),
+      [
+        "#!/bin/sh",
+        'if [ "$1" = "run" ] && [ "$2" = "install:synapse" ]; then',
+        '  mkdir -p "$HOME/.local/bin"',
+        '  printf "#!/bin/sh\\n" > "$HOME/.local/bin/synapse-bridge"',
+        '  printf "#!/bin/sh\\n" > "$HOME/.local/bin/synapse-hook"',
+        '  chmod 755 "$HOME/.local/bin/synapse-bridge" "$HOME/.local/bin/synapse-hook"',
+        "  exit 0",
+        "fi",
+        'if [ "$1" = "run" ] && [ "$2" = "install:grimoire" ]; then',
+        '  mkdir -p "$HOME/.local/bin"',
+        '  printf "#!/bin/sh\\n" > "$HOME/.local/bin/grimoire-server"',
+        '  chmod 755 "$HOME/.local/bin/grimoire-server"',
+        '  if [ "${FAKE_GRIMOIRE_INDEX_FAIL:-0}" = "1" ]; then',
+        "    exit 1",
+        "  fi",
+        '  target_dir="${GRIMOIRE_DIR:-$HOME/.grimoire}"',
+        '  case "$target_dir" in',
+        '    /*) ;;',
+        '    *) echo "unnormalized relative GRIMOIRE_DIR=$target_dir" >&2; exit 2 ;;',
+        '  esac',
+        '  mkdir -p "$target_dir"',
+        '  : > "$target_dir/index.sqlite"',
+        "  exit 0",
+        "fi",
+        "exit 1",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    const f030Path = [fakeNpmDir, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter);
+    const runF030 = (failIndex) => {
+      const f030Env = { ...process.env, PATH: f030Path, HOME: f030Home, USERPROFILE: f030Home, FAKE_GRIMOIRE_INDEX_FAIL: failIndex ? "1" : "0" };
+      delete f030Env.GRIMOIRE_DIR;
+      return spawnSync(
+        process.execPath,
+        [cli, "install", "--target", "droid", "--dest", f030Dest, "--category", "mcps", "--service", "synapse", "--service", "grimoire", "-y"],
+        { encoding: "utf8", env: f030Env },
+      );
+    };
+    const cfgPath = path.join(f030Dest, ".factory", "mcp.json");
+
+    const failedRun = runF030(true);
+    assert.equal(failedRun.status, 1, `F030: partial Grimoire failure must exit 1:\n${failedRun.stdout}\n${failedRun.stderr}`);
+    assert.match(failedRun.stdout, /provisioning: FAILED agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/);
+    assert.match(failedRun.stdout, /provisioning: skipping config for grimoire/);
+    assert.ok(existsSync(path.join(f030Home, ".local", "bin", "grimoire-server")), "launcher exists after partial failure");
+    assert.ok(!existsSync(path.join(f030Home, ".grimoire", "index.sqlite")), "index is absent after partial failure");
+    const afterFailServers = JSON.parse(readFileSync(cfgPath, "utf8")).mcpServers;
+    assert.ok(Object.hasOwn(afterFailServers, "synapse"), "working sibling synapse is still wired");
+    assert.ok(!Object.hasOwn(afterFailServers, "grimoire"), "failed grimoire is not wired");
+
+    const retryRun = runF030(false);
+    assert.equal(retryRun.status, 0, `F030: retry after fixing index failure must succeed:\n${retryRun.stdout}\n${retryRun.stderr}`);
+    assert.match(retryRun.stdout, /grimoire: grimoire-server ok/);
+    assert.match(retryRun.stdout, /grimoire: grimoire-index MISSING/);
+    assert.match(retryRun.stdout, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/);
+    assert.doesNotMatch(retryRun.stdout, /provisioning: ok agent-surface repo build \(mcps\/synapse\/install\.mjs\)/, "already-provisioned synapse is not rebuilt on retry");
+    assert.ok(existsSync(path.join(f030Home, ".grimoire", "index.sqlite")), "retry built index.sqlite");
+    const afterRetryServers = JSON.parse(readFileSync(cfgPath, "utf8")).mcpServers;
+    assert.ok(Object.hasOwn(afterRetryServers, "synapse"));
+    assert.ok(Object.hasOwn(afterRetryServers, "grimoire"), "recovered grimoire is wired on retry");
+
+    // ---- F034: GRIMOIRE_DIR override is respected exclusively by grimoire-index detection ----
+    const f034Home = path.join(dir, "f034-home");
+    const f034Dest = path.join(dir, "f034-dest");
+    const customDir = path.join(dir, "f034 custom index");
+    const nextCustomDir = path.join(dir, "f034 next index");
+    mkdirSync(f034Home, { recursive: true });
+    mkdirSync(f034Dest, { recursive: true });
+    const runF034 = (grimoireDir) => {
+      const f034Env = { ...process.env, PATH: f030Path, HOME: f034Home, USERPROFILE: f034Home, GRIMOIRE_DIR: grimoireDir, FAKE_GRIMOIRE_INDEX_FAIL: "0" };
+      return spawnSync(
+        process.execPath,
+        [cli, "install", "--target", "droid", "--dest", f034Dest, "--category", "mcps", "--service", "grimoire", "-y"],
+        { encoding: "utf8", env: f034Env },
+      );
+    };
+    const f034CfgPath = path.join(f034Dest, ".factory", "mcp.json");
+
+    const customFirst = runF034(customDir);
+    assert.equal(customFirst.status, 0, `F034: fresh custom GRIMOIRE_DIR install must exit 0:\n${customFirst.stdout}\n${customFirst.stderr}`);
+    assert.match(customFirst.stdout, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/);
+    assert.ok(existsSync(path.join(customDir, "index.sqlite")), "fresh install writes <GRIMOIRE_DIR>/index.sqlite");
+    assert.ok(!existsSync(path.join(f034Home, ".grimoire", "index.sqlite")), "fresh custom install does not create default ~/.grimoire/index.sqlite");
+    assert.ok(Object.hasOwn(JSON.parse(readFileSync(f034CfgPath, "utf8")).mcpServers, "grimoire"), "custom GRIMOIRE_DIR install wires grimoire");
+
+    const customRepeat = runF034(customDir);
+    assert.equal(customRepeat.status, 0, `F034: repeat custom GRIMOIRE_DIR install must exit 0:\n${customRepeat.stdout}\n${customRepeat.stderr}`);
+    assert.ok(customRepeat.stdout.includes(`grimoire: grimoire-index ok (${path.join(customDir, "index.sqlite")})`), `repeat install reports custom index path:\n${customRepeat.stdout}`);
+    assert.doesNotMatch(customRepeat.stdout, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/, "repeat install reuses existing custom index without rebuilding");
+    assert.ok(Object.hasOwn(JSON.parse(readFileSync(f034CfgPath, "utf8")).mcpServers, "grimoire"), "repeat install keeps grimoire wired");
+
+    mkdirSync(path.join(f034Home, ".grimoire"), { recursive: true });
+    writeFileSync(path.join(f034Home, ".grimoire", "index.sqlite"), "unrelated-default");
+    const customSwitched = runF034(nextCustomDir);
+    assert.equal(customSwitched.status, 0, `F034: switched missing GRIMOIRE_DIR must rebuild and exit 0:\n${customSwitched.stdout}\n${customSwitched.stderr}`);
+    assert.match(customSwitched.stdout, /grimoire: grimoire-index MISSING/, "existing default index must not mask missing switched GRIMOIRE_DIR");
+    assert.match(customSwitched.stdout, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/, "switched missing GRIMOIRE_DIR triggers rebuild");
+    assert.ok(existsSync(path.join(nextCustomDir, "index.sqlite")), "switched GRIMOIRE_DIR index was built");
+
+    // Relative GRIMOIRE_DIR invoked from a caller cwd outside the repo root.
+    const f034RelHome = path.join(dir, "f034-rel-home");
+    const f034CallerDir = path.join(dir, "f034-rel-caller");
+    mkdirSync(f034RelHome, { recursive: true });
+    mkdirSync(f034CallerDir, { recursive: true });
+    const runF034Relative = () => {
+      const relEnv = { ...process.env, PATH: f030Path, HOME: f034RelHome, USERPROFILE: f034RelHome, GRIMOIRE_DIR: "./.cache/skills", FAKE_GRIMOIRE_INDEX_FAIL: "0" };
+      return spawnSync(
+        process.execPath,
+        [cli, "install", "--target", "droid", "--dest", f034CallerDir, "--category", "mcps", "--service", "grimoire", "-y"],
+        { encoding: "utf8", cwd: f034CallerDir, env: relEnv },
+      );
+    };
+    const relExpectedIndex = path.join(realpathSync(f034CallerDir), ".cache", "skills", "index.sqlite");
+    const relCfgPath = path.join(f034CallerDir, ".factory", "mcp.json");
+
+    const relFirst = runF034Relative();
+    assert.equal(relFirst.status, 0, `F034: relative GRIMOIRE_DIR fresh install must exit 0:\n${relFirst.stdout}\n${relFirst.stderr}`);
+    assert.match(relFirst.stdout, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/);
+    assert.ok(existsSync(relExpectedIndex), "relative GRIMOIRE_DIR writes index under caller cwd");
+    assert.ok(!existsSync(path.join(f034RelHome, ".grimoire", "index.sqlite")), "relative GRIMOIRE_DIR does not create default index");
+    assert.ok(Object.hasOwn(JSON.parse(readFileSync(relCfgPath, "utf8")).mcpServers, "grimoire"), "relative GRIMOIRE_DIR wires grimoire");
+
+    const relRepeat = runF034Relative();
+    assert.equal(relRepeat.status, 0, `F034: relative GRIMOIRE_DIR repeat install must exit 0:\n${relRepeat.stdout}\n${relRepeat.stderr}`);
+    assert.ok(relRepeat.stdout.includes(`grimoire: grimoire-index ok (${relExpectedIndex})`), `repeat install prints absolute caller index:\n${relRepeat.stdout}`);
+    assert.doesNotMatch(relRepeat.stdout, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/, "repeat relative install reuses caller index without rebuilding");
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });

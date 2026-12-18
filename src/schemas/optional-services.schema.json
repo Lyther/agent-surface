@@ -259,7 +259,7 @@
                     "detect": {
                       "type": "object",
                       "additionalProperties": false,
-                      "description": "Read-only presence check. `paths` are resolved for the launch command; `command` is looked up on PATH; `node` asserts a version floor.",
+                      "description": "Read-only presence check. `paths` resolves executables for launch commands; `files` checks regular non-executable data artifacts (such as SQLite indexes), with optional `dir_env` overriding the artifact's directory exclusively; `command` is looked up on PATH; `node` asserts a version floor.",
                       "properties": {
                         "paths": {
                           "type": "array",
@@ -268,6 +268,19 @@
                             "type": "string",
                             "minLength": 1
                           }
+                        },
+                        "files": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "dir_env": {
+                          "type": "string",
+                          "pattern": "^[A-Z][A-Z0-9_]*$",
+                          "description": "Environment variable overriding the directory for `files` checks; when defined in env, `<env[dir_env]>/<basename>` is checked exclusively."
                         },
                         "command": {
                           "type": "string",

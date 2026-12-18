@@ -32,6 +32,8 @@ const scratch = mkdtempSync(path.join(os.tmpdir(), "agent-surface-ownership-"));
 const home = path.join(scratch, "home");
 mkdirSync(home);
 const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
+delete env.GRIMOIRE_DIR;
+delete env.SYNAPSE_DB_DIR;
 
 // These installs wire the first-party MCP servers, whose binaries `npm run install:mcps` links into
 // ~/.local/bin (CI runs it before the suite). Link those real binaries into the scratch HOME so the
@@ -42,6 +44,11 @@ for (const name of ["grimoire-server", "synapse-bridge", "synapse-hook"]) {
   assert.ok(existsSync(path.join(operatorBin, name)), `${name} is missing; run npm run install:mcps first`);
   symlinkSync(path.join(operatorBin, name), path.join(home, ".local", "bin", name));
 }
+const operatorGrimoireDir = process.env.GRIMOIRE_DIR ?? path.join(os.homedir(), ".grimoire");
+const operatorGrimoireIndex = path.resolve(operatorGrimoireDir, "index.sqlite");
+assert.ok(existsSync(operatorGrimoireIndex), "grimoire index is missing; run npm run install:mcps first");
+mkdirSync(path.join(home, ".grimoire"), { recursive: true });
+symlinkSync(operatorGrimoireIndex, path.join(home, ".grimoire", "index.sqlite"));
 const devFeature = path.join(".agents", "skills", "dev-feature", "SKILL.md");
 
 function install(args, extraEnv = {}) {

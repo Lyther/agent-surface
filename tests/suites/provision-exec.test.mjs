@@ -69,6 +69,7 @@ try {
   const spawnFn = (cmd, args) => {
     calls.push([cmd, ...args]);
     if (cmd === "make") { writeFileSync(args[0], "#!/bin/sh\n", { mode: 0o755 }); return { status: 0 }; }
+    if (cmd === "partial-fail") { writeFileSync(args[0], "#!/bin/sh\n", { mode: 0o755 }); return { status: 1 }; }
     if (cmd === "boom") return { status: 1 };
     if (cmd === "enoent") return { status: null, error: new Error("spawn ENOENT") };
     return { status: 0 };
@@ -87,6 +88,22 @@ try {
   const failResult = run([["svcB", { provisioning: { prerequisites: [prereq("toolB", bPath, ["boom"])] } }]]);
   assert.deepEqual([...failResult.failed], ["svcB"], "a service whose required prerequisite is still missing after the recipe is failed");
   assert.equal(failResult.ran[0].ok, false);
+
+  // ---- F030: required recipe writes binary then exits non-zero → service MUST still fail ----
+  const partialPath = path.join(dir, `toolPartial${exe}`);
+  const partialResult = run([["svcPartial", { provisioning: { prerequisites: [prereq("toolPartial", partialPath, ["partial-fail", partialPath])] } }]]);
+  assert.ok(existsSync(partialPath), "the partially failed recipe did write the launcher before failing");
+  assert.equal(partialResult.ran[0].ok, false, "the recipe failure is recorded");
+  assert.deepEqual([...partialResult.failed], ["svcPartial"], "F030: a failed required recipe marks its service failed even if its launcher binary appeared");
+
+  // ---- F030: deduped shared recipe with optional + required owners fails only required service ----
+  const sharedOptPath = path.join(dir, `sharedOpt${exe}`);
+  const sharedReqPath = path.join(dir, `sharedReq${exe}`);
+  const sharedFail = run([
+    ["svcOptional", { provisioning: { prerequisites: [{ ...prereq("optBin", sharedOptPath, ["partial-fail", sharedReqPath]), optional: true }] } }],
+    ["svcRequired", { provisioning: { prerequisites: [prereq("reqBin", sharedReqPath, ["partial-fail", sharedReqPath])] } }],
+  ]);
+  assert.deepEqual([...sharedFail.failed], ["svcRequired"], "F030: shared failed recipe marks the required service failed without failing the optional-only service");
 
   // ---- an OPTIONAL recipe that fails costs only its own capability --------------
   // This is what `optional` promises, and it is the whole reason a service's optional prerequisite
@@ -204,6 +221,37 @@ try {
   assert.equal(path.basename(winCalls[0][0]).toLowerCase(), "cmd.exe", "a resolved .cmd recipe command is executed by cmd.exe, not spawned directly");
   assert.deepEqual(winCalls[0].slice(1, 4), ["/d", "/s", "/c"], "AutoRun disabled, outer quotes stripped verbatim");
   assert.match(winCalls[0][4], /pkgmgr\.cmd" "install" "thing"/, "the resolved absolute shim and its arguments are quoted per token");
+
+  // ---- F034: relative dir_env is normalized against caller cwd before spawning cwd:"repo" recipes ----
+  {
+    const callerDir = path.join(dir, "f034-exec-caller");
+    const pkgRepoRoot = path.join(dir, "f034-exec-repo");
+    mkdirSync(callerDir, { recursive: true });
+    mkdirSync(pkgRepoRoot, { recursive: true });
+    const callerEnv = { PATH: dir, GRIMOIRE_DIR: "./.cache/skills" };
+    const relSpawn = (_cmd, _args, opts) => {
+      assert.equal(opts.cwd, pkgRepoRoot, "repo recipe runs inside repoRoot");
+      const outDir = path.resolve(opts.cwd, opts.env.GRIMOIRE_DIR);
+      mkdirSync(outDir, { recursive: true });
+      writeFileSync(path.join(outDir, "index.sqlite"), "indexed");
+      return { status: 0 };
+    };
+    const relEntries = [["grimoire", { provisioning: { prerequisites: [
+      {
+        id: "grimoire-index",
+        kind: "tool",
+        detect: { files: ["~/.grimoire/index.sqlite"], dir_env: "GRIMOIRE_DIR" },
+        recipes: { [platform]: [{ run: ["build-index"], cwd: "repo", source: "repo index build" }] },
+      },
+    ] } }]];
+    const relResult = runProvisioning(relEntries, {
+      platform, env: callerEnv, homedir: dir, cwd: callerDir, repoRoot: pkgRepoRoot, spawnFn: relSpawn,
+    });
+    assert.equal(relResult.failed.size, 0, "F034: relative GRIMOIRE_DIR succeeds across caller cwd and repoRoot");
+    assert.ok(existsSync(path.join(callerDir, ".cache", "skills", "index.sqlite")), "index lands under caller cwd");
+    assert.ok(!existsSync(path.join(pkgRepoRoot, ".cache", "skills", "index.sqlite")), "repoRoot stays clean");
+    assert.equal(callerEnv.GRIMOIRE_DIR, "./.cache/skills", "caller env object is never mutated");
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
