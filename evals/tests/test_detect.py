@@ -444,6 +444,13 @@ class Constructed(unittest.TestCase):
                 self.assertEqual(got["loaded"], ["dev-fix"], f"with_arm_home={with_arm_home}")
                 self.assertEqual(got["workspace_skill_reads"], [], f"with_arm_home={with_arm_home}")
 
+    def test_codex_write_stdin_chars_counts_as_skill_load(self):
+        installed_path = f"/root/{SKILL_DIRS['codex']}/dev-fix/SKILL.md"
+        attempt = self.attempt("codex", [("write_stdin", {"session_id": 1, "chars": f"cat {installed_path}\n"})], installed=("dev-fix",))
+        got = verdict(attempt, "codex")
+        self.assertEqual(got["loaded"], ["dev-fix"])
+        self.assertEqual(got["evidence"], {"dev-fix": "write_stdin of SKILL.md"})
+
 
 if __name__ == "__main__":
     unittest.main()

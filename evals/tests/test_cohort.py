@@ -680,6 +680,45 @@ class ResumeAndDenominatorIntegrityTest(unittest.TestCase):
             table_iii = analysed["sensitivity"]["tables"]["iii_without_groups_touched_by_skipped_or_quarantined_rows"]["trigger"]["codex"]["cells"]
             self.assertEqual(next(c for c in table_iii if (c["skill"], c["arm"], c["metric"]) == ("dev-fix", "A", "recall"))["attempts"], 1)
 
+    def test_unreadable_corrupt_gzip_receipt_quarantines_and_blocks_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "out"
+            ledger = out / "ledger.jsonl"
+            job_dir = out / "jobs" / "controls-no-skill-droid-full-1"
+            job_dir.mkdir(parents=True)
+            (job_dir / "corrupt.gz").write_bytes(b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03\xff\xff\xff\xff")
+            stopped = finish_attempt(
+                ("controls-no-skill", "droid", "full", 1), IMAGE, ARM,
+                "t0", 0, out, injected_secrets({"FACTORY_API_KEY": FAKE_KEY}), ledger, 2.0,
+            )
+            self.assertTrue(stopped)
+            self.assertFalse(job_dir.exists())
+            self.assertTrue((out / "quarantine" / "controls-no-skill-droid-full-1").exists())
+            qrow = json.loads(ledger.read_text().splitlines()[-1])
+            self.assertEqual(qrow["status"], "quarantined")
+            self.assertEqual(qrow["hit_names"], ["UNREADABLE_RECEIPT"])
+
+            images = root / "images.json"
+            images.write_text(json.dumps({"droid": {"image_id": "sha256:feed"}}))
+            (out / "arm.tgz").write_bytes(b"")
+            arms = root / "arms.json"
+            arms.write_text(json.dumps({"droid-full": {"tarball": "../out/arm.tgz"}}))
+            (out / "cohort.json").write_text(json.dumps({"served_model": {"droid": {"start": {"model": "claude-sonnet-5"}, "end": None}}}))
+            args = types.SimpleNamespace(
+                host_images=images, arms=arms,
+                scenario=[SCENARIOS / "controls" / "no-skill", SCENARIOS / "controls" / "use-by-name"],
+                queries=None, prereg="d7-resume", out=out, hosts="droid", profiles="full",
+                reps=1, seed=1, concurrency=1, arms_together=False, timeouts_are_outcomes=False,
+                model_items=[], spend_items=["droid=100:50"], cpus=None, memory_mb=None,
+                agent_timeout_sec=None, input_fingerprints=None, purpose=None,
+            )
+            with mock.patch("sys.stdin", io.StringIO(f"FACTORY_API_KEY={FAKE_KEY}\n")), \
+                 mock.patch.object(cohort_mod, "probe_droid", return_value={"model": "claude-sonnet-5"}):
+                with self.assertRaises(SystemExit) as caught:
+                    asyncio.run(cohort_mod.main(args))
+            self.assertIn("quarantined", str(caught.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

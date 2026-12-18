@@ -68,7 +68,7 @@ def _codex_params(arguments) -> dict:
         params = json.loads(arguments) if isinstance(arguments, str) else dict(arguments or {})
     except ValueError:
         return {}
-    command = params.get("command", params.get("cmd"))
+    command = params.get("command", params.get("cmd", params.get("chars")))
     if isinstance(command, list):
         command = " ".join(str(part) for part in command)
     if isinstance(command, str):

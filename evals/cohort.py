@@ -34,7 +34,7 @@ from evals.endreason import attempt_end
 from evals.gateway import CLAUDE_MODEL, GATEWAY_HOSTS, KEY_ENV, NO_PROXY_ENV, URL_ENV, gateway_url, no_proxy
 from evals.images import task_image, write_task
 from evals.queries import TEMPLATE as TRIGGER_TEMPLATE, ledger_fields, load_queries, unit_name
-from evals.scrub import Secret, load_known, parse_secrets, scan_receipt
+from evals.scrub import Secret, load_known, parse_secrets, quarantine, scan_receipt
 from evals.served import FIELDS as SERVED_FIELDS, compare as compare_served, identity as served_identity, ledger_value, probe_droid, probe_gateway
 
 HOSTS = {
@@ -300,13 +300,24 @@ def finish_attempt(cell: tuple, image: dict, arm: dict, started: str, exit_code:
     scenario, host, profile, rep = cell
     name = attempt_name(cell, attempt_no)
     receipts = [out / "jobs" / name, out / "logs" / f"{name}.log", out / "tasks" / name]
-    scans = [scan_receipt(path, secrets, out / "quarantine", known) for path in receipts if path.exists()]
+    scan_error: str | None = None
+    scans = []
+    try:
+        scans = [scan_receipt(path, secrets, out / "quarantine", known) for path in receipts if path.exists()]
+    except OSError as error:
+        scan_error = type(error).__name__
+        for path in receipts:
+            if path.exists():
+                quarantine(path, out / "quarantine")
     hits = [hit for found, _ in scans for hit in found]
     echoes = [hit for _, found in scans for hit in found]
-    if hits:
+    if hits or scan_error is not None:
         identity = {k: v for k, v in (extra or {}).items() if k in QUARANTINE_IDENTITY_KEYS and v is not None}
+        hit_names = sorted({hit.name for hit in hits}) if hits else ["UNREADABLE_RECEIPT"]
         row = {"scenario": scenario, "profile": profile, "host": host, "rep": rep, "status": "quarantined", "attempt_no": attempt_no,
-               "hits": len(hits), "hit_names": sorted({hit.name for hit in hits}), "ended": now(), **identity}
+               "hits": len(hits), "hit_names": hit_names, "ended": now(), **identity}
+        if scan_error is not None:
+            row["scan_error"] = scan_error
     else:
         row = ledger_row(scenario, host, profile, rep, image, arm, started, exit_code, out / "jobs" / name, (extra or {}).get("target_skill"))
         row["attempt_no"] = attempt_no
@@ -316,7 +327,7 @@ def finish_attempt(cell: tuple, image: dict, arm: dict, started: str, exit_code:
         row.update(extra or {})
     with ledger.open("a") as f:
         f.write(json.dumps(row) + "\n")
-    return bool(hits)
+    return bool(hits or scan_error is not None)
 
 
 async def attempt(cell: tuple, attempt_no: int, args, images: dict, arms: dict, keys: dict[str, str]) -> tuple[str, int, float]:
@@ -630,6 +641,8 @@ async def main(args) -> None:
     write_cohort(args, cohort_metadata(prior, args.prereg, hosts, args.served_start, None))
     known = load_known(args.input_fingerprints) if args.input_fingerprints else frozenset()
     prior_rows = list(map(json.loads, ledger.read_text().splitlines() if ledger.exists() else []))
+    if any(row.get("status") == "quarantined" for row in prior_rows):
+        sys.exit("cohort is quarantined; refusing to resume")
     history: dict[tuple, list[dict]] = {}
     for row in prior_rows:
         history.setdefault((row["scenario"], row["host"], row["profile"], row["rep"]), []).append(row)

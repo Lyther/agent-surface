@@ -23,6 +23,7 @@ import re
 import shutil
 import sys
 import tarfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO, Iterator
@@ -166,7 +167,7 @@ def scan_paths(paths: list[Path], secrets: list[Secret]) -> tuple[list[Hit], int
             try:
                 hits += scan_file(file, secrets)
                 scanned += 1
-            except (OSError, tarfile.TarError, EOFError) as error:
+            except (OSError, tarfile.TarError, EOFError, zlib.error) as error:
                 errors.append(f"{file}: {type(error).__name__}")
     return hits, scanned, errors
 

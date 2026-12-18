@@ -249,6 +249,12 @@ class CliTest(unittest.TestCase):
         self.assertTrue((vault / "attempt" / "f.txt").exists())
         self.assertNotIn(FAKE, done.stdout + done.stderr)
 
+    def test_corrupt_gzip_stream_reports_unreadable_exit_two(self):
+        (self.root / "corrupt.gz").write_bytes(b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03\xff\xff\xff\xff")
+        done = run_cli([str(self.root)], FAKE + "\n")
+        self.assertEqual(done.returncode, scrub.EXIT_USAGE)
+        self.assertIn("corrupt.gz", done.stderr)
+
     def test_f010_pattern_straddling_chunk_boundary_keeps_full_sha256_and_echo_match(self):
         fixture = "sk-ant-api03-" + "A" * 40
         (self.root / "straddle.txt").write_bytes(b" " * (scrub.CHUNK - 35) + fixture.encode() + b"\n")
