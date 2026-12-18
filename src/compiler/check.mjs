@@ -8,17 +8,15 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { localCommandOverlays, readCommands } from "./commands.mjs";
-import { approximateTokens } from "./format.mjs";
 import { files } from "./fs-tree.mjs";
-import { readFileIfExists } from "./io.mjs";
-import { gitIgnoredPaths, gitStagedGitlinkMap, gitSubmoduleStatusMap } from "./proc.mjs";
+import { STORED_NOTICES } from "./notices.mjs";
+import { gitStagedGitlinkMap, gitSubmoduleStatusMap } from "./proc.mjs";
 import { readAssetCategories, readOptionalServices, readSourceKinds, relative, root } from "./registry.mjs";
 import { vsCodeUserRoot, zedInstructionPath } from "./roots.mjs";
-import { readRules } from "./rules.mjs";
 import { localSkillOverlays, readPackSkills, readSkills } from "./skills.mjs";
-import { ignoreValidationErrors, readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
+import { ignoreValidationErrors, readRules, readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
 import { generatedOutputMinimums, producerEmitsFor, ruleFileName, sourceKindPolicy, targetOutputs, targetProducers, targets } from "./targets.mjs";
-import { argValue, exists, fail, isSafeTargetName } from "./util.mjs";
+import { argValue, exists, fail, isSafeTargetName, readFileIfExists } from "./util.mjs";
 
 export const commandMetadataFields = new Set(["name", "aliases", "phase", "description"]);
 export const skillMetadataFields = new Set(["name", "description", "license", "compatibility", "metadata", "allowed-tools"]);
@@ -49,9 +47,30 @@ export const workflowSchemaFiles = [
   "workflow.monitor.schema.json",
 ];
 
+export const outOfScopeTargets = new Set([
+  "antigravity",
+  "codex-plugin",
+  "gemini-cli",
+  "iflow-cli",
+  "openhands",
+  "roo-code",
+  "vscodium",
+  "windsurf",
+  "xcode",
+]);
+
+const validRenderTokens = new Set([
+  "skills",
+  "subagents",
+  "rules",
+  "instructions",
+  "ignores",
+  "plugins",
+  "external",
+  "mcps",
+]);
+
 export const registrySchemaFiles = [
-  { schema: "targets.schema.json", file: "src/registry/targets.json" },
-  { schema: "target-capabilities.schema.json", file: "src/registry/target-capabilities.json" },
   { schema: "artifacts.schema.json", file: "src/registry/artifacts.json" },
   { schema: "source-kinds.schema.json", file: "src/registry/source-kinds.json" },
   { schema: "optional-services.schema.json", file: "src/registry/optional-services.json" },
@@ -117,10 +136,8 @@ export async function check() {
   const skills = await readSkills();
   const commandFiles = commands.map((command) => command.file);
   const ruleFiles = await files("rules", [".md"]);
-  const targetsConfig = JSON.parse(await readFile(path.join(root, "src", "registry", "targets.json"), "utf8"));
   const artifactsConfig = JSON.parse(await readFile(path.join(root, "src", "registry", "artifacts.json"), "utf8"));
   const sourceKindsConfig = await readSourceKinds();
-  const banned = new Set(targetsConfig.out_of_scope);
 
   if (commandFiles.length === 0) errors.push("commands/ is empty");
   if (skills.length === 0) errors.push("skills/ is empty");
@@ -132,7 +149,7 @@ export async function check() {
     }
   }
 
-  for (const name of banned) {
+  for (const name of outOfScopeTargets) {
     if (Object.hasOwn(targets, name)) {
       errors.push(`out-of-scope CLI adapter exists: ${name}`);
     }
@@ -140,41 +157,34 @@ export async function check() {
 
   const targetsDocPath = path.join(root, "docs", "targets.md");
   const targetsDoc = await exists(targetsDocPath) ? await readFile(targetsDocPath, "utf8") : null;
+  const documentedTargets = new Set();
   if (targetsDoc === null) {
     errors.push("missing docs/targets.md");
-  }
-
-  for (const name of Object.keys(targetsConfig.in_scope)) {
-    if (targetsDoc !== null && !targetsDoc.includes(`| \`${name}\``)) {
-      errors.push(`docs/targets.md missing registry target: ${name}`);
-    }
-    const implemented = Object.hasOwn(targets, name);
-    if (targetsConfig.in_scope[name].build_supported && !implemented) {
-      errors.push(`registry target marks build_supported without CLI adapter: ${name}`);
-    }
-    if (targetsConfig.in_scope[name].install_supported && !implemented) {
-      errors.push(`registry target marks install_supported without CLI adapter: ${name}`);
-    }
-    // install refuses a buildOnly adapter, so the registry cannot call it installable, or the reverse.
-    if (implemented && targetsConfig.in_scope[name].install_supported === (targets[name].buildOnly === true)) {
-      errors.push(`registry install_supported disagrees with the adapter's buildOnly: ${name}`);
-    }
-    if (implemented) {
-      // Compare registry renders tokens against tokens emitted by the target's producers.
-      const declared = producerEmitsFor(targets[name]);
-      const registered = targetsConfig.in_scope[name].renders ?? [];
-      for (const token of registered) {
-        if (!declared.has(token)) errors.push(`registry target ${name} declares renders token not emitted by producer: ${token}`);
-      }
-      for (const token of declared) {
-        if (!registered.includes(token)) errors.push(`producer for ${name} emits renders token not declared in registry: ${token}`);
+  } else {
+    const mainTable = targetsDoc.split("\n## ", 1)[0];
+    for (const match of mainTable.matchAll(/^\| `([a-z0-9-]+)`(?:\s*\(home-only\))?\s*\|/gm)) {
+      documentedTargets.add(match[1]);
+      if (!Object.hasOwn(targets, match[1])) {
+        errors.push(`docs/targets.md lists unimplemented target: ${match[1]}`);
       }
     }
   }
 
-  for (const name of Object.keys(targets)) {
-    if (!targetsConfig.in_scope[name]?.build_supported) {
-      errors.push(`CLI build target is not marked build_supported in registry: ${name}`);
+  for (const [name, adapter] of Object.entries(targets)) {
+    if (targetsDoc !== null && !documentedTargets.has(name)) {
+      errors.push(`docs/targets.md missing target: ${name}`);
+    }
+    if (!adapter.buildOnly && typeof adapter.installRoot !== "function") {
+      errors.push(`target ${name} missing installRoot`);
+    }
+    const declared = producerEmitsFor(adapter);
+    if (declared.size === 0) {
+      errors.push(`target ${name} emits no render tokens`);
+    }
+    for (const token of declared) {
+      if (!validRenderTokens.has(token)) {
+        errors.push(`producer for ${name} emits unknown render token: ${token}`);
+      }
     }
   }
 
@@ -183,7 +193,7 @@ export async function check() {
   await checkWorkflowSchemas(errors);
   await checkRegistrySchemas(errors);
   await checkAssetCategories(commands, skills, errors);
-  await checkTargetCapabilities(targetsConfig, errors);
+  checkStoredNotices(errors);
   await checkExternalServicePins(errors);
   await checkServedBy(errors);
   errors.push(...await subagentValidationErrors());
@@ -285,11 +295,7 @@ export function checkBossArtifactCoherence(data, source, errors) {
 // use this instead of readCommands directly so every generated surface starts
 // from a validated command set.
 export async function exportableCommands() {
-  const allCommands = await readCommands();
-  const ignored = gitIgnoredPaths(allCommands.map((command) => command.relativePath));
-  const commands = allCommands.filter(
-    (command) => !ignored.has(command.relativePath) || localCommandOverlays.has(command.relativePath),
-  );
+  const commands = await readCommands();
   const errors = [];
   checkCommandMetadata(commands, errors);
   if (errors.length > 0) fail(`command metadata invalid:\n${errors.join("\n")}`);
@@ -565,7 +571,7 @@ export async function checkRules() {
     0,
   );
   const bytes = rules.reduce((sum, rule) => sum + Buffer.byteLength(rule.text, "utf8"), 0);
-  const tokens = rules.reduce((sum, rule) => sum + approximateTokens(rule.text), 0);
+  const tokens = rules.reduce((sum, rule) => sum + Math.ceil(rule.text.length / 4), 0);
 
   console.log("rules:");
   console.log(`  files: ${rules.length}`);
@@ -638,55 +644,52 @@ export function checkSourceKinds(sourceKindsConfig, artifactsConfig, errors) {
   }
 }
 
-export async function checkTargetCapabilities(targetsConfig, errors) {
-  let capabilities;
-  try {
-    capabilities = JSON.parse(await readFile(path.join(root, "src", "registry", "target-capabilities.json"), "utf8"));
-  } catch (error) {
-    errors.push(`target capabilities registry is not valid JSON: ${error.message}`);
-    return;
-  }
+const VALID_NOTICE_KINDS = new Set(["maintenance", "retirement", "security", "compatibility"]);
+const NOTICE_CODE_RE = /^[A-Z][A-Z0-9_]+$/;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-  const implementedTargets = Object.keys(targetsConfig.in_scope).sort();
-  const capabilityTargets = Object.keys(capabilities.targets ?? {}).sort();
-  for (const name of implementedTargets) {
-    if (!capabilityTargets.includes(name)) errors.push(`target capabilities missing implemented target: ${name}`);
-  }
-  for (const name of capabilityTargets) {
-    if (!implementedTargets.includes(name)) errors.push(`target capabilities include unknown target: ${name}`);
-  }
-
-  for (const name of implementedTargets) {
-    const targetCapability = capabilities.targets?.[name];
-    if (!targetCapability) continue;
-    const registryTokens = [...(targetsConfig.in_scope[name].renders ?? [])].sort();
-    const capabilityTokens = [...(targetCapability.generated_render_tokens ?? [])].sort();
-    if (registryTokens.join("\0") !== capabilityTokens.join("\0")) {
-      errors.push(
-        `target capabilities generated_render_tokens drift for ${name}: expected ${registryTokens.join(", ")}, got ${capabilityTokens.join(", ")}`,
-      );
+export function checkStoredNotices(errors, noticeMap = STORED_NOTICES) {
+  for (const [targetName, notices] of Object.entries(noticeMap)) {
+    if (!Object.hasOwn(targets, targetName)) {
+      errors.push(`stored notices reference unknown target: ${targetName}`);
+    }
+    if (!Array.isArray(notices)) {
+      errors.push(`stored notices for ${targetName} must be an array`);
+      continue;
+    }
+    const codes = new Set();
+    for (const notice of notices) {
+      if (!notice || typeof notice !== "object" || Array.isArray(notice)) {
+        errors.push(`stored notice for ${targetName} must be an object`);
+        continue;
+      }
+      const code = notice?.code;
+      if (typeof code !== "string" || !NOTICE_CODE_RE.test(code)) {
+        errors.push(`stored notice for ${targetName} has invalid code: ${code}`);
+      } else if (codes.has(code)) {
+        errors.push(`stored notices for ${targetName} repeat notice code ${code}`);
+      } else {
+        codes.add(code);
+      }
+      if (!VALID_NOTICE_KINDS.has(notice?.kind)) {
+        errors.push(`stored notice ${targetName}/${code} has invalid kind: ${notice?.kind}`);
+      }
+      for (const field of ["surface", "message", "action"]) {
+        if (typeof notice?.[field] !== "string" || notice[field].trim().length === 0) {
+          errors.push(`stored notice ${targetName}/${code} missing ${field}`);
+        }
+      }
+      if (typeof notice?.source_url !== "string" || !notice.source_url.startsWith("https://")) {
+        errors.push(`stored notice ${targetName}/${code} must use an https:// source_url`);
+      }
+      if (typeof notice?.checked_at !== "string" || !ISO_DATE_RE.test(notice.checked_at)) {
+        errors.push(`stored notice ${targetName}/${code} has invalid checked_at date`);
+      }
+      if (notice?.kind === "retirement" && (typeof notice?.effective_on !== "string" || !ISO_DATE_RE.test(notice.effective_on))) {
+        errors.push(`retirement notice ${targetName}/${code} requires a YYYY-MM-DD effective_on date`);
+      }
     }
   }
-
-  for (const name of capabilityTargets) {
-    errors.push(...noticeErrors(name, capabilities.targets[name]));
-  }
-}
-
-// Notice rules the capability schema cannot express: a code is unique within its target, and a
-// surface is `target` or one of the target's capability keys.
-function noticeErrors(name, record) {
-  const errors = [];
-  const surfaces = new Set(Object.keys(record?.surfaces ?? {}));
-  const codes = new Set();
-  for (const notice of Array.isArray(record?.notices) ? record.notices : []) {
-    if (codes.has(notice?.code)) errors.push(`target capabilities ${name} repeats notice code ${notice?.code}`);
-    codes.add(notice?.code);
-    if (notice?.surface !== "target" && !surfaces.has(notice?.surface)) {
-      errors.push(`target capabilities ${name} notice ${notice?.code} names unknown surface ${notice?.surface}`);
-    }
-  }
-  return errors;
 }
 
 export async function checkWorkflowFixtures(ajv, schemas, errors) {

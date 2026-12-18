@@ -53,13 +53,22 @@ function isRepoRoot() {
   return cachedRepoRootMatch;
 }
 
-export function gitIgnoredPaths(paths) {
+export function gitIgnoredPaths(paths, { spawn = spawnSync } = {}) {
   if (paths.length === 0 || !isRepoRoot()) return new Set();
-  const result = spawnSync("git", ["check-ignore", "--stdin", "-z"], {
+  const input = `${paths.join("\0")}\0`;
+  const maxBuffer = Math.max(16 * 1024 * 1024, Buffer.byteLength(input, "utf8") + 65536);
+  const result = spawn("git", ["check-ignore", "--stdin", "-z"], {
     cwd: root,
     encoding: "utf8",
-    input: `${paths.join("\0")}\0`,
+    input,
+    maxBuffer,
   });
-  if (![0, 1].includes(result.status)) return new Set();
-  return new Set(result.stdout.split("\0").filter(Boolean));
+  if (result.error) {
+    throw new Error(`git check-ignore failed: ${result.error.message}`, { cause: result.error });
+  }
+  if (![0, 1].includes(result.status)) {
+    const detail = result.stderr?.trim() || `exit ${result.status}`;
+    throw new Error(`git check-ignore failed (${detail})`);
+  }
+  return new Set((result.stdout ?? "").split("\0").filter(Boolean));
 }

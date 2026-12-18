@@ -1,6 +1,6 @@
 // Foundational path, hash, CLI argument, and JSON helpers with no module-global state.
 import { createHash } from "node:crypto";
-import { stat } from "node:fs/promises";
+import { readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
@@ -27,6 +27,19 @@ export async function exists(file) {
     return true;
   } catch (error) {
     if (error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+export async function removeTree(target) {
+  await rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+export async function readFileIfExists(file) {
+  try {
+    return await readFile(file);
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
     throw error;
   }
 }

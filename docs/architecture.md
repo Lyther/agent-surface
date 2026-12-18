@@ -19,7 +19,7 @@ sources (rules/, skills/, commands/, subagents/, ignores/)
   pending manifests -> file writes -> config/hook merges -> final manifests
 ```
 
-Registries under `src/registry/` declare targets, capabilities, source kinds, optional services, and asset categories. `src/schemas/` holds the Draft 2020-12 JSON Schemas for registries, subagents, and workflow ledger artifacts.
+`src/compiler/targets.mjs` declares the 24 target adapters; registries under `src/registry/` declare artifact/source kinds, optional services, and asset categories. `src/schemas/` holds the Draft 2020-12 JSON Schemas for registries, subagents, and workflow ledger artifacts.
 
 ## Target identity and scopes
 
@@ -39,7 +39,7 @@ Live writes to a scope root require `--allow-scope-root` (or `--dest`). `src/com
 
 ## Verification and companion subsystems
 
-`npm run check` validates schemas, registry/adapter parity, submodule `commit` pins, Grimoire `served_by` rules, rules/ignores, companion links, duplicate procedure names, and the 24,000-byte skill body cap. `npm run check:generated` checks all 24 targets' rendered output and shared `.agents/skills` parity. `npm test` runs install, merge, ownership, provisioning, limits, and workflow suites inside disposable homes.
+`npm run check` validates schemas, target/doc parity, submodule `commit` pins, Grimoire `served_by` rules, rules/ignores, companion links, duplicate procedure names, and the 24,000-byte skill body cap. `npm run check:generated` checks all 24 targets' rendered output and shared `.agents/skills` parity. `npm test` runs install, merge, ownership, provisioning, limits, and workflow suites inside disposable homes.
 
 First-party MCP packages [Synapse](../mcps/synapse/README.md) and [Grimoire](../mcps/grimoire/README.md) auto-merge into all 23 MCP-capable targets.
 

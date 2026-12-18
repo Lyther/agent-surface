@@ -33,6 +33,56 @@ export const installRootAntigravityCli = homeOnlyInstallRoot("antigravity-cli in
 export const antigravityCliStagedPlugin = path.join("antigravity-cli", "plugins", "agent-surface");
 export const installRootVsCode = homeOnlyInstallRoot("vscode install supports --scope user only unless --dest is supplied");
 
+function resolveRoot(value, context) {
+  return typeof value === "function" ? value(context) : value;
+}
+
+// Common scope-aware directory layout shared by hosts whose user/project config directories hold
+// skills/, agents/, an instruction document, and config files.
+export function hostLayout(userRoot, projectRoot = userRoot, { userInstruction = "AGENTS.md", projectInstruction = "AGENTS.md" } = {}) {
+  const rootFor = (context) => (context.scope === "user" ? resolveRoot(userRoot, context) : resolveRoot(projectRoot, context));
+  return {
+    root: rootFor,
+    skills: (context) => path.join(rootFor(context), "skills"),
+    agents: (context) => path.join(rootFor(context), "agents"),
+    instruction: (context) => (context.scope === "user" ? path.join(rootFor(context), userInstruction) : projectInstruction),
+    file: (...segments) => (context) => path.join(rootFor(context), ...segments),
+  };
+}
+
+export const deepagentsLayout = hostLayout(
+  (context) => path.join(".deepagents", context.agentName ?? "agent"),
+  ".deepagents",
+  { projectInstruction: path.join(".deepagents", "AGENTS.md") },
+);
+// Grok reads ~/.grok/AGENTS.md as global instructions, outside project trust, and a project's AGENTS.md
+// files from the session directory up to the repository root.
+export const grokBuildLayout = hostLayout(".grok");
+export const qoderLayout = hostLayout(".qoder");
+// Qwen Code loads both QWEN.md and AGENTS.md, from ~/.qwen and from every directory between the working
+// directory and the project root, so a project's shared AGENTS.md already reaches it.
+export const qwenCodeLayout = hostLayout(".qwen", ".qwen", { userInstruction: "QWEN.md" });
+export const kiroLayout = hostLayout(".kiro");
+// Pi reads a project's .pi/mcp.json only after the project is trusted.
+export const piLayout = hostLayout(path.join(".pi", "agent"), ".pi");
+// Poolside documents personal instructions at the default config home's AGENTS.md. Poolside honors
+// XDG_CONFIG_HOME, but agent-surface does not follow it: the client's environment is not known at install time.
+export const poolLayout = hostLayout(path.join(".config", "poolside"), ".poolside");
+// Kimi Code loads <KIMI_CODE_HOME>/AGENTS.md, then .kimi-code/AGENTS.md and AGENTS.md in each directory
+// from the git root down, so a project install shares the root AGENTS.md.
+export const kimiCodeLayout = hostLayout("", ".kimi-code");
+// OpenCode reads its user root under XDG_CONFIG_HOME when that is set; an install does not follow the
+// installing shell's environment, and a user plan says so instead (notices.mjs).
+export const opencodeLayout = hostLayout(path.join(".config", "opencode"), ".opencode");
+export const copilotLayout = hostLayout(".copilot", ".github", {
+  userInstruction: "copilot-instructions.md",
+  projectInstruction: path.join(".github", "copilot-instructions.md"),
+});
+export const kiloLayout = hostLayout(path.join(".config", "kilo"), ".kilo");
+// Trae splits by root set: the international IDE and Trae CLI 2.0 read ~/.trae, the CN IDE reads
+// ~/.trae-cn, and every edition reads the project's .trae directory.
+export const traeCnLayout = hostLayout(".trae-cn", ".trae");
+
 // Codex reads CODEX_HOME/AGENTS.md and a project's AGENTS.md files from the repository root down,
 // never a project's .codex/AGENTS.md.
 export function codexInstructionPath(context) {
@@ -43,15 +93,11 @@ export function droidInstructionPath(context) {
   return context.scope === "user" ? path.join(".factory", "AGENTS.md") : "AGENTS.md";
 }
 
-export function droidConfigRoot(_context) {
-  return ".factory";
-}
-
 export function codexSkillOutputName(source) {
   return path.join(source.name, "SKILL.md");
 }
 
-// Claude Code reads this through an @import in .claude/CLAUDE.md (see claudeCodeStaticOutputs).
+// Claude Code reads this through an @import in .claude/CLAUDE.md.
 export const claudeRulesDocument = path.join(".claude", "agent-surface", "rules.md");
 
 export function claudeMcpPath(context) {
@@ -62,36 +108,6 @@ export function claudeSettingsPath() {
   return path.join(".claude", "settings.json");
 }
 
-export function clineSkillRoot(_context) {
-  return path.join(".cline", "skills");
-}
-
-export function clineAgentRoot(_context) {
-  return path.join(".cline", "agents");
-}
-
-export function deepagentsSkillRoot(context) {
-  return context.scope === "user"
-    ? path.join(".deepagents", context.agentName ?? "agent", "skills")
-    : path.join(".deepagents", "skills");
-}
-
-export function deepagentsInstructionPath(context) {
-  return context.scope === "user"
-    ? path.join(".deepagents", context.agentName ?? "agent", "AGENTS.md")
-    : path.join(".deepagents", "AGENTS.md");
-}
-
-export function deepagentsAgentRoot(context) {
-  return context.scope === "user"
-    ? path.join(".deepagents", context.agentName ?? "agent", "agents")
-    : path.join(".deepagents", "agents");
-}
-
-export function deepagentsConfigRoot(context) {
-  return context.scope === "user" ? path.join(".deepagents", context.agentName ?? "agent") : ".deepagents";
-}
-
 export function deepagentsSubagentOutputName(source) {
   return path.join(source.metadata.name, "AGENTS.md");
 }
@@ -100,124 +116,11 @@ export function deepagentsMcpPath() {
   return path.join(".deepagents", ".mcp.json");
 }
 
-export function grokBuildSkillRoot() {
-  return path.join(".grok", "skills");
-}
-
-export function grokBuildAgentRoot() {
-  return path.join(".grok", "agents");
-}
-
-// Grok reads ~/.grok/AGENTS.md as global instructions, outside project trust, and a project's AGENTS.md
-// files from the session directory up to the repository root.
-export function grokBuildInstructionPath(context) {
-  return context.scope === "user" ? path.join(".grok", "AGENTS.md") : "AGENTS.md";
-}
-
-export function dshSkillRoot() {
-  return path.join(".dsh", "skills");
-}
-
-export function qoderConfigRoot() {
-  return ".qoder";
-}
-
-export function qoderSkillRoot() {
-  return path.join(qoderConfigRoot(), "skills");
-}
-
-export function qoderAgentRoot() {
-  return path.join(qoderConfigRoot(), "agents");
-}
-
-export function qoderInstructionPath(context) {
-  return context.scope === "user" ? path.join(qoderConfigRoot(), "AGENTS.md") : "AGENTS.md";
-}
-
-export function qoderSettingsPath() {
-  return path.join(qoderConfigRoot(), "settings.json");
-}
-
-export function qwenCodeConfigRoot() {
-  return ".qwen";
-}
-
-export function qwenCodeSkillRoot() {
-  return path.join(qwenCodeConfigRoot(), "skills");
-}
-
-export function qwenCodeAgentRoot() {
-  return path.join(qwenCodeConfigRoot(), "agents");
-}
-
-// Qwen Code loads both QWEN.md and AGENTS.md, from ~/.qwen and from every directory between the working
-// directory and the project root, so a project's shared AGENTS.md already reaches it. A root QWEN.md
-// beside it loaded the same rules twice.
-export function qwenCodeInstructionPath(context) {
-  return context.scope === "user" ? path.join(qwenCodeConfigRoot(), "QWEN.md") : "AGENTS.md";
-}
-
-export function qwenCodeSettingsPath() {
-  return path.join(qwenCodeConfigRoot(), "settings.json");
-}
-
-export function kiroConfigRoot() {
-  return ".kiro";
-}
-
-export function kiroSkillRoot() {
-  return path.join(kiroConfigRoot(), "skills");
-}
-
-export function kiroSteeringRoot() {
-  return path.join(kiroConfigRoot(), "steering");
-}
-
-export function kiroAgentRoot() {
-  return path.join(kiroConfigRoot(), "agents");
-}
-
-export function kiroMcpPath() {
-  return path.join(kiroConfigRoot(), "settings", "mcp.json");
-}
-
-export function piSkillRoot(context) {
-  return context.scope === "user" ? path.join(".pi", "agent", "skills") : path.join(".pi", "skills");
-}
-
-export function piInstructionPath(context) {
-  return context.scope === "user" ? path.join(".pi", "agent", "AGENTS.md") : "AGENTS.md";
-}
-
-export function piConfigRoot(context) {
-  return context.scope === "user" ? path.join(".pi", "agent") : ".pi";
-}
-
-// Pi reads a project's .pi/mcp.json only after the project is trusted.
-export function piMcpPath(context) {
-  return path.join(piConfigRoot(context), "mcp.json");
-}
-
-export function poolSkillRoot(context) {
-  return context.scope === "user" ? path.join(".config", "poolside", "skills") : path.join(".poolside", "skills");
-}
-
-// Poolside documents personal instructions at the default config home's AGENTS.md. Poolside honors
-// XDG_CONFIG_HOME, but agent-surface does not follow it: the client's environment is not known at
-// install time.
-export function poolInstructionPath(context) {
-  return context.scope === "user" ? path.join(".config", "poolside", "AGENTS.md") : "AGENTS.md";
-}
-
-export function poolConfigRoot(context) {
-  return context.scope === "user" ? path.join(".config", "poolside") : ".poolside";
-}
-
 export function clineRuleRoot(context) {
   return context.scope === "user" ? path.join("Documents", "Cline", "Rules") : ".clinerules";
 }
 
-export function clineMcpPath(_context) {
+export function clineMcpPath() {
   return path.join(".cline", "data", "settings", "cline_mcp_settings.json");
 }
 
@@ -260,94 +163,9 @@ export function gooseMcpPath(context) {
     : path.join(".config", "goose", "config.yaml");
 }
 
-export function kiloSkillRoot() {
-  return path.join(".kilo", "skills");
-}
-
 export function kiloConfigPath(context) {
   const scope = typeof context === "string" ? context : context?.scope;
   return scope === "user" ? path.join(".config", "kilo", "kilo.jsonc") : "kilo.jsonc";
-}
-
-export function kiloRuleRoot(context) {
-  return context.scope === "user" ? path.join(".config", "kilo", "rules") : path.join(".kilo", "rules");
-}
-
-export function kiloAgentRoot(context) {
-  return context.scope === "user" ? path.join(".config", "kilo", "agents") : path.join(".kilo", "agents");
-}
-
-export function kimiCodeConfigRoot(context) {
-  return context.scope === "user" ? "" : ".kimi-code";
-}
-
-export function kimiCodeSkillRoot(context) {
-  return path.join(kimiCodeConfigRoot(context), "skills");
-}
-
-export function kimiCodeAgentRoot(context) {
-  return path.join(kimiCodeConfigRoot(context), "agents");
-}
-
-// Kimi Code loads <KIMI_CODE_HOME>/AGENTS.md, then .kimi-code/AGENTS.md and AGENTS.md in each directory
-// from the git root down, so a project install shares the root AGENTS.md; a .kimi-code/AGENTS.md
-// beside it loaded the same rules twice.
-export function kimiCodeInstructionPath() {
-  return "AGENTS.md";
-}
-
-export function kimiCodeConfigPath(context) {
-  return path.join(kimiCodeConfigRoot(context), "config.toml");
-}
-
-export function kimiCodeMcpPath(context) {
-  return path.join(kimiCodeConfigRoot(context), "mcp.json");
-}
-
-export function opencodeSkillRoot(context) {
-  return context.scope === "user" ? path.join(".config", "opencode", "skills") : path.join(".opencode", "skills");
-}
-
-export function opencodeAgentRoot(context) {
-  return context.scope === "user" ? path.join(".config", "opencode", "agents") : path.join(".opencode", "agents");
-}
-
-export function opencodeInstructionPath(context) {
-  return context.scope === "user" ? path.join(".config", "opencode", "AGENTS.md") : "AGENTS.md";
-}
-
-// OpenCode reads its user root under XDG_CONFIG_HOME when that is set; an install does not follow the
-// installing shell's environment, and a user plan says so instead (notices.mjs).
-export function opencodeConfigRoot(context) {
-  return context.scope === "user" ? path.join(".config", "opencode") : ".opencode";
-}
-
-export function opencodeMcpPath(context) {
-  return path.join(opencodeConfigRoot(context), "opencode.json");
-}
-
-export const gooseSkillRoot = sharedAgentSkillRoot;
-
-export function cursorSkillRoot() {
-  return path.join(".cursor", "skills");
-}
-
-// Trae splits by root set: the international IDE and Trae CLI 2.0 read ~/.trae, the CN IDE reads
-// ~/.trae-cn, and every edition reads the project's .trae directory.
-export function traeSkillRoot() {
-  return path.join(".trae", "skills");
-}
-
-export function traeCnSkillRoot(context) {
-  return context.scope === "user" ? path.join(".trae-cn", "skills") : traeSkillRoot();
-}
-
-export function traeAgentRoot() {
-  return path.join(".trae", "agents");
-}
-
-export function traeCnAgentRoot(context) {
-  return context.scope === "user" ? path.join(".trae-cn", "agents") : traeAgentRoot();
 }
 
 // Per-rule project rules every edition reads, and the CN IDE's user rules folder.
@@ -372,26 +190,11 @@ export function traeCliConfigPath() {
   return path.join(".trae", "traecli.toml");
 }
 
-export function copilotSkillRoot(context) {
-  return context.scope === "user" ? path.join(".copilot", "skills") : path.join(".github", "skills");
-}
-
-export function copilotAgentRoot(context) {
-  return context.scope === "user" ? path.join(".copilot", "agents") : path.join(".github", "agents");
-}
-
-export function copilotInstructionPath(context) {
-  return context.scope === "user"
-    ? path.join(".copilot", "copilot-instructions.md")
-    : path.join(".github", "copilot-instructions.md");
-}
-
 export function copilotMcpPath(context) {
   return context.scope === "user" ? path.join(".copilot", "mcp-config.json") : ".mcp.json";
 }
 
-// The cross-host skill root several hosts read natively; each host that uses it is an alias so the
-// target table still names the host it configures.
+// The cross-host skill root several hosts read natively.
 export function sharedAgentSkillRoot() {
   return path.join(".agents", "skills");
 }
@@ -401,8 +204,6 @@ export function vsCodeUserRoot(product, context = {}) {
   const pathApi = platform === "win32" ? path.win32 : path;
   return pathApi.join(ideUserDataRoot(product, { ...context, relocateExternalRoutes: true }), "User");
 }
-
-export const zedSkillRoot = sharedAgentSkillRoot;
 
 export function zedInstructionPath(context) {
   return context.scope === "user" ? zedConfigPath(context, "AGENTS.md") : "AGENTS.md";

@@ -16,7 +16,6 @@ import {
   readEnvFile, resolveEnvFilePath, secretIgnorePatterns, serviceCredentialKeys, writeEnvExample, writeEnvValues,
 } from "./credentials.mjs";
 import { osDocumentsDir } from "./documents.mjs";
-import { readFileIfExists, removeTree } from "./io.mjs";
 import { mergeKiloInstructionJsonc, parseJsoncResult, setJsoncRootProperty } from "./jsonc.mjs";
 import { provisioningDecision, runProvisioning } from "./provision-exec.mjs";
 import { formatProvisioningPlan, launchNameOf, PLATFORM, provisioningActions, provisioningStatus, unrecipedRequired } from "./provision.mjs";
@@ -27,7 +26,7 @@ import { formatNotice, localDate, planNotices } from "./notices.mjs";
 import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin } from "./roots.mjs";
 import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
-import { argValue, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, splitArgValues, uniqueStrings } from "./util.mjs";
+import { argValue, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, readFileIfExists, removeTree, splitArgValues, uniqueStrings } from "./util.mjs";
 
 export async function build(args) {
   const target = argValue(args, "--target") ?? "all";

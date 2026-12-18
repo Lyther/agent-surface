@@ -5,7 +5,7 @@ import path from "node:path";
 import { directDirectories } from "./fs-tree.mjs";
 import { gitIgnoredPaths } from "./proc.mjs";
 import { relative, root } from "./registry.mjs";
-import { insideRepo, readSkillResources } from "./skills.mjs";
+import { insideRepo, readBatchedSkillResources } from "./skills.mjs";
 import { exists } from "./util.mjs";
 
 // Private operator commands are intentionally excluded from Git and npm; both private operator
@@ -25,29 +25,29 @@ export async function readCommands() {
     .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
     .map((entry) => path.join(commandsRoot, entry.name))
     .sort();
-  const filterFlatIgnored = insideRepo(commandsRoot);
-  const ignoredFlat = filterFlatIgnored ? gitIgnoredPaths(flatFiles.map(toRepoPosix)) : new Set();
+  const directories = await directDirectories(commandsRoot);
+  const filterIgnored = insideRepo(commandsRoot);
+  const probes = [
+    ...flatFiles.map(toRepoPosix),
+    ...directories.flatMap((dir) => [`${toRepoPosix(dir)}/`, toRepoPosix(path.join(dir, "SKILL.md"))]),
+  ];
+  const ignored = filterIgnored && probes.length > 0 ? gitIgnoredPaths(probes) : new Set();
 
   const commands = [];
   for (const file of flatFiles) {
     const rel = toRepoPosix(file);
-    if (filterFlatIgnored && ignoredFlat.has(rel) && !localCommandOverlays.has(rel)) continue;
+    if (filterIgnored && ignored.has(rel) && !localCommandOverlays.has(rel)) continue;
     const text = await readFile(file, "utf8");
     commands.push(parseCommand(file, text));
   }
 
-  const directories = await directDirectories(commandsRoot);
-  const filterDirIgnored = insideRepo(commandsRoot);
-  const ignoredDirs = filterDirIgnored && directories.length > 0
-    ? gitIgnoredPaths(directories.flatMap((dir) => [`${toRepoPosix(dir)}/`, toRepoPosix(path.join(dir, "SKILL.md"))]))
-    : new Set();
-
+  const dirCommands = [];
   for (const directory of directories) {
     const file = path.join(directory, "SKILL.md");
     const relDir = `${toRepoPosix(directory)}/`;
     const relFile = toRepoPosix(file);
     const isLocalOverlay = localCommandOverlays.has(relFile);
-    if (filterDirIgnored && !isLocalOverlay && (ignoredDirs.has(relDir) || ignoredDirs.has(relFile))) {
+    if (filterIgnored && !isLocalOverlay && (ignored.has(relDir) || ignored.has(relFile))) {
       continue;
     }
     let text;
@@ -57,10 +57,17 @@ export async function readCommands() {
       if (error.code === "ENOENT") continue;
       throw error;
     }
-    const resources = await readSkillResources(directory, file, {
-      filterIgnored: insideRepo(directory) && !isLocalOverlay,
-    });
-    commands.push(parseCommand(file, text, { name: path.basename(directory), resources }));
+    dirCommands.push({ directory, file, text, isLocalOverlay });
+  }
+
+  const batchedResources = await readBatchedSkillResources(
+    dirCommands.map(({ directory, file }) => ({ directory, skillFile: file })),
+    { filterIgnored },
+  );
+
+  for (const item of dirCommands) {
+    const resources = batchedResources.get(item.directory) ?? [];
+    commands.push(parseCommand(item.file, item.text, { name: path.basename(item.directory), resources }));
   }
 
   return commands.sort(

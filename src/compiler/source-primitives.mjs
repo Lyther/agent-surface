@@ -1,12 +1,11 @@
 import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020.js";
-import { readFile, readdir, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { assetCategoryAllowed, assetCategoryFor, readAssetCategories } from "./registry.mjs";
-
-const moduleDir = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(moduleDir, "../..");
+import { parseFrontmatterScalar } from "./commands.mjs";
+import { files } from "./fs-tree.mjs";
+import { assetCategoryAllowed, assetCategoryFor, readAssetCategories, relative, root } from "./registry.mjs";
+import { exists } from "./util.mjs";
 
 let ignoreSourceCache;
 let subagentSourceCache;
@@ -14,6 +13,18 @@ let subagentSchemaValidator;
 
 const subagentTargets = ["claude-code", "codex", "deepagents", "cline", "cursor", "droid", "kilo", "kimi-code", "qoder", "qwen-code", "kiro", "copilot", "trae", "antigravity-cli", "opencode", "grok-build"];
 const subagentNamePattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+// Rule sources: every rules/*.md file is plain Markdown that applies to every request, named by its
+// file name. Parsing only — reference validation + rendering live in the check/render layers.
+export async function readRules() {
+  const ruleFiles = await files("rules", [".md"]);
+  const rules = [];
+  for (const file of ruleFiles) {
+    const text = await readFile(file, "utf8");
+    rules.push({ file: relative(file), name: path.basename(file, ".md"), text });
+  }
+  return rules;
+}
 
 export async function ignoreValidationErrors(targets) {
   const ignore = await readIgnores();
@@ -129,22 +140,9 @@ export async function readSubagents() {
     return subagentSourceCache;
   }
 
-  const sourceFiles = await markdownFiles(sourceRoot);
+  const sourceFiles = await files("subagents", [".md"]);
   subagentSourceCache = await Promise.all(sourceFiles.map((file) => parseSubagent(file)));
   return subagentSourceCache;
-}
-
-async function markdownFiles(dir) {
-  const out = [];
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      out.push(...await markdownFiles(full));
-    } else if (entry.isFile() && entry.name.endsWith(".md")) {
-      out.push(full);
-    }
-  }
-  return out.sort();
 }
 
 async function parseSubagent(file) {
@@ -228,16 +226,6 @@ function parseSubagentFrontmatter(text, errors) {
   return out;
 }
 
-function parseFrontmatterScalar(value) {
-  const trimmed = value.trim();
-  if (trimmed === "true") return true;
-  if (trimmed === "false") return false;
-  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
-    return trimmed.slice(1, -1);
-  }
-  return trimmed;
-}
-
 async function validateSubagents(subagents) {
   const errors = [];
   const names = new Map();
@@ -294,18 +282,4 @@ async function readSubagentSchemaValidator() {
 
 function formatAjvErrors(prefix, errors) {
   return (errors ?? []).map((error) => `${prefix}: ${error.instancePath || "/"} ${error.message}`);
-}
-
-async function exists(file) {
-  try {
-    await stat(file);
-    return true;
-  } catch (error) {
-    if (error.code === "ENOENT") return false;
-    throw error;
-  }
-}
-
-function relative(file) {
-  return path.relative(root, file);
 }

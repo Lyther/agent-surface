@@ -1,6 +1,6 @@
 # Contributing
 
-Registries under `src/registry/` are the source of truth for targets, services, and asset categories. Every change must pass `npm run check` and `npm test`.
+`src/compiler/targets.mjs` and the registries under `src/registry/` are the source of truth for targets, source kinds, services, and asset categories. Every change must pass `npm run check` and `npm test`.
 
 ## Clean-clone setup
 
@@ -30,7 +30,7 @@ Tooling requirements:
 
 Put new sources under `rules/`, `skills/<name>/SKILL.md`, `commands/`, `subagents/`, or `mcps/grimoire/skills/`, and register skills, commands, or subagents in the matching `src/registry/*-assets.json`. Subagents can exclude specific hosts with `exclude_targets` (valid IDs live in `src/compiler/source-primitives.mjs`).
 
-To add a target, implement the adapter in `src/compiler/targets.mjs`, renderers in `src/compiler/render.mjs`, roots in `src/compiler/roots.mjs`, and matching entries in `src/registry/targets.json` and `src/registry/target-capabilities.json`. Any new MCP merge format in `src/compiler/merge.mjs` must preserve sibling keys and comments, block on ambiguous shapes instead of corrupting config, and include merge tests. Update `docs/targets.md` and snapshot tests.
+To add a target, implement the adapter and `generatedOutputMinimums` entry in `src/compiler/targets.mjs`, renderers in `src/compiler/render.mjs`, roots in `src/compiler/roots.mjs`, and smoke checks in `validateGeneratedTarget` (`src/compiler/check.mjs`). Any new MCP merge format in `src/compiler/merge.mjs` must preserve sibling keys and comments, block on ambiguous shapes instead of corrupting config, and include merge tests. Update `docs/targets.md` and snapshot tests.
 
 To add an external pack, pin a git submodule under `external/` and declare it in `src/registry/optional-services.json` with the exact same `commit` SHA (`npm run check` fails on pin drift). Native packs use `kind: "skill-pack"` with `skill_roots`; large or specialist catalogs stay `kind: "source-pack"` with `served_by: ["grimoire"]`.
 

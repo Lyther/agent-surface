@@ -402,9 +402,8 @@ assert.match(gooseMcp, /cmd: ~\/\.local\/bin\/grimoire-server/);
 const mcpsDefaultPlan = run(["install", "--target", "qwen-code", "--dest", "/tmp/agent-surface-f001", "--category", "mcps", "--dry-run"]);
 assert.match(mcpsDefaultPlan, /MCP \+= grimoire, synapse/);
 
-const targetsRegistry = JSON.parse(readFileSync(path.join(root, "src", "registry", "targets.json"), "utf8"));
 const generatedCheck = run(["check", "generated"]);
-for (const target of Object.keys(targetsRegistry.in_scope)) {
+for (const target of Object.keys(targets)) {
   assert.match(generatedCheck, new RegExp(`^${target}: generated outputs \\d+ ok$`, "m"));
 }
 assert.match(run(["check", "subagents"]), /subagents check: ok/);

@@ -50,6 +50,6 @@ All 23 command-capable hosts receive the 13 manual workflows as explicit-only Ag
 
 ## Planned and out of scope
 
-Planned hosts in `src/registry/targets.json` (`amp`, `auggie`, `crush`, `warp`) require native loader and harmless-task verification before adding an adapter.
+Planned hosts (`amp`, `auggie`, `crush`, `warp`) require native loader and harmless-task verification before adding an adapter.
 
 Out-of-scope or retired targets (`antigravity`, `codex-plugin`, `gemini-cli`, `iflow-cli`, `openhands`, `roo-code`, `vscodium`, `windsurf`, `xcode`) have no automatic cleanup; remove any leftover `~/.agent-surface/<target>-manifest.json` and its recorded files by hand.

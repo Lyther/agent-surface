@@ -13,33 +13,6 @@
         },
         "validation_hint": "synapse-bridge is a stdio server the host starts for each session; run the host's MCP status command and expect the seven memory_* and lock_* tools."
       },
-      "local_wiring": [
-        "Claude Code MCP: ~/.claude.json mcpServers.synapse (auto-generated/merged)",
-        "Codex MCP: ~/.codex/config.toml mcp_servers.synapse with default_tools_approval_mode = \"approve\", which a user-chosen approval_policy = \"never\" needs, and env_vars listing SYNAPSE_DB_DIR, SYNAPSE_PROJECT and SYNAPSE_NAMESPACE, which Codex otherwise withholds from MCP servers (auto-generated/merged)",
-        "Deep Agents MCP: ~/.deepagents/.mcp.json mcpServers.synapse (auto-generated/merged; does not connect: FastMCP proxy roots); project .deepagents/.mcp.json sets SYNAPSE_ROOTS=ignore",
-        "Cursor MCP: ~/.cursor/mcp.json mcpServers.synapse (auto-generated/merged)",
-        "Droid MCP: ~/.factory/mcp.json mcpServers.synapse (auto-generated/merged)",
-        "Cline MCP: ~/.cline/data/settings/cline_mcp_settings.json mcpServers.synapse (auto-generated/merged, user-scope)",
-        "Kilo MCP: ~/.config/kilo/kilo.jsonc mcp.synapse (auto-generated/merged)",
-        "Kimi Code MCP: $KIMI_CODE_HOME/mcp.json mcpServers.synapse (auto-generated/merged)",
-        "Qoder MCP: ~/.qoder/settings.json mcpServers.synapse (auto-generated/merged)",
-        "Qwen Code MCP: ~/.qwen/settings.json mcpServers.synapse (auto-generated/merged)",
-        "Kiro MCP: ~/.kiro/settings/mcp.json mcpServers.synapse (auto-generated/merged)",
-        "GitHub Copilot CLI MCP: ~/.copilot/mcp-config.json mcpServers.synapse (auto-generated/merged)",
-        "OpenCode MCP: ~/.config/opencode/opencode.json mcp.synapse (auto-generated/merged)",
-        "VS Code MCP: mcp.json servers.synapse in the VS Code user data root (auto-generated/merged)",
-        "Trae and Trae CN MCP: mcp.json beside each IDE's per-OS User settings mcpServers.synapse, once the IDE has run (auto-generated/merged)",
-        "TraeCode CLI MCP: ~/.trae/traecli.toml mcp_servers.synapse (auto-generated/merged, user-scope)",
-        "Zed MCP: settings.json in Zed's config directory (~/.config/zed on macOS and Linux, AppData\\Roaming\\Zed on Windows) context_servers.synapse (auto-generated/merged)",
-        "Grok Build MCP: ~/.grok/config.toml mcp_servers.synapse (auto-generated/merged)",
-        "Antigravity CLI MCP: ~/.gemini/antigravity-cli/plugins/agent-surface/mcp_config.json mcpServers.synapse (auto-generated/merged)",
-        "Goose MCP: config.yaml in Goose's config directory (~/.config/goose on macOS and Linux, AppData\\Roaming\\Block\\goose\\config on Windows) extensions.synapse (auto-generated/merged, user-scope)",
-        "Poolside MCP: ~/.config/poolside/settings.yaml mcp_servers.synapse (auto-generated/merged)",
-        "Pi MCP: ~/.pi/agent/mcp.json mcpServers.synapse (auto-generated/merged)",
-        "Claude Code hook: ~/.claude/settings.json hooks.PostToolUse entry running ~/.local/bin/synapse-hook (auto-merged beside the user's hooks)",
-        "Codex hook: ~/.codex/hooks.json hooks.PostToolUse entry running ~/.local/bin/synapse-hook (auto-merged; Codex runs it once the user trusts it with /hooks)",
-        "Droid hook: ~/.factory/hooks.json PostToolUse entry running ~/.local/bin/synapse-hook, or ~/.factory/settings.json hooks.PostToolUse when that file holds the hooks and hooks.json does not exist (auto-merged)"
-      ],
       "notes": [
         "First-party MCP built from mcps/synapse; not an external submodule, so it carries no source_url/path/commit pin.",
         "Zero-config: each host session starts its own synapse-bridge over stdio, and those servers share the SQLite files under ~/.synapse; nothing listens on the network and no secret is written into a host config file.",
@@ -104,30 +77,6 @@
         },
         "validation_hint": "grimoire-server serves a read-only stdio MCP from ~/.grimoire/index.sqlite; if its tools return INDEX_MISSING/INDEX_STALE the index needs building (npm run install:grimoire). Confirm with the host's MCP status command or by calling grimoire_search."
       },
-      "local_wiring": [
-        "Claude Code MCP: ~/.claude.json mcpServers.grimoire (auto-generated/merged)",
-        "Codex MCP: ~/.codex/config.toml mcp_servers.grimoire (auto-generated/merged)",
-        "Deep Agents MCP: ~/.deepagents/.mcp.json mcpServers.grimoire (auto-generated/merged)",
-        "Cursor MCP: ~/.cursor/mcp.json mcpServers.grimoire (auto-generated/merged)",
-        "Droid MCP: ~/.factory/mcp.json mcpServers.grimoire (auto-generated/merged)",
-        "Cline MCP: ~/.cline/data/settings/cline_mcp_settings.json mcpServers.grimoire (auto-generated/merged, user-scope)",
-        "Kilo MCP: ~/.config/kilo/kilo.jsonc mcp.grimoire (auto-generated/merged)",
-        "Kimi Code MCP: $KIMI_CODE_HOME/mcp.json mcpServers.grimoire (auto-generated/merged)",
-        "Qoder MCP: ~/.qoder/settings.json mcpServers.grimoire (auto-generated/merged)",
-        "Qwen Code MCP: ~/.qwen/settings.json mcpServers.grimoire (auto-generated/merged)",
-        "Kiro MCP: ~/.kiro/settings/mcp.json mcpServers.grimoire (auto-generated/merged)",
-        "GitHub Copilot CLI MCP: ~/.copilot/mcp-config.json mcpServers.grimoire (auto-generated/merged)",
-        "OpenCode MCP: ~/.config/opencode/opencode.json mcp.grimoire (auto-generated/merged)",
-        "VS Code MCP: mcp.json servers.grimoire in the VS Code user data root (auto-generated/merged)",
-        "Trae and Trae CN MCP: mcp.json beside each IDE's per-OS User settings mcpServers.grimoire, once the IDE has run (auto-generated/merged)",
-        "TraeCode CLI MCP: ~/.trae/traecli.toml mcp_servers.grimoire (auto-generated/merged, user-scope)",
-        "Zed MCP: settings.json in Zed's config directory (~/.config/zed on macOS and Linux, AppData\\Roaming\\Zed on Windows) context_servers.grimoire (auto-generated/merged)",
-        "Grok Build MCP: ~/.grok/config.toml mcp_servers.grimoire (auto-generated/merged)",
-        "Antigravity CLI MCP: ~/.gemini/antigravity-cli/plugins/agent-surface/mcp_config.json mcpServers.grimoire (auto-generated/merged)",
-        "Goose MCP: config.yaml in Goose's config directory (~/.config/goose on macOS and Linux, AppData\\Roaming\\Block\\goose\\config on Windows) extensions.grimoire (auto-generated/merged, user-scope)",
-        "Poolside MCP: ~/.config/poolside/settings.yaml mcp_servers.grimoire (auto-generated/merged)",
-        "Pi MCP: ~/.pi/agent/mcp.json mcpServers.grimoire (auto-generated/merged)"
-      ],
       "notes": [
         "First-party read-only MCP built from mcps/grimoire; not an external submodule, so it carries no source_url/path/commit pin.",
         "Serves the first-party agent-surface-specialists pack plus registered external Skill packs just-in-time via grimoire_search instead of loading large catalogs into startup context (see each pack's served_by).",
@@ -176,10 +125,6 @@
       "served_by": [
         "grimoire"
       ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as agent-surface-specialists:<name>."
-      ],
       "notes": [
         "First-party specialist workflows, architecture, verification, language lint baselines, shipping, and formal-ledger role playbooks kept in mcps/grimoire/skills and served on demand via Grimoire."
       ]
@@ -198,9 +143,6 @@
       "license_file": "external/sanyuan-skills/LICENSE",
       "exclude_skills": [
         "code-review-expert"
-      ],
-      "local_wiring": [
-        "All command-supporting Agent Skills runtimes (--category external / everything): copy into each target's native skill directory as explicit manual workflows (disable-model-invocation: true / Kimi flow / Codex allow_implicit_invocation: false)."
       ],
       "notes": [
         "Optional explicit-invocation skills for tutoring, wiki ingestion, book study, skill authoring, and skill review.",
@@ -250,9 +192,6 @@
           }
         ]
       },
-      "local_wiring": [
-        "All supported Agent Skills runtimes: mirror the Archify skill and its deterministic renderer into each target's native skill directory."
-      ],
       "notes": [
         "Optional presentation-grade renderer for architecture, workflow, sequence, data-flow, and lifecycle diagrams.",
         "Complements arch-diagram: the canonical skill owns architecture evidence and view selection; Archify renders validated interactive artifacts when selected.",
@@ -269,10 +208,6 @@
       "index_root": ".claude/skills",
       "served_by": [
         "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by the grimoire MCP (see the grimoire service); reachable via grimoire_search/grimoire_get as rev-skills:<name>, not mirrored into any target startup catalog."
       ],
       "notes": [
         "Required reverse-engineering source asset kept pinned and served just-in-time by grimoire.",
@@ -305,10 +240,6 @@
           }
         ]
       },
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as open-code-review:open-code-review-delegate."
-      ],
       "notes": [
         "Apache-2.0 (github.com/alibaba/open-code-review). Only open-code-review-delegate is indexed via include_skills; qa-review stays the native review skill.",
         "The delegate drives the `ocr` CLI (build it from the pinned revision; it is not an MCP service) for deterministic file selection and rule resolution. `ocr delegate` needs no model backend or API key; its preview and rule commands were qualified against the pinned revision. `install` checks for `ocr` on PATH when development assets are selected and prints a non-blocking warning without auto-installing it."
@@ -326,9 +257,6 @@
         "external/no-ai-slop/skills/no-ai-slop"
       ],
       "license_file": "external/no-ai-slop/LICENSE",
-      "local_wiring": [
-        "All command-supporting Agent Skills runtimes (--category development / everything): copy into each target's native skill directory as an explicit manual workflow (disable-model-invocation: true / Kimi flow / Codex allow_implicit_invocation: false)."
-      ],
       "notes": [
         "MIT (github.com/petergyang/no-ai-slop). Optional explicit-invocation copy-editing skill that preserves voice and meaning and separates editing from authorship guessing.",
         "Do not promote its banned-word list to global rules; terms like \"harness\" are legitimate technical vocabulary."
@@ -344,10 +272,6 @@
       "served_by": [
         "grimoire"
       ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as diagram-design:diagram-design."
-      ],
       "notes": [
         "MIT (github.com/cathrynlavery/diagram-design). Complements archify with Wardley maps and Sankey/Gantt diagrams; arch-diagram and diagram-design are served just-in-time via Grimoire.",
         "Verify export dependencies and prefer its system-font option for offline output; keep mutable client/project styles outside shared managed assets."
@@ -362,10 +286,6 @@
       "optional": true,
       "served_by": [
         "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as supabase-agent-skills:<name>."
       ],
       "notes": [
         "MIT (github.com/supabase/agent-skills). Indexed on demand for Postgres schema, index, RLS, and query optimization (supabase-postgres-best-practices) plus Supabase troubleshooting (supabase)."
@@ -387,10 +307,6 @@
         "vercel-react-native-skills",
         "vercel-react-view-transitions"
       ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as vercel-agent-skills:<name>."
-      ],
       "notes": [
         "Filtered via include_skills to the 4 skills declaring license: MIT in SKILL.md frontmatter (React/Next.js performance, composition, React Native, view transitions).",
         "Other upstream skills without explicit license headers or tied to Vercel CLI deployment flows are excluded."
@@ -406,10 +322,6 @@
       "index_root": "plugin/skills",
       "served_by": [
         "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as impeccable:<name>."
       ],
       "notes": [
         "Apache-2.0 (github.com/pbakaus/impeccable). Indexes the canonical plugin/skills/impeccable bundle with its craft-floor, layout, typography, critique, and polish references on demand."
@@ -430,10 +342,6 @@
         "webapp-testing",
         "mcp-builder",
         "skill-creator"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as anthropics-skills:<name>."
       ],
       "notes": [
         "Apache-2.0 subset verified per-skill via LICENSE.txt (frontend-design, webapp-testing, mcp-builder, skill-creator).",
@@ -471,10 +379,6 @@
           }
         ]
       },
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as playwright-cli:<name>."
-      ],
       "notes": [
         "Apache-2.0 (github.com/microsoft/playwright-cli). Browser automation CLI workflow and Playwright reference guides served on demand.",
         "Drives the `playwright-cli` CLI (Node >=20.0.0 + Playwright browsers). `install` checks for `playwright-cli` on PATH when development assets are selected and prints a non-blocking warning without auto-installing it."
@@ -499,10 +403,6 @@
         "security-review",
         "skill-scanner"
       ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as getsentry-skills:<name>."
-      ],
       "notes": [
         "Apache-2.0 repository (upstream security-review and django-access-review note OWASP Cheat Sheet Series CC BY-SA 4.0 derivation in per-skill LICENSE/headers).",
         "Filtered via include_skills to security, CI/CD, secret-leak, and Django specialist skills without duplicating native dev-pr-iterate/qa-review/ship-commit workflows."
@@ -518,10 +418,6 @@
       "served_by": [
         "grimoire"
       ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as cloudflare-skills:<name>."
-      ],
       "notes": [
         "Apache-2.0 (github.com/cloudflare/skills). Workers, Wrangler, Durable Objects, Agents SDK, Sandboxes, Zero Trust, and web-perf skills served on demand."
       ]
@@ -536,10 +432,6 @@
       "served_by": [
         "grimoire"
       ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as docker-skills:<name>."
-      ],
       "notes": [
         "Apache-2.0 (github.com/docker/skills). Container builds, Compose patterns, Sandboxes, destructive guardrails, and Docker agent packaging served on demand."
       ]
@@ -553,10 +445,6 @@
       "optional": false,
       "served_by": [
         "grimoire"
-      ],
-      "local_wiring": [
-        "Not emitted to runtime skill roots by default.",
-        "Served just-in-time by Grimoire as hack-skills:<name>."
       ],
       "notes": [
         "Pinned cybersecurity source pack with 103 native Agent Skills.",
@@ -580,9 +468,6 @@
         },
         "validation_hint": "Install Google Chrome or Chrome for Testing, then list the chrome-devtools MCP tools or run the upstream performance-trace smoke prompt."
       },
-      "local_wiring": [
-        "MCP-capable runtimes: explicit opt-in general MCP named chrome-devtools over stdio."
-      ],
       "notes": [
         "Official Chrome DevTools MCP pinned to npm release 1.8.0; usage statistics are disabled in the generated command.",
         "The server starts its supported Chrome browser only when a browser tool is first called.",
@@ -646,9 +531,6 @@
         },
         "validation_hint": "Provision the browser with `npx playwright install chromium` (add `--with-deps` on Linux for system libraries), then list the playwright MCP tools or open a page. --isolated keeps no profile on disk."
       },
-      "local_wiring": [
-        "MCP-capable runtimes: explicit opt-in general browser MCP named playwright over stdio."
-      ],
       "notes": [
         "Cross-engine browser-automation MCP (Playwright) pinned to npm release 0.0.82; the generated command drives Playwright's own downloaded Chromium (--browser chromium), runs headless, and uses --isolated so no browser profile is written to disk.",
         "Playwright downloads its own browser binaries into the ms-playwright cache rather than using a system Chrome; the first browser tool call downloads Chromium (hundreds of megabytes, from Microsoft's CDN) if it is absent, so pre-provision it with `npx playwright install chromium` to avoid a first-use delay. The cache is version-nested and not a fixed executable path, so it is not modelled as a detectable prerequisite.",
@@ -695,9 +577,6 @@
         },
         "validation_hint": "Install Firefox 100+ (the server does not download it), then list the firefox-devtools MCP tools or open a page. The slim tool preset excludes evaluate_script and the server launches its own fresh profile, not your Firefox profile."
       },
-      "local_wiring": [
-        "MCP-capable runtimes: explicit opt-in general browser MCP named firefox-devtools over stdio."
-      ],
       "notes": [
         "Mozilla-hosted Firefox DevTools MCP pinned to npm release 0.10.3; it drives real Firefox over WebDriver BiDi and Marionette and requires a system Firefox 100+ install (Node >=20.19.0), which it does not download.",
         "The generated command runs headless with --tool-preset slim (pages, snapshot, input, screenshot) so the default evaluate_script tool from the basic preset is not exposed; the developer and mozilla presets, --connect-existing, and --unrestricted-save-paths are intentionally omitted.",
@@ -755,9 +634,6 @@
         },
         "validation_hint": "Install the pinned Fenjing application with its MCP extra through MOMO, then call the host MCP status command and list its SSTI tools."
       },
-      "local_wiring": [
-        "MCP-capable runtimes: opt-in cybersecurity MCP named fenjing over stdio."
-      ],
       "notes": [
         "Fenjing automates Jinja2 SSTI payload generation and WAF bypass for authorized CTF and security testing.",
         "MOMO owns installation and application readiness for the fenjing executable and pins the compatible MCP v1 dependency."
@@ -795,9 +671,6 @@
         },
         "validation_hint": "Follow docs/runbooks/rea.md to build the reviewed source revision, then select --category mcps --service rea. REA requires Node ^22.23.4, ^24.22.1 or >=26.12.1; Linux also needs procps. List tools and analyze a disposable JavaScript application over the generated stdio command."
       },
-      "local_wiring": [
-        "MCP-capable runtimes: explicit opt-in MCP named rea over stdio."
-      ],
       "notes": [
         "Reverse Engineer Anything adds executable JavaScript/Electron analysis and optional native-analysis providers alongside the methodology served by rev-skills.",
         "The reviewed source revision is newer than npm rea-agents 6.8.0, which lacks tool-family controls and contains affected runtime dependencies. The setup guide builds the source pin without carrying optional Frida into the runtime installation; no npm release is installed automatically.",
@@ -831,9 +704,6 @@
         },
         "validation_hint": "PyPI 1.4.0 does not provide idalib-mcp. Install ida-pro-mcp from pinned upstream revision 3c97954d74d70063ba076411570a33118a9d691f (2.0.0), activate a licensed IDA Pro 8.3+ idalib environment, then list the idalib MCP tools and open a disposable analysis database."
       },
-      "local_wiring": [
-        "MCP-capable runtimes: explicit opt-in MCP named ida-pro-mcp over stdio."
-      ],
       "notes": [
         "Provides live IDA and headless idalib analysis; complements the methodology served by rev-skills.",
         "The configured idalib-mcp entrypoint comes from pinned upstream 2.0.0; the latest PyPI release remains 1.4.0 and does not provide it.",
@@ -866,9 +736,6 @@
           { "name": "GITHUB_TOKEN", "description": "Higher GitHub API rate limits" }
         ]
       },
-      "local_wiring": [
-        "MCP-capable runtimes: opt-in cybersecurity MCP named openosint over stdio."
-      ],
       "notes": [
         "agent-surface provisions openosint via uv (uv tool install openosint==2.27.0) with its provider extras (shodan, censys, openai, ollama); the extras are detected inside openosint's own uv-tool interpreter so an installed launcher never masks a missing provider library.",
         "That interpreter is located by asking the detected uv (`uv tool dir`) rather than assuming a layout: uv's tool directory differs per platform (~/.local/share/uv/tools vs %APPDATA%/uv/data/tools on Windows) and is redirectable, so a hard-coded path would report a successful install as missing extras and drop the service.",
@@ -975,9 +842,6 @@
         },
         "validation_hint": "Install the pinned ptai application (pipx/uv), then call the host MCP status command. The MCP client supplies the model; authorized target scope remains an operator responsibility."
       },
-      "local_wiring": [
-        "MCP-capable runtimes: explicit opt-in MCP named pentest-ai over stdio."
-      ],
       "notes": [
         "Agent-surface distributes the documented MCP command only when selected with --category mcps --service pentest-ai.",
         "The installer detects the executable (detect.paths for the default pipx/uv ~/.local/bin location, detect.command as a PATH fallback) and wires the resolved absolute path into the launch command, like synapse and grimoire. A host posix_spawns the stdio command with no shell, so a bare `pentest-ai` only resolves when its bin directory is already on the launching runtime's PATH — verified failing in a sanitized environment on a Debian dev box. Detection covers both the off-PATH default location and an install placed elsewhere on PATH (e.g. UV_TOOL_BIN_DIR=/usr/local/bin), rather than assuming one directory. The prerequisite is optional and recipes are intentionally absent: when the binary is present its resolved absolute path is wired; when it is not detectable at install time the bare command is wired as a fallback and nothing is installed, so selecting the service never fails a preview or install just because the tool has not been set up yet.",
