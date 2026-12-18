@@ -21,6 +21,15 @@ export const LIMITS = {
 
 export const utf8Bytes = (s: string): number => Buffer.byteLength(s, "utf8");
 
+/** Slice at most `maxUnits` UTF-16 code units without splitting a surrogate pair. */
+export function sliceUtf16(text: string, maxUnits: number): string {
+  if (maxUnits <= 0) return "";
+  if (text.length <= maxUnits) return text;
+  const last = text.charCodeAt(maxUnits - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? maxUnits - 1 : maxUnits;
+  return text.slice(0, end);
+}
+
 export class SynapseInputError extends Error { }
 /** Requested read would return more than the caller's context should absorb (→ PAYLOAD_TOO_LARGE). */
 export class SynapsePayloadError extends Error { }

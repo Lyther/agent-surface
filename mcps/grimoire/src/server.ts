@@ -14,9 +14,11 @@ function hasSearchHits(result: unknown): boolean {
 }
 
 export function createServer(store: Store): McpServer {
+  const packs = store.indexedPacks();
+  store.close();
   const server = new McpServer(
     { name: "grimoire", version: CONTRACT_VERSION },
-    { capabilities: { tools: {} }, instructions: buildServerInstructions(store.indexedPacks()) },
+    { capabilities: { tools: {} }, instructions: buildServerInstructions(packs) },
   );
   for (const tool of grimoireTools()) {
     server.registerTool(
@@ -38,6 +40,15 @@ export function createServer(store: Store): McpServer {
 async function main(): Promise<void> {
   const store = new Store();
   const server = createServer(store);
+  let closed = false;
+  const shutdown = (): void => {
+    if (closed) return;
+    closed = true;
+    store.close();
+    process.exit(0);
+  };
+  process.stdin.once("end", shutdown);
+  process.stdin.once("close", shutdown);
   await server.connect(new StdioServerTransport());
   process.stderr.write("[grimoire-server] stdio MCP ready\n");
 }

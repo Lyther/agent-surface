@@ -1,5 +1,5 @@
 // synapse — row entities + mappers + the canonical runtime schema (mirrors schema.sql).
-import { LIMITS } from "./constants.js";
+import { LIMITS, sliceUtf16 } from "./constants.js";
 import type { CompactMemory, FullMemory, LockRecord, MemoryStatus, Store } from "./contract.js";
 
 export const SCHEMA_VERSION = 1;
@@ -64,7 +64,7 @@ function parseTags(raw: string | null): string[] | undefined {
 export function rowToCompact(r: MemoryRow, store: Store, rank?: number): CompactMemory {
   const out: CompactMemory = {
     id: extId(store, r.id), ts: r.ts, agentId: r.agent_id, store,
-    snippet: r.content.length > LIMITS.SNIPPET_CHARS ? r.content.slice(0, LIMITS.SNIPPET_CHARS) + "…" : r.content,
+    snippet: r.content.length > LIMITS.SNIPPET_CHARS ? sliceUtf16(r.content, LIMITS.SNIPPET_CHARS) + "…" : r.content,
   };
   const tags = parseTags(r.tags);
   if (tags) out.tags = tags;

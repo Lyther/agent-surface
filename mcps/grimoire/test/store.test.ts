@@ -86,7 +86,7 @@ test("search: filler-only and operator-shaped queries stay safe", () => {
     if (absent.status !== "ok") return;
     assert.equal(absent.hits.length, 0);
 
-    for (const q of ["beacon OR NOT mfa", "pcap AND (ghidra", 'beacon "unterminated', "NEAR(beacon pcap)", "*", "^beacon", "-"]) {
+    for (const q of ["beacon OR NOT mfa", "pcap AND (ghidra", 'beacon "unterminated', "NEAR(beacon pcap)", "*", "^beacon", "-", "cobalt\u0000strike", "\u0000"]) {
       const r = store.search({ query: q, k: 5 });
       assert.equal(r.status, "ok", `"${q}" must not raise an FTS5 syntax error`);
     }

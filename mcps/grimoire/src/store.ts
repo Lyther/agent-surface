@@ -21,7 +21,7 @@ const FILLER = new Set(["a", "an", "the", "and", "or", "for", "to", "of", "in", 
 // "out" and "off" stay searchable on purpose: dropping them collapses a spaced technique name
 // such as "out of band" or "off by one" to one weak word, and both appear in indexed skills.
 
-const TERM_SPLIT = /[\s/,;|]+/;
+const TERM_SPLIT = /[\s\0/,;|]+/;
 // An all-caps word is a name, not filler, even when its lowercase form is: "CAN" bus, "IT" forensics.
 const isFiller = (t: string): boolean =>
   FILLER.has(t.toLowerCase()) && !(t.length > 1 && t === t.toUpperCase() && t !== t.toLowerCase());
@@ -129,8 +129,12 @@ export class Store {
   indexedPacks(): string[] {
     const db = this.readyDb();
     if ("status" in db) return [];
-    const rows = db.prepare("SELECT DISTINCT pack FROM skills ORDER BY pack").all() as unknown as { pack: string }[];
-    return rows.map((r) => r.pack);
+    try {
+      const rows = db.prepare("SELECT DISTINCT pack FROM skills ORDER BY pack").all() as unknown as { pack: string }[];
+      return rows.map((r) => r.pack);
+    } finally {
+      if (process.platform === "win32") this.close();
+    }
   }
 
   private metaGet(db: DatabaseSync, key: string): string | undefined {
@@ -180,6 +184,14 @@ export class Store {
   }
 
   search(args: SearchArgs = {}): SearchResult {
+    try {
+      return this.searchLoaded(args);
+    } finally {
+      if (process.platform === "win32") this.close();
+    }
+  }
+
+  private searchLoaded(args: SearchArgs = {}): SearchResult {
     const db = this.readyDb();
     if ("status" in db) return db;
     const requestedK = args.k ?? LIMITS.K_DEFAULT;
@@ -274,6 +286,14 @@ export class Store {
   }
 
   get(args: GetArgs): GetResult {
+    try {
+      return this.getLoaded(args);
+    } finally {
+      if (process.platform === "win32") this.close();
+    }
+  }
+
+  private getLoaded(args: GetArgs): GetResult {
     const db = this.readyDb();
     if ("status" in db) return db;
 

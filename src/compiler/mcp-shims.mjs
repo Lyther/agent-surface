@@ -10,7 +10,8 @@
 // executable under PATHEXT, and `launchNameOf` strips it, so `~/.local/bin/<name>` in the registry
 // still matches the resolved `<name>.cmd` and the launcher routes it through cmd.exe with per-token
 // quoting.
-import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { chmodSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 // The Node path an installer bakes in. Homebrew runs Node from a versioned Cellar directory that
@@ -95,9 +96,16 @@ export function writeShims({ binDir, nodeBin, entries, override, platform = proc
   const written = [];
   for (const [name, entry] of Object.entries(entries)) {
     const target = path.join(binDir, shimFileName(name, platform));
-    writeFileSync(target, shimContent({ name, nodeBin, entry, override }, platform));
-    // Windows decides executability by extension, so there is no bit to set there.
-    if (platform !== "win32") chmodSync(target, 0o755);
+    const tmp = path.join(binDir, `.${path.basename(target)}.${process.pid}.${randomUUID()}.tmp`);
+    try {
+      writeFileSync(tmp, shimContent({ name, nodeBin, entry, override }, platform));
+      // Windows decides executability by extension, so there is no bit to set there.
+      if (platform !== "win32") chmodSync(tmp, 0o755);
+      renameSync(tmp, target);
+    } catch (error) {
+      rmSync(tmp, { force: true });
+      throw error;
+    }
     written.push(target);
   }
   return written;

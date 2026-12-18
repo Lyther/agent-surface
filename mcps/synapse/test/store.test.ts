@@ -550,3 +550,26 @@ test("listLocks stays read-only without creating missing DBs or deleting expired
     assert.equal(store.release({ projectDbPath: P, agentId: "a", glob: "src/keep.ts" }).released, false);
   } finally { cleanup(); }
 });
+
+test("recall and get stay read-only on empty dirs, handle NUL in query, and avoid lone UTF-16 surrogates", () => {
+  const { dir, store, P, cleanup } = setup();
+  try {
+    const empty = store.recall(recall(P, { query: "nothing" }));
+    assert.deepEqual(empty, { results: [], truncated: false, cursor: 0 });
+    assert.deepEqual(store.get({ projectDbPath: P, agentId: "tester", ids: [1] }), []);
+    assert.equal(statSync(P, { throwIfNoEntry: false }), undefined, "read-only recall/get must not create project DB");
+    assert.equal(statSync(join(dir, "global.sqlite"), { throwIfNoEntry: false }), undefined, "read-only recall/get must not create global DB");
+
+    store.remember({ projectDbPath: P, agentId: "a", content: "a".repeat(239) + "🚀tail" });
+    const compact = store.recall(recall(P, {}));
+    const wire = JSON.stringify(compact);
+    assert.doesNotMatch(wire, /\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f][0-9a-f]{2})/i, "compact snippet must not emit a lone leading surrogate");
+    const first = compact.results[0];
+    assert.ok(first && "snippet" in first && first.snippet.endsWith("…"));
+
+    const nulRes = store.recall(recall(P, { query: "foo\u0000bar" }));
+    assert.deepEqual(nulRes.results, []);
+    const onlyNul = store.recall(recall(P, { query: "\u0000" }));
+    assert.deepEqual(onlyNul.results, []);
+  } finally { cleanup(); }
+});

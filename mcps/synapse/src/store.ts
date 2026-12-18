@@ -20,7 +20,7 @@ const FILLER = new Set(["a", "an", "the", "and", "or", "for", "to", "of", "in", 
   "is", "am", "are", "was", "were", "be", "been", "do", "does", "did", "how", "what", "when", "which", "who", "why",
   "by", "at", "from", "as", "that", "this", "these", "those", "there", "their", "any", "some", "into", "over", "about",
   "can", "could", "should", "would", "will", "want", "need", "please", "help", "up", "so", "if", "then", "than"]);
-const TERM_SPLIT = /[\s/,;|]+/;
+const TERM_SPLIT = /[\s\0/,;|]+/;
 const isFiller = (t: string): boolean =>
   FILLER.has(t.toLowerCase()) && !(t.length > 1 && t === t.toUpperCase() && t !== t.toLowerCase());
 
@@ -189,16 +189,31 @@ export class Store implements IStore {
     });
   }
 
+  private roOrOpenDb(path: string): { db: DatabaseSync; ephemeral: boolean } | null {
+    const openRw = this.rw.get(path);
+    if (openRw) return { db: openRw, ephemeral: false };
+    if (!existsSync(path)) return null;
+    return { db: openDb(path, true), ephemeral: true };
+  }
+
   // ---- reads ---------------------------------------------------------------
   recall(q: RecallQuery): RecallResult {
-    const primaryDb: DatabaseSync | null = q.project ? this.crossDb(q.project) : this.rwDb(q.projectDbPath);
+    const ephemeralDbs: DatabaseSync[] = [];
+    const openRo = (path: string): DatabaseSync | null => {
+      const opened = this.roOrOpenDb(path);
+      if (!opened) return null;
+      if (opened.ephemeral) ephemeralDbs.push(opened.db);
+      return opened.db;
+    };
+    try {
+    const primaryDb: DatabaseSync | null = q.project ? this.crossDb(q.project) : openRo(q.projectDbPath);
     // A recall that carries a cursor, with or without a query, is a forward drain: page the
     // project ASCending by id so delivered rows form a contiguous block above `since` and the
     // cursor can advance without ever skipping the sub-window (DESC/rank + MAX(id) would strand it).
     const incremental = q.since !== undefined;
     const sources: { db: DatabaseSync | null; store: Scope; since: number }[] = [
       { db: primaryDb, store: "project", since: q.since ?? 0 },
-      { db: this.globalDb(), store: "global", since: 0 }, // global always re-scanned (low churn)
+      { db: openRo(this.globalDbPath), store: "global", since: 0 }, // global always re-scanned (low churn)
     ];
 
     const hits: { row: MemoryRow; store: Scope; rank?: number; readOnly?: true }[] = [];
@@ -275,6 +290,9 @@ export class Store implements IStore {
     // left out; cursor 0 makes the follow-up an ascending drain over every match instead.
     const pageTruncated = truncated || sourceCapped;
     return { results, truncated: pageTruncated, cursor: q.query && pageTruncated ? 0 : browseCursor };
+    } finally {
+      for (const db of ephemeralDbs) db.close();
+    }
   }
 
   private searchRows(db: DatabaseSync, query: string, since: number, limit: number, order: "rank" | "asc", tags?: string[]): RowHit[] {
@@ -311,10 +329,17 @@ export class Store implements IStore {
     let bytes = 0;
     for (const [store, rowids] of byStore) {
       if (!rowids.length) continue;
+      const opened = this.roOrOpenDb(store === "global" ? this.globalDbPath : q.projectDbPath);
+      if (!opened) continue;
       const ph = rowids.map(() => "?").join(",");
-      const rows = this.dbFor(store, q.projectDbPath).prepare(
-        `SELECT id,ts,agent_id,content,tags,supersedes,status FROM memory WHERE id IN (${ph}) AND status!='redacted'`,
-      ).all(...rowids) as unknown as MemoryRow[];
+      let rows: MemoryRow[];
+      try {
+        rows = opened.db.prepare(
+          `SELECT id,ts,agent_id,content,tags,supersedes,status FROM memory WHERE id IN (${ph}) AND status!='redacted'`,
+        ).all(...rowids) as unknown as MemoryRow[];
+      } finally {
+        if (opened.ephemeral) opened.db.close();
+      }
       for (const r of rows) {
         // Aggregate content ceiling: get expands caller-chosen ids, so fail loud rather than
         // silently flooding context. A single record is always ≤ CONTENT_BYTES_MAX ⇒ always fetchable.

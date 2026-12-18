@@ -365,3 +365,17 @@ test("hook stdin preserves multibyte UTF-8 characters split across chunk boundar
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("hook snippet truncation does not split UTF-16 surrogate pairs on stdout JSON", () => {
+  const t = setup();
+  try {
+    t.write("baseline", false);
+    assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
+    const payload = "a".repeat(239) + "🚀" + "x".repeat(9000);
+    t.write(payload, false);
+    const out = t.hook(t.event("codex-shell"));
+    assert.equal(out.status, 0, out.stderr);
+    assert.doesNotMatch(out.stdout, /\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f][0-9a-f]{2})/i, "hook JSON output must contain valid UTF-8 with no lone surrogates");
+    assert.match(contextOf(out), /\(memory_get for the rest\)/);
+  } finally { t.cleanup(); }
+});
