@@ -124,7 +124,7 @@ Across `optional-services.json`, 10 MCP services are registered: 2 first-party d
 
 ## Validation and verification boundaries
 
-- **`npm run check`** validates all registry/workflow schemas, producer-to-registry `renders` parity, submodule pins (`checkExternalServicePins`), Grimoire `served_by` invariants, companion file references, duplicate procedure names across `skills/`/`commands/`/`mcps/grimoire/skills/`, the `24,000`-byte `SKILL.md` body cap, and shared `.agents/skills` byte agreement across targets (`checkGenerated`).
+- **`npm run check`** validates all registry/workflow schemas, producer-to-registry `renders` parity, submodule pins (`checkExternalServicePins`), Grimoire `served_by` invariants, rule and ignore checks, companion file references, duplicate procedure names across `skills/`/`commands/`/`mcps/grimoire/skills/`, and the `24,000`-byte `SKILL.md` body cap; **`npm run check:generated`** validates every target's rendered outputs and shared `.agents/skills` byte agreement across targets.
 - **`npm test`** runs integration suites under `tests/suites/` against disposable homes and worktrees, covering build output, ownership conflicts, config merges, OS routes, notices, limits, provisioning, and workflow ledger operations. Opt-in networked suites (`live-first-party.test.mjs`, `live-rea.test.mjs`, `live-launch.test.mjs`, `live-provision.test.mjs`) stay gated behind environment flags.
 - **Outside compiler proof**: generated files establish distribution only; host login state, GUI extension discovery, and runtime enforcement of `disable-model-invocation` require separate native runs recorded in each adapter README under `docs/adapters/`.
 

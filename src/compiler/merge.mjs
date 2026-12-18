@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as TOML from "@decimalturn/toml-patch";
-import { isMap, parseDocument, stringify as stringifyYaml } from "yaml";
+import { isMap, isScalar, parseDocument, stringify as stringifyYaml } from "yaml";
 import { parseJsoncResult, removeJsoncValue, setJsoncPath, setJsoncRootProperty } from "./jsonc.mjs";
 import { canonicalJson, fail } from "./util.mjs";
 
@@ -104,6 +104,7 @@ export function mergeJsonMcpConfig(
   entries,
   removeIds = [],
   rootProperties = {},
+  options = {},
 ) {
   const parsed = parseJsoncResult(text);
   if (!parsed.ok) throw new Error(`invalid JSON/JSONC: ${parsed.error.message}`);
@@ -111,7 +112,8 @@ export function mergeJsonMcpConfig(
 
   const key = mcpConfigRootKey(format);
   let content = text;
-  if (key !== null && (Object.hasOwn(parsed.value, key) || entries.length > 0 || removeIds.length > 0)) {
+  const includeServices = options.includeServices !== false;
+  if (key !== null && includeServices && (Object.hasOwn(parsed.value, key) || entries.length > 0 || removeIds.length > 0)) {
     const current = Object.hasOwn(parsed.value, key) ? parsed.value[key] : {};
     if (!isPlainObject(current)) throw new Error(`${key} must be an object`);
     // Each owned entry is edited at its own path, so the servers and comments beside it keep their bytes.
@@ -260,7 +262,9 @@ export function mergeYamlMcpConfig(text, format, entries, removeIds = []) {
   const root = document.contents;
   const rootKey = yamlMcpRootKey(format);
   let servers = root.get(rootKey, true);
-  if (servers === undefined) {
+  const emptyServers = servers === undefined || servers === null || (isScalar(servers) && servers.value === null);
+  if (emptyServers) {
+    if (entries.length === 0 && removeIds.length === 0) return document.toString();
     servers = document.createNode({});
     root.set(rootKey, servers);
   }
@@ -295,7 +299,7 @@ function yamlMappingDocument(text) {
   return document;
 }
 
-export function mergeCodexMcpToml(text, entries, removeIds = [], rootProperties = {}) {
+export function mergeCodexMcpToml(text, entries, removeIds = [], rootProperties = {}, options = {}) {
   let config;
   try {
     config = TOML.parse(text);
@@ -313,7 +317,8 @@ export function mergeCodexMcpToml(text, entries, removeIds = [], rootProperties 
       : value;
   }
 
-  if (entries.length > 0 || removeIds.length > 0 || Object.hasOwn(config, "mcp_servers")) {
+  const includeServices = options.includeServices !== false;
+  if (includeServices && (entries.length > 0 || removeIds.length > 0 || Object.hasOwn(config, "mcp_servers"))) {
     const servers = config.mcp_servers ?? {};
     if (!isPlainObject(servers)) throw new Error("mcp_servers must be a table");
     for (const id of removeIds) delete servers[id];

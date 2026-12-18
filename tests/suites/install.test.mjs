@@ -3388,6 +3388,77 @@ try {
   rmSync(sandbox, { recursive: true, force: true });
 }
 
+// D1, D2, D5, D10 regressions:
+// 1. D5: empty YAML mapping (`extensions:\n`) and `includeServices: false` TOML/JSON merges do not crash or drop user keys.
+{
+  const yamlNoop = mergeYamlMcpConfig("extensions:\n", "goose-extensions", [], []);
+  assert.equal(yamlNoop.trim(), "extensions:");
+  const yamlMerged = mergeYamlMcpConfig(
+    "extensions:\n",
+    "goose-extensions",
+    [["synapse", { mcp: { server: { type: "stdio", command: "/bin/synapse", args: [] } } }]],
+    [],
+  );
+  assert.equal(parseYaml(yamlMerged).extensions.synapse.cmd, "/bin/synapse");
+  const tomlUntouched = mergeCodexMcpToml("[mcp_servers]\n", [], [], { merge_all_available_skills: true }, { includeServices: false });
+  assert.equal(TOML.parse(tomlUntouched).merge_all_available_skills, true);
+  assert.deepEqual({ ...TOML.parse(tomlUntouched).mcp_servers }, {});
+}
+// 2. D10: trailing value flags fail with missing value, option values matching switch names must
+//    never activate switches (`--credentials-file --allow-scope-root`), and zero-MCP targets (`--target dsh`)
+//    must not read or prompt on unwired `.env` files.
+{
+  const trailingDest = status(["install", "--target", "claude-code", "--dest"]);
+  assert.notEqual(trailingDest.status, 0);
+  assert.match(trailingDest.stderr, /missing value for --dest/);
+  const credValueNotSwitch = status(["install", "--target", "claude-code", "--credentials-file", "--allow-scope-root"]);
+  assert.notEqual(credValueNotSwitch.status, 0);
+  assert.match(credValueNotSwitch.stderr, /live install requires explicit --dest or --allow-scope-root/);
+  const credValueNotDest = status(["install", "--target", "claude-code", "--credentials-file", "--dest", "/tmp/x"]);
+  assert.notEqual(credValueNotDest.status, 0);
+  assert.match(credValueNotDest.stderr, /unexpected argument for install: \/tmp\/x/);
+
+  const dshDir = ownTmp("d10-dsh-env-dir");
+  mkdirSync(path.join(dshDir, ".env"), { recursive: true });
+  const dshPlan = status(["install", "--target", "dsh", "--scope", "project", "--dest", dshDir, "--category", "everything", "--dry-run"]);
+  assert.equal(dshPlan.status, 0, `zero-MCP target dsh must not read .env:\n${dshPlan.stdout}${dshPlan.stderr}`);
+  assert.doesNotMatch(dshPlan.stdout, /^mcp credentials:/m);
+}
+// 3. D1 & D2: --scope project refuses obsolete user-only/external absolute routes in manifests, while
+//    cross-OS slash separators in relative manifest paths normalize cleanly on upgrade.
+{
+  const d1Root = ownTmp("d1-project-escape");
+  const victimHome = ownTmp("d1-victim-home");
+  const victimConfig = path.join(victimHome, "victim_mcp_settings.json");
+  mkdirSync(path.join(d1Root, ".agent-surface"), { recursive: true });
+  mkdirSync(victimHome, { recursive: true });
+  writeFileSync(victimConfig, JSON.stringify({ mcpServers: { keep: { command: "keep", args: [] }, synapse: { command: "s", args: [] } } }, null, 2) + "\n");
+  writeFileSync(path.join(d1Root, ".agent-surface", "cline-manifest.json"), JSON.stringify({
+    target: "cline",
+    scope: "project",
+    managed: [],
+    config_entries: [{ path: victimConfig, format: "mcpServers", ids: ["synapse"] }],
+  }, null, 2) + "\n");
+  const d1Res = status(["install", "--target", "cline", "--scope", "project", "--dest", d1Root, "--dry-run"], {
+    env: { ...process.env, HOME: victimHome, USERPROFILE: victimHome },
+  });
+  assert.notEqual(d1Res.status, 0, "project-scope install must refuse external absolute obsolete config route");
+  assert.match(d1Res.stdout + d1Res.stderr, /not declared for cleanup|unsafe MCP config path/);
+
+  const d2Root = ownTmp("d2-cross-os-manifest");
+  mkdirSync(path.join(d2Root, ".agent-surface"), { recursive: true });
+  mkdirSync(path.join(d2Root, ".factory"), { recursive: true });
+  writeFileSync(path.join(d2Root, ".factory", "mcp.json"), JSON.stringify({ mcpServers: { synapse: { type: "stdio", command: "s", args: [] } } }, null, 2) + "\n");
+  writeFileSync(path.join(d2Root, ".agent-surface", "droid-manifest.json"), JSON.stringify({
+    target: "droid",
+    scope: "project",
+    managed: [{ target: "droid", source: "rules/*.md", output: ".factory\\AGENTS.md" }],
+    config_entries: [{ path: ".factory\\mcp.json", format: "mcpServers", ids: ["synapse"] }],
+  }, null, 2) + "\n");
+  const d2Res = status(["install", "--target", "droid", "--scope", "project", "--dest", d2Root, "--dry-run"]);
+  assert.equal(d2Res.status, 0, `cross-OS manifest separators must not block upgrade:\n${d2Res.stdout}${d2Res.stderr}`);
+}
+
 restoreSuiteChromeFixture();
 disposableHome.restore();
 assert.equal(process.env.PATH, savedSuitePath, "F008: install.test.mjs must restore process.env.PATH before returning");

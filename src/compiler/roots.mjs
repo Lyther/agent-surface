@@ -264,7 +264,8 @@ export function kiloSkillRoot() {
   return path.join(".kilo", "skills");
 }
 
-export function kiloConfigPath(scope) {
+export function kiloConfigPath(context) {
+  const scope = typeof context === "string" ? context : context?.scope;
   return scope === "user" ? path.join(".config", "kilo", "kilo.jsonc") : "kilo.jsonc";
 }
 

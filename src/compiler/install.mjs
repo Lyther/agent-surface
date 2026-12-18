@@ -27,11 +27,11 @@ import { formatNotice, localDate, planNotices } from "./notices.mjs";
 import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin } from "./roots.mjs";
 import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
-import { argValue, fail, isPathInside, isSafeRelativePath, isSafeTargetName, splitArgValues, uniqueStrings } from "./util.mjs";
+import { argValue, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, splitArgValues, uniqueStrings } from "./util.mjs";
 
 export async function build(args) {
   const target = argValue(args, "--target") ?? "all";
-  const dryRun = args.includes("--dry-run");
+  const dryRun = hasSwitch(args, "--dry-run");
 
   if (target !== "all") {
     if (!isSafeTargetName(target)) fail(`unsafe build target: ${target}`);
@@ -96,8 +96,8 @@ export async function install(args) {
     ? Object.keys(targets).filter((target) => targets[target].installRoot?.homeOnly === true)
     : [];
   const selectedTargets = selectedInstallTargets(args).filter((target) => !homeOnlyExcluded.includes(target));
-  const dryRun = args.includes("--dry-run");
-  const allowScopeRoot = args.includes("--allow-scope-root");
+  const dryRun = hasSwitch(args, "--dry-run");
+  const allowScopeRoot = hasSwitch(args, "--allow-scope-root");
   const categoryFilter = installCategoryFilter(args);
   const fullProfile = installFullProfile(args);
   const optionalServices = optionalServiceFilter(args);
@@ -124,7 +124,7 @@ export async function install(args) {
   if (!dryRun && !dest && !allowScopeRoot) {
     fail("live install requires explicit --dest or --allow-scope-root after reviewing --dry-run");
   }
-  const noMcps = args.includes("--no-mcps");
+  const noMcps = hasSwitch(args, "--no-mcps");
   if (noMcps && categoryFilter?.has("mcps") && categoryFilter.size === 1) fail("--no-mcps conflicts with --category mcps: that selection is only MCP servers, which --no-mcps excludes");
   // Render-only: every MCP service is excluded, so no config merge adds or prunes one (an entry the
   // operator already wired stays), no prerequisite is detected or provisioned, no hook follows, and
@@ -139,17 +139,14 @@ export async function install(args) {
   const planContext = { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, noMcps, catalog };
   let plans = await buildInstallPlans(planContext);
 
-  // One credential plan drives interactive and headless installs. Reads existing values
-  // (process env, then the scope's .env), classifies each selected MCP service's keys, and
-  // never surfaces values — only names and the file path reach the plan/logs.
-  const credentials = await resolveInstallCredentials({ args, scope, categoryFilter, fullProfile, optionalServices, agentName, envFilePath, excludeServices, installRoot: credentialEnvRoot });
-
-  // Detect (read-only) the executable prerequisites and runtime floors of the MCP services this
-  // install will actually wire, so the plan shows what would be installed and the install can
-  // establish anything missing before it writes config. Service *selection* is broader than what a
-  // category-filtered run wires (an `--category external` skills install writes no MCP config at
-  // all), and provisioning a server nobody is wiring would block the run over an irrelevant gap.
-  const provisioning = resolveProvisioning({ serviceEntries: wiredServiceEntries(plans, credentials.serviceEntries), args });
+  const allSelectedServices = await selectedMcpServiceEntries(true, {
+    mode: "install", scope, categoryFilter, fullProfile, optionalServices, agentName, excludeServices,
+  });
+  // Only check credentials and prerequisites for MCP services this install actually wires into
+  // at least one selected host config (e.g. --target dsh or --category skills wires zero MCPs).
+  const initialWiredServices = wiredServiceEntries(plans, allSelectedServices);
+  const credentials = await resolveInstallCredentials({ args, serviceEntries: initialWiredServices, envFilePath, installRoot: credentialEnvRoot });
+  const provisioning = resolveProvisioning({ serviceEntries: initialWiredServices, args });
   const packProvisioning = await selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps });
 
   // Re-plan from read-only prerequisite detection when no recipe will run so --dry-run matches apply.
@@ -538,12 +535,9 @@ function optionalServiceFilter(args) {
   return values.length > 0 ? new Set(values) : null;
 }
 
-async function resolveInstallCredentials({ args, scope, categoryFilter, fullProfile, optionalServices, agentName, envFilePath, excludeServices, installRoot }) {
+async function resolveInstallCredentials({ args, serviceEntries, envFilePath, installRoot }) {
   // Classify against the SAME env-file the wrapper will load at launch (resolved once by the
   // caller), so install-validated credentials are exactly the ones the MCP process receives.
-  const serviceEntries = await selectedMcpServiceEntries(true, {
-    mode: "install", scope, categoryFilter, fullProfile, optionalServices, agentName, excludeServices,
-  });
   const needsCredentials = serviceEntries.some(([, service]) => {
     const keys = serviceCredentialKeys(service);
     return keys.required.length > 0 || keys.optional.length > 0;
@@ -551,7 +545,7 @@ async function resolveInstallCredentials({ args, scope, categoryFilter, fullProf
   const fileValues = needsCredentials ? await readEnvFile(envFilePath) : {};
   const status = credentialStatus(serviceEntries, { fileValues, processEnv: process.env });
   // Interactive only when a real TTY is attached and the caller did not pass -y.
-  const interactive = process.stdin.isTTY === true && !args.includes("-y");
+  const interactive = process.stdin.isTTY === true && !hasSwitch(args, "-y");
   return { status, serviceEntries, envFilePath, installRoot, interactive };
 }
 
@@ -588,8 +582,8 @@ function resolveProvisioning({ serviceEntries, args }) {
     status,
     blockers: unrecipedRequired(status),
     actions: provisioningActions(status),
-    interactive: process.stdin.isTTY === true && !args.includes("-y"),
-    authorized: args.includes("-y"),
+    interactive: process.stdin.isTTY === true && !hasSwitch(args, "-y"),
+    authorized: hasSwitch(args, "-y"),
   };
 }
 
@@ -1090,14 +1084,18 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     noMcps,
     envFilePath: options.envFilePath ?? null,
   };
-  // Only exact adapter-declared paths and formats authorize config cleanup.
+  // Only exact adapter-declared paths and formats for this scope authorize config cleanup.
+  const allowExternalUserRoots = scope === "user" && rootSource !== "explicit --dest";
   const declaredConfigRoutes = [
     ...adapterMcpConfigs(adapter),
     ...(adapter.cleanupConfigRoutes ?? []),
-  ].map((mcpConfig) => ({
-    relativeOutput: outputRootFor(mcpConfig.relativeOutput, configRouteContext),
-    format: mcpConfig.format,
-  })).filter((route) => route.relativeOutput);
+  ]
+    .filter((mcpConfig) => mcpConfigScopeAllows(mcpConfig, scope))
+    .map((mcpConfig) => ({
+      relativeOutput: outputRootFor(mcpConfig.relativeOutput, configRouteContext),
+      format: mcpConfig.format,
+    }))
+    .filter((route) => route.relativeOutput);
   const categorySelectsMcp = selectedCategories.size > 0 && (
     (await selectedMcpServiceEntries(true, configRouteContext)).length > 0
     || previousConfigEntries.some((entry) => entry.ids.some(
@@ -1158,6 +1156,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       declaredConfigRoutes,
       installRoot,
       heldConfigIds,
+      allowExternalUserRoots,
     );
   }
 
@@ -1434,6 +1433,12 @@ async function probePresence(read, location, label = "editor extension location"
   }
 }
 
+function normalizeManifestPath(filePath) {
+  if (typeof filePath !== "string" || filePath.length === 0) return filePath;
+  if (path.win32.isAbsolute(filePath) || path.posix.isAbsolute(filePath)) return filePath;
+  return filePath.split(/[\\/]+/).join(path.sep);
+}
+
 function manifestFileEntries(manifest, target) {
   if (!Array.isArray(manifest?.managed)) return [];
   return manifest.managed
@@ -1442,7 +1447,7 @@ function manifestFileEntries(manifest, target) {
     .map((item) => ({
       target,
       source: typeof item.source === "string" ? item.source : "",
-      output: item.output,
+      output: normalizeManifestPath(item.output),
       version: typeof item.version === "string" ? item.version : undefined,
       asset_category: typeof item.asset_category === "string" ? item.asset_category : undefined,
     }));
@@ -1452,7 +1457,7 @@ function manifestHookEntries(manifest) {
   if (!Array.isArray(manifest?.hook_entries)) return [];
   return manifest.hook_entries
     .filter((item) => typeof item?.path === "string" && typeof item?.launcher === "string" && item.launcher.length > 0)
-    .map((item) => ({ path: item.path, launcher: item.launcher }));
+    .map((item) => ({ path: normalizeManifestPath(item.path), launcher: item.launcher }));
 }
 
 function unionHookEntries(previousEntries, nextEntries) {
@@ -1480,7 +1485,7 @@ function manifestConfigEntries(manifest) {
         ),
       );
       return {
-        path: item.path,
+        path: normalizeManifestPath(item.path),
         format: item.format,
         ids,
         ...(Object.keys(assetCategories).length > 0 ? { asset_categories: assetCategories } : {}),
@@ -1544,6 +1549,7 @@ async function addObsoleteConfigRouteMerges(
   declaredConfigRoutes,
   installRoot,
   heldConfigIds,
+  allowExternalUserRoots = false,
 ) {
   const mergeIndexesByPath = new Map(configMerges.map((merge, index) => [merge.relativeOutput, index]));
   const obsoleteRoutes = groupedConfigEntries(ownedConfigEntries)
@@ -1571,7 +1577,7 @@ async function addObsoleteConfigRouteMerges(
       continue;
     }
 
-    const safetyRoot = configRouteSafetyRoot(entry.path, path.isAbsolute(entry.path), installRoot);
+    const safetyRoot = configRouteSafetyRoot(entry.path, path.isAbsolute(entry.path), installRoot, allowExternalUserRoots);
     const output = path.isAbsolute(entry.path) ? path.normalize(entry.path) : path.join(installRoot, entry.path);
     let info;
     try {
@@ -2061,17 +2067,20 @@ async function assertInstallPath(safetyRoot, candidate, label) {
 }
 
 async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
-  const entries = mcpConfig.includeServices === false
+  const includeServices = mcpConfig.includeServices !== false;
+  const entries = !includeServices
     ? []
     : withMcpServerOverrides(await selectedMcpServiceEntries(mcpConfig.defaultEnabled, context), mcpConfig, { ...context, scope, installRoot });
   const relativeOutput = outputRootFor(mcpConfig.relativeOutput, { ...context, scope });
   const absoluteOutput = path.isAbsolute(relativeOutput);
-  const safetyRoot = configRouteSafetyRoot(relativeOutput, mcpConfig.allowAbsoluteOutput === true, installRoot);
+  const allowExternalUserRoots = scope === "user" && !context.relocateExternalRoutes;
+  const safetyRoot = configRouteSafetyRoot(relativeOutput, mcpConfig.allowAbsoluteOutput === true, installRoot, allowExternalUserRoots);
   return {
     kind: "mcp",
     output: absoluteOutput ? path.normalize(relativeOutput) : path.join(installRoot, relativeOutput),
     relativeOutput,
     format: mcpConfig.format,
+    includeServices,
     entries,
     assetCategories: mcpEntryAssetCategories(entries, await readAssetCategories()),
     rootProperties: context.categoryFilter ? {} : mcpConfigRootProperties(mcpConfig),
@@ -2127,6 +2136,7 @@ async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategori
       merge.entries,
       deleteIds,
       merge.rootProperties,
+      { includeServices: merge.includeServices !== false },
     );
   } catch (error) {
     const priorFormats = uniqueStrings(previousConfigEntries
@@ -2146,9 +2156,9 @@ async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategori
   return { ...merge, action: "merge", addMcpServers, removeMcpServers, keptMcpServers, removeIds, previousContent: text, content };
 }
 
-function configRouteSafetyRoot(configPath, allowAbsoluteOutput, installRoot) {
+function configRouteSafetyRoot(configPath, allowAbsoluteOutput, installRoot, allowExternalUserRoots = false) {
   if (!path.isAbsolute(configPath)) return isSafeRelativePath(configPath) ? installRoot : null;
-  if (!allowAbsoluteOutput) return null;
+  if (!allowAbsoluteOutput || !allowExternalUserRoots) return null;
   const trustedRoots = uniqueStrings([
     os.homedir(),
     process.env.APPDATA,
@@ -2211,10 +2221,11 @@ function mergeMcpConfigContent(
   entries,
   removeIds,
   rootProperties = {},
+  options = {},
 ) {
-  if (format === "codex-toml") return mergeCodexMcpToml(text, entries, removeIds, rootProperties);
+  if (format === "codex-toml") return mergeCodexMcpToml(text, entries, removeIds, rootProperties, options);
   if (YAML_MCP_FORMATS.has(format)) return mergeYamlMcpConfig(text, format, entries, removeIds);
-  return mergeJsonMcpConfig(text, format, entries, removeIds, rootProperties);
+  return mergeJsonMcpConfig(text, format, entries, removeIds, rootProperties, options);
 }
 
 async function kiloConfigMerge(installRoot, scope, options = {}) {

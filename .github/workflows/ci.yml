@@ -25,6 +25,7 @@ jobs:
           node-version: "22" # MCP suite runs on Node >=22.17
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev
       # Ensure wired MCPs are present in env
       - run: npm run install:mcps
       # Provision external MCP prerequisites via agent-surface
@@ -36,9 +37,7 @@ jobs:
           AGENT_SURFACE_LIVE_FIRST_PARTY: "1"
         run: node tests/suites/live-first-party.test.mjs
       - run: npm run check
-      - run: npm run check:commands
       - run: npm run check:generated
-      - run: npm run check:rules
       # Cline's pre-SDK extension finds the Documents folder through xdg-user-dir on Linux, and the
       # os-routes suite exercises that redirect with the real tool.
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xdg-user-dirs
@@ -59,6 +58,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run check:generated
       - run: npm run build -- --target all
 
   # Native Windows tests: prove real install/launch/provision paths and Windows specifics
@@ -77,6 +77,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run check:generated
       - name: native launch acceptance
         env:
           AGENT_SURFACE_LIVE_LAUNCH: "1"

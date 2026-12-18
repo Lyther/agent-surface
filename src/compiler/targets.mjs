@@ -1391,8 +1391,14 @@ export function adapterMcpConfigs(adapter) {
   return adapter.mcpConfig ? [adapter.mcpConfig] : [];
 }
 
-export async function antigravityCliStaticOutputs(catalog, _context) {
+export async function antigravityCliStaticOutputs(catalog, context) {
   const rules = await readRules();
+  const categories = await readAssetCategories();
+  const packagedSkills = catalog.skills.filter((skill) => {
+    const assetCategory = assetCategoryFor(categories, "skills", skill.name);
+    if (context?.mode === "install") return assetCategoryAllowed(context, assetCategory);
+    return assetCategory !== "private";
+  }).length;
   return [
     {
       sourceKind: "commands",
@@ -1417,7 +1423,7 @@ export async function antigravityCliStaticOutputs(catalog, _context) {
         "",
         "Validate and register with `agy plugin validate ~/.gemini/antigravity-cli/plugins/agent-surface`, then `agy plugin install ~/.gemini/antigravity-cli/plugins/agent-surface`.",
         "",
-        `Packaged skills: ${catalog.skills.length}`,
+        `Packaged skills: ${packagedSkills}`,
         "",
       ].join("\n"),
     },

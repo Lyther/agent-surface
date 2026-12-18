@@ -15,12 +15,8 @@ let subagentSchemaValidator;
 const subagentTargets = ["claude-code", "codex", "deepagents", "cline", "cursor", "droid", "kilo", "kimi-code", "qoder", "qwen-code", "kiro", "copilot", "trae", "antigravity-cli", "opencode", "grok-build"];
 const subagentNamePattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
-export async function checkIgnores(targets) {
+export async function ignoreValidationErrors(targets) {
   const ignore = await readIgnores();
-  const emitters = Object.entries(targets)
-    .filter(([, adapter]) => adapter.ignoreFilename)
-    .map(([name]) => name)
-    .sort();
   const errors = [];
 
   if (!ignore) {
@@ -28,6 +24,17 @@ export async function checkIgnores(targets) {
   } else if (ignore.body.trim().length === 0) {
     errors.push("ignores/default.ignore is empty");
   }
+
+  return errors;
+}
+
+export async function checkIgnores(targets) {
+  const ignore = await readIgnores();
+  const emitters = Object.entries(targets)
+    .filter(([, adapter]) => adapter.ignoreFilename)
+    .map(([name]) => name)
+    .sort();
+  const errors = await ignoreValidationErrors(targets);
 
   console.log(`ignores: source ${ignore ? "ok" : "missing"}, emitters ${emitters.length} (${emitters.join(", ")})`);
   if (errors.length > 0) {

@@ -16,7 +16,7 @@ import { readAssetCategories, readOptionalServices, readSourceKinds, relative, r
 import { vsCodeUserRoot, zedInstructionPath } from "./roots.mjs";
 import { readRules } from "./rules.mjs";
 import { localSkillOverlays, readPackSkills, readSkills } from "./skills.mjs";
-import { readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
+import { ignoreValidationErrors, readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
 import { generatedOutputMinimums, producerEmitsFor, ruleFileName, sourceKindPolicy, targetOutputs, targetProducers, targets } from "./targets.mjs";
 import { argValue, exists, fail, isSafeTargetName } from "./util.mjs";
 
@@ -187,7 +187,9 @@ export async function check() {
   await checkExternalServicePins(errors);
   await checkServedBy(errors);
   errors.push(...await subagentValidationErrors());
+  errors.push(...await ignoreValidationErrors(targets));
   const packSkills = await readPackSkills();
+  const packOnlyNames = new Set(packSkills.map((skill) => skill.name));
   checkCommandMetadata(commands, errors);
   checkSkillMetadata(skills, errors);
   checkSkillMetadata(packSkills, errors);
@@ -199,8 +201,11 @@ export async function check() {
     procedureNames.add(procedure.name);
   }
   collectCommandReferenceFindings([...skills, ...commands, ...packSkills], errors, {
-    packOnlyNames: new Set(packSkills.map((skill) => skill.name)),
+    packOnlyNames,
   });
+  for (const rule of await readRules()) {
+    collectRuleReferenceFindings(rule, procedureNames, errors, [], { packOnlyNames });
+  }
 
   if (errors.length > 0) {
     for (const error of errors) console.error(`ERROR: ${error}`);

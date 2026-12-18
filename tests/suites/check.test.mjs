@@ -17,9 +17,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkSkillMetadata } from "../../src/compiler/check.mjs";
+import { kiloConfigPath } from "../../src/compiler/roots.mjs";
 import { readRules } from "../../src/compiler/rules.mjs";
 import { parseSkill } from "../../src/compiler/skills.mjs";
-import { targets } from "../../src/compiler/targets.mjs";
+import { antigravityCliStaticOutputs, targets } from "../../src/compiler/targets.mjs";
 import {
   disposableCheckout,
   expectedCommandCount,
@@ -76,6 +77,16 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
     [],
     "valid four-backtick fence containing a single literal three-backtick line passes metadata validation",
   );
+
+  // D12: kiloConfigPath handles both string scope and context object; antigravity-cli README never leaks private skill counts.
+  assert.equal(kiloConfigPath("user"), path.join(".config", "kilo", "kilo.jsonc"));
+  assert.equal(kiloConfigPath({ scope: "user" }), path.join(".config", "kilo", "kilo.jsonc"));
+  assert.equal(kiloConfigPath({ scope: "project" }), "kilo.jsonc");
+  const agyOutputs = await antigravityCliStaticOutputs({
+    skills: [{ name: "dev-fix" }, { name: "ops-server" }, { name: "ops-swarm" }],
+  }, { mode: "build" });
+  const agyReadme = agyOutputs.find((o) => o.relativeOutput.endsWith("README.md"));
+  assert.match(agyReadme.content, /^Packaged skills: 1$/m);
 }
 const targetCapabilities = JSON.parse(readFileSync(path.join(root, "src", "registry", "target-capabilities.json"), "utf8"));
 const clineCapabilities = targetCapabilities.targets.cline;
@@ -357,10 +368,13 @@ assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 sandbox.remove();
 
 const inventory = run(["inventory"]);
+const expectedMcpCount = Object.values(JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services)
+  .filter((service) => service.kind === "mcp").length;
 const expectedInventory = {
   rules: countExt("rules", [".md"]),
   commands: expectedCommandCount,
   subagents: countExt("subagents", [".md"]),
+  mcps: expectedMcpCount,
   external: readdirSync(path.join(root, "external"), { withFileTypes: true }).filter((e) => e.isDirectory()).length,
   schemas: countExt(path.join("src", "schemas"), [".json"]),
 };
