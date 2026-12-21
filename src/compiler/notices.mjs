@@ -1,12 +1,11 @@
-// Operator notices: lifecycle, security and compatibility facts stored per target in the capability
-// registry, plus notices the install planner derives from the operation itself. A notice is plan
-// and report text only: it never blocks, and no notice is written into a generated native file.
+// Operator notices: lifecycle, security and compatibility facts stored per target in STORED_NOTICES,
+// plus notices the install planner derives from the operation itself. A notice is plan and report
+// text only: it never blocks, and no notice is written into a generated native file.
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 import { parseSimpleFrontmatter } from "./commands.mjs";
-import { readTargetCapabilities } from "./registry.mjs";
 import { claudeRulesDocument } from "./roots.mjs";
 
 const SHARED_SKILL_ROOT_NOTICE = {
@@ -66,9 +65,22 @@ const OPENCODE_CONFIG_DIR_NOTICE = {
   checked_at: "2026-10-20",
 };
 
+const DSH_SECURITY_NOTICE = {
+  code: "DSH_REQUALIFY_AFTER_SECURITY_UPDATE",
+  kind: "security",
+  surface: "target",
+  message: "CVE-2026-82533 (critical) affects DeepSeek Harness builds before 0.1.2-alpha.1. This notice does not check the installed build.",
+  action: "Read the installed package version without launching the client and upgrade an affected build before using it. This adapter is not requalified on fixed builds.",
+  source_url: "https://cveawg.mitre.org/api/cve/CVE-2026-82533",
+  checked_at: "2026-09-28",
+};
+
+export const STORED_NOTICES = {
+  dsh: [DSH_SECURITY_NOTICE],
+};
+
 export async function storedNotices(target) {
-  const capabilities = await readTargetCapabilities();
-  return capabilities.targets?.[target]?.notices ?? [];
+  return STORED_NOTICES[target] ?? [];
 }
 
 // Every stored notice is shown for its target; an install also gets the notices its writes derive.

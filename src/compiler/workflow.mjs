@@ -7,10 +7,9 @@ import path from "node:path";
 import process from "node:process";
 
 import { checkBossArtifactCoherence, createAjv, formatAjvErrors, readWorkflowJson, validateWorkflowJson, workflowSchemaFiles } from "./check.mjs";
-import { readFileIfExists } from "./io.mjs";
 import { gitValue } from "./proc.mjs";
 import { root } from "./registry.mjs";
-import { canonicalJson, exists, fail, isPathInside, requiredArgValue, safeFilename, sha256, uniqueStrings } from "./util.mjs";
+import { canonicalJson, exists, fail, isPathInside, readFileIfExists, requiredArgValue, safeFilename, sha256, uniqueStrings } from "./util.mjs";
 
 const workflowTaskStateKeys = [
   "active_task_ids",

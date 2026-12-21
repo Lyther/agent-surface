@@ -3,7 +3,6 @@
 // postprocess; the install + check layers import targets/targetOutputs/producers from here.
 import { closeSync, openSync, readSync, realpathSync } from "node:fs";
 import { oneDriveDocumentsDirs, samePath } from "./documents.mjs";
-import { foldedBlockScalar } from "./format.mjs";
 import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -11,11 +10,21 @@ import { directDirectories, filesUnder } from "./fs-tree.mjs";
 import { MCP_ENV_LAUNCHER, mcpLauncherInvocation, optionalServiceMcpServers, renderMcpConfig } from "./merge.mjs";
 import { normalizeExternalSkillFile } from "./postprocess.mjs";
 import { assetCategoryAllowed, assetCategoryFor, packageVersion, readAssetCategories, readOptionalServices, relative, root, selectedAssetCategories } from "./registry.mjs";
-import { firstHeading, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderCodexSubagent, renderCursorSubagent, renderInstructionDocument, renderKiloRuleDocument, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderOpenCodeSubagent, renderVanillaSkill, renderVsCodeInstructionDocument } from "./render.mjs";
-import { claudeMcpPath, claudeRulesDocument, claudeSettingsPath, clineAgentRoot, clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot, clineSkillRoot, clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, codexInstructionPath, codexSkillOutputName, copilotAgentRoot, copilotInstructionPath, copilotMcpPath, copilotSkillRoot, cursorSkillRoot, deepagentsAgentRoot, deepagentsConfigRoot, deepagentsInstructionPath, deepagentsMcpPath, deepagentsSkillRoot, deepagentsSubagentOutputName, droidConfigRoot, droidInstructionPath, dshSkillRoot, gooseMcpPath, gooseSkillRoot, grokBuildAgentRoot, grokBuildInstructionPath, grokBuildSkillRoot, installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode, installRootUserOrProject, installRootVsCode, kiloAgentRoot, kiloConfigPath, kiloRuleRoot, kiloSkillRoot, kimiCodeAgentRoot, kimiCodeConfigPath, kimiCodeConfigRoot, kimiCodeInstructionPath, kimiCodeMcpPath, kimiCodeSkillRoot, kiroAgentRoot, kiroMcpPath, kiroSkillRoot, kiroSteeringRoot, opencodeAgentRoot, opencodeConfigRoot, opencodeInstructionPath, opencodeMcpPath, opencodeSkillRoot, piConfigRoot, piInstructionPath, piMcpPath, piSkillRoot, poolConfigRoot, poolInstructionPath, poolSkillRoot, qoderAgentRoot, qoderConfigRoot, qoderInstructionPath, qoderSettingsPath, qoderSkillRoot, qwenCodeAgentRoot, qwenCodeConfigRoot, qwenCodeInstructionPath, qwenCodeSettingsPath, qwenCodeSkillRoot, sharedAgentSkillRoot, traeAgentRoot, traeCliConfigPath, traeCnAgentRoot, traeCnSkillRoot, traeMcpPath, traeRuleFolder, traeRuleRoot, traeSkillRoot, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath, zedSkillRoot } from "./roots.mjs";
-import { readRules } from "./rules.mjs";
+import { firstHeading, foldedBlockScalar, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderCodexSubagent, renderCursorSubagent, renderInstructionDocument, renderKiloRuleDocument, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderOpenCodeSubagent, renderVanillaSkill, renderVsCodeInstructionDocument } from "./render.mjs";
+import {
+  antigravityCliStagedPlugin, claudeMcpPath, claudeRulesDocument, claudeSettingsPath,
+  clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot,
+  clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, codexInstructionPath,
+  codexSkillOutputName, copilotLayout, copilotMcpPath, deepagentsLayout, deepagentsMcpPath,
+  deepagentsSubagentOutputName, droidInstructionPath, gooseMcpPath, grokBuildLayout,
+  installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode,
+  installRootUserOrProject, installRootVsCode, kiloConfigPath, kiloLayout, kimiCodeLayout,
+  kiroLayout, opencodeLayout, piLayout, poolLayout, qoderLayout, qwenCodeLayout,
+  sharedAgentSkillRoot, traeCliConfigPath, traeCnLayout, traeMcpPath, traeRuleFolder,
+  traeRuleRoot, vsCodeUserRoot, zedInstructionPath, zedMcpPath,
+} from "./roots.mjs";
 import { SKILL_RESOURCE_EXTENSIONS, parseSkill } from "./skills.mjs";
-import { ignoreOutputs, subagentOutputs } from "./source-primitives.mjs";
+import { ignoreOutputs, readRules, subagentOutputs } from "./source-primitives.mjs";
 import { SYNAPSE_ROUTING_ENV } from "./synapse-hook.mjs";
 import { exists, fail, isPathInside, isSafeRelativePath } from "./util.mjs";
 
@@ -24,62 +33,82 @@ import { exists, fail, isPathInside, isSafeRelativePath } from "./util.mjs";
 // per-editor file once). Per-editor routes are written only where the extension is installed.
 const CLINE_EXTENSION = { extensionId: "saoudrizwan.claude-dev" };
 
-export const targets = {
+function normalizeMcpConfig(cfg) {
+  return { ...cfg, defaultEnabled: cfg.defaultEnabled ?? (cfg.includeServices !== false) };
+}
+
+function defineTargets(rawTargets) {
+  return Object.fromEntries(
+    Object.entries(rawTargets).map(([name, adapter]) => {
+      const hasSkills = Boolean(adapter.skillOutputRoot);
+      const hasCommands = Boolean(adapter.renderCommand || (adapter.additionalCommandOutputs?.length ?? 0) > 0);
+      const hasSubagents = Boolean(adapter.subagentOutputRoot);
+      return [name, {
+        ...adapter,
+        installRoot: adapter.installRoot ?? installRootUserOrProject,
+        ...(hasSkills ? {
+          skillRenders: adapter.skillRenders ?? ["skills"],
+          skillOutputName: adapter.skillOutputName ?? codexSkillOutputName,
+          renderSkill: adapter.renderSkill ?? renderVanillaSkill,
+        } : {}),
+        ...(hasCommands ? {
+          commandRenders: adapter.commandRenders ?? ["skills"],
+          commandOutputRoot: adapter.commandOutputRoot ?? adapter.skillOutputRoot,
+          commandOutputName: adapter.commandOutputName ?? codexSkillOutputName,
+        } : {}),
+        ...(hasSubagents ? {
+          subagentRenders: adapter.subagentRenders ?? ["subagents"],
+          subagentTarget: adapter.subagentTarget ?? name,
+          renderSubagent: adapter.renderSubagent ?? renderMarkdownSubagent,
+        } : {}),
+        ...(adapter.staticOutputs ? { staticRenders: adapter.staticRenders ?? ["rules"] } : {}),
+        ...(adapter.mcpConfig ? { mcpConfig: normalizeMcpConfig(adapter.mcpConfig) } : {}),
+        ...(adapter.mcpConfigs ? { mcpConfigs: adapter.mcpConfigs.map(normalizeMcpConfig) } : {}),
+      }];
+    }),
+  );
+}
+
+function rulesStaticOutputs({ title, label, relativeOutput, renderKind = "rules" }) {
+  return (_commands, context) => rulesDocumentOutputs(context, {
+    title,
+    label,
+    relativeOutput: outputRootFor(relativeOutput, context),
+    renderKind,
+  });
+}
+
+export const targets = defineTargets({
   "claude-code": {
     label: "Claude Code skills, rules, and subagents",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "claude-code",
     subagentOutputRoot: ".claude/agents",
-    staticRenders: ["rules"],
-    staticOutputs: claudeCodeStaticOutputs,
-    externalSkillOutputRoot: ".claude/skills",
-    skillRenders: ["skills"],
     skillOutputRoot: ".claude/skills",
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: ".claude/skills",
-    commandOutputName: codexSkillOutputName,
     renderCommand: renderManualClaudeSkill,
-    renderSubagent: renderMarkdownSubagent,
-    installRoot: installRootUserOrProject,
+    // One always-on document that CLAUDE.md imports. Not ~/.claude/rules: VS Code also reads that
+    // folder (a rule without `paths` applies to every request), so a co-installed vscode target
+    // would attach the same rules twice; VS Code reads CLAUDE.md but resolves no @imports.
+    staticOutputs: rulesStaticOutputs({
+      title: "agent-surface Claude Code rules",
+      label: "Claude Code instructions",
+      relativeOutput: claudeRulesDocument,
+    }),
     mcpConfigs: [
-      {
-        relativeOutput: claudeMcpPath,
-        format: "mcpServers",
-        defaultEnabled: true,
-      },
+      { relativeOutput: claudeMcpPath, format: "mcpServers" },
       {
         relativeOutput: claudeSettingsPath,
         format: "json-settings",
-        defaultEnabled: false,
         includeServices: false,
         scopes: ["user", "project"],
-        rootProperties: {
-          attribution: {
-            commit: "",
-            pr: "",
-          },
-        },
+        rootProperties: { attribution: { commit: "", pr: "" } },
       },
     ],
   },
   codex: {
     label: "Codex skills, custom agents, and instructions",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "codex",
     subagentOutputRoot: path.join(".codex", "agents"),
     subagentOutputExtension: ".toml",
-    externalSkillOutputRoot: path.join(".agents", "skills"),
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: ".agents/skills",
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
+    skillOutputRoot: sharedAgentSkillRoot,
     additionalSkillOutputs: [codexOpenAiAgentOutput],
-    commandOutputRoot: sharedAgentSkillRoot,
-    commandOutputName: codexSkillOutputName,
     renderCommand: renderManualPortableSkill,
     additionalCommandOutputs: [codexManualOpenAiAgentOutput],
     renderSubagent: renderCodexSubagent,
@@ -90,7 +119,6 @@ export const targets = {
     mcpConfig: {
       relativeOutput: () => path.join(".codex", "config.toml"),
       format: "codex-toml",
-      defaultEnabled: true,
       // Under approval_policy "never" Codex refuses every MCP tool call that needs approval, Synapse's
       // writes included; approving the server's tools by default lets them run under whatever policy
       // the user picks. Codex also starts an MCP server with only an allowlisted environment but a hook
@@ -101,27 +129,18 @@ export const targets = {
   },
   deepagents: {
     label: "Deep Agents Code skills, instructions, subagents, and MCP",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "deepagents",
-    subagentOutputRoot: deepagentsAgentRoot,
+    subagentOutputRoot: deepagentsLayout.agents,
     subagentOutputName: deepagentsSubagentOutputName,
-    externalSkillOutputRoot: deepagentsSkillRoot,
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: deepagentsSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: deepagentsSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    skillOutputRoot: deepagentsLayout.skills,
     renderCommand: renderManualPortableSkill,
-    renderSubagent: renderMarkdownSubagent,
-    installRoot: installRootUserOrProject,
-    staticOutputs: deepagentsStaticOutputs,
+    staticOutputs: rulesStaticOutputs({
+      title: "AGENTS.md - agent-surface Deep Agents Code rules",
+      label: "Deep Agents Code instructions",
+      relativeOutput: deepagentsLayout.instruction,
+    }),
     mcpConfig: {
       relativeOutput: deepagentsMcpPath,
       format: "mcpServers",
-      defaultEnabled: true,
       // dcode mounts every server through FastMCP's proxy, which advertises MCP roots it cannot serve.
       // It starts trusted project servers in the session directory but user-level ones in its server's
       // work directory, so only a project install can key Synapse by cwd. A project install rooted at
@@ -133,21 +152,13 @@ export const targets = {
   },
   goose: {
     label: "Goose skills and MCP",
-    commandRenders: ["skills"],
-    skillRenders: ["skills"],
-    skillOutputRoot: gooseSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: gooseSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    skillOutputRoot: sharedAgentSkillRoot,
     renderCommand: renderManualPortableSkill,
-    installRoot: installRootUserOrProject,
     mcpConfig: {
       // Goose MCP lives in the user-global config.yaml (`extensions:`), so it is user-scope
       // only. Commands and skills share Agent Skills under .agents/skills.
       relativeOutput: gooseMcpPath,
       format: "goose-extensions",
-      defaultEnabled: true,
       scopes: ["user"],
     },
     // Windows user installs before the per-OS route merged into ~/.config/goose/config.yaml, which
@@ -159,118 +170,65 @@ export const targets = {
   },
   "grok-build": {
     label: "Grok Build skills, agents and instructions",
-    commandRenders: ["skills"],
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "grok-build",
-    subagentOutputRoot: grokBuildAgentRoot,
-    skillOutputRoot: grokBuildSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    externalSkillOutputRoot: grokBuildSkillRoot,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: grokBuildSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    subagentOutputRoot: grokBuildLayout.agents,
+    skillOutputRoot: grokBuildLayout.skills,
     renderCommand: renderManualPortableSkill,
-    renderSubagent: renderMarkdownSubagent,
-    installRoot: installRootUserOrProject,
-    staticOutputs: grokBuildStaticOutputs,
-    mcpConfig: {
-      relativeOutput: () => path.join(".grok", "config.toml"),
-      format: "codex-toml",
-      defaultEnabled: true,
-    },
-    cleanupConfigRoutes: [{
-      relativeOutput: () => path.join(".grok", "settings.json"),
-      format: "mcpServers",
-    }],
+    staticOutputs: rulesStaticOutputs({
+      title: "AGENTS.md - agent-surface Grok Build rules",
+      label: "Grok Build instructions",
+      relativeOutput: grokBuildLayout.instruction,
+    }),
+    mcpConfig: { relativeOutput: grokBuildLayout.file("config.toml"), format: "codex-toml" },
+    cleanupConfigRoutes: [{ relativeOutput: grokBuildLayout.file("settings.json"), format: "mcpServers" }],
   },
   dsh: {
     label: "DSH Agent Skills",
-    skillRenders: ["skills"],
-    skillOutputRoot: dshSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    externalSkillOutputRoot: dshSkillRoot,
-    renderSkill: renderVanillaSkill,
-    installRoot: installRootUserOrProject,
+    skillOutputRoot: path.join(".dsh", "skills"),
   },
   pi: {
     label: "Pi skills and instructions",
-    commandRenders: ["skills"],
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: piSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    externalSkillOutputRoot: piSkillRoot,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: piSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    skillOutputRoot: piLayout.skills,
     renderCommand: renderManualPortableSkill,
-    installRoot: installRootUserOrProject,
-    staticOutputs: piStaticOutputs,
-    mcpConfig: {
-      relativeOutput: piMcpPath,
-      format: "mcpServers",
-      defaultEnabled: true,
-    },
+    staticOutputs: rulesStaticOutputs({
+      title: "AGENTS.md - agent-surface Pi rules",
+      label: "Pi instructions",
+      relativeOutput: piLayout.instruction,
+    }),
+    mcpConfig: { relativeOutput: piLayout.file("mcp.json"), format: "mcpServers" },
   },
   pool: {
     label: "Poolside skills and instructions",
-    commandRenders: ["skills"],
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: poolSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    externalSkillOutputRoot: poolSkillRoot,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: poolSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    skillOutputRoot: poolLayout.skills,
     renderCommand: renderManualPortableSkill,
-    installRoot: installRootUserOrProject,
-    staticOutputs: poolStaticOutputs,
+    staticOutputs: rulesStaticOutputs({
+      title: "agent-surface Poolside rules",
+      label: "Poolside instructions",
+      relativeOutput: poolLayout.instruction,
+    }),
     // Earlier installs wrote the personal instructions to .poolside.
-    movedRoutes: [{ from: (context) => (context.scope === "user" ? path.join(".config", "poolside", ".poolside") : null), to: poolInstructionPath }],
-    mcpConfig: {
-      relativeOutput: (context) => context.scope === "user"
-        ? path.join(".config", "poolside", "settings.yaml")
-        : path.join(".poolside", "settings.yaml"),
-      format: "poolside-mcp",
-      defaultEnabled: true,
-    },
+    movedRoutes: [{ from: (context) => (context.scope === "user" ? path.join(".config", "poolside", ".poolside") : null), to: poolLayout.instruction }],
+    mcpConfig: { relativeOutput: poolLayout.file("settings.yaml"), format: "poolside-mcp" },
   },
   cline: {
     label: "Cline rules, skills, configured agents, and MCP",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "cline",
-    subagentOutputRoot: clineAgentRoot,
+    subagentOutputRoot: path.join(".cline", "agents"),
     subagentOutputExtension: ".yaml",
-    externalSkillOutputRoot: clineSkillRoot,
-    skillRenders: ["skills"],
-    skillOutputRoot: clineSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    staticRenders: ["rules"],
-    commandOutputRoot: clineSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    skillOutputRoot: path.join(".cline", "skills"),
     renderCommand: renderManualSlashSkill,
-    renderSubagent: renderMarkdownSubagent,
-    installRoot: installRootUserOrProject,
     ignoreFilename: ".clineignore",
-    staticOutputs: clineStaticOutputs,
+    staticOutputs: rulesStaticOutputs({
+      title: "agent-surface Cline global rules",
+      label: "Cline rules",
+      relativeOutput: (context) => path.join(clineRuleRoot(context), "agent-surface.md"),
+      renderKind: null,
+    }),
     userDocumentsOutputs: clineDocumentsOutputs,
     relocatedRoutes: clineRelocatedRoutes,
     mcpConfigs: [
-      {
-        relativeOutput: clineMcpPath,
-        format: "mcpServers",
-        defaultEnabled: true,
-        scopes: ["user"],
-      },
+      { relativeOutput: clineMcpPath, format: "mcpServers", scopes: ["user"] },
       {
         relativeOutput: clineVsCodeExtensionMcpPath,
         format: "mcpServers",
-        defaultEnabled: true,
         scopes: ["user"],
         emitOutput: false,
         allowAbsoluteOutput: true,
@@ -279,7 +237,6 @@ export const targets = {
       {
         relativeOutput: clineCursorExtensionMcpPath,
         format: "mcpServers",
-        defaultEnabled: true,
         scopes: ["user"],
         emitOutput: false,
         allowAbsoluteOutput: true,
@@ -290,7 +247,6 @@ export const targets = {
       {
         relativeOutput: clineDevinExtensionMcpPath,
         format: "mcpServers",
-        defaultEnabled: true,
         scopes: ["user"],
         emitOutput: false,
         allowAbsoluteOutput: true,
@@ -298,184 +254,100 @@ export const targets = {
       },
     ],
     cleanupConfigRoutes: [
-      {
-        relativeOutput: () => path.join(".cline", "mcp.json"),
-        format: "mcpServers",
-      },
-      {
-        relativeOutput: (context) => (context.scope === "user" ? clineWindsurfExtensionMcpPath(context) : null),
-        format: "mcpServers",
-      },
+      { relativeOutput: () => path.join(".cline", "mcp.json"), format: "mcpServers" },
+      { relativeOutput: (context) => (context.scope === "user" ? clineWindsurfExtensionMcpPath(context) : null), format: "mcpServers" },
     ],
   },
   kilo: {
     label: "Kilo skills, instructions, and subagents",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "kilo",
-    subagentOutputRoot: kiloAgentRoot,
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: kiloSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: kiloSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    subagentOutputRoot: kiloLayout.agents,
+    skillOutputRoot: path.join(".kilo", "skills"),
     renderCommand: renderManualSlashSkill,
     renderSubagent: renderOpenCodeSubagent,
-    installRoot: installRootUserOrProject,
     ignoreFilename: ".kilocodeignore",
     staticOutputs: kiloStaticOutputs,
     mcpConfig: {
       relativeOutput: kiloConfigPath,
       format: "local-command-map",
-      defaultEnabled: true,
       emitOutput: false,
-      rootProperties: {
-        share: "disabled",
-      },
+      rootProperties: { share: "disabled" },
     },
   },
   "kimi-code": {
     label: "Kimi Code skills, instructions, custom agents, and MCP",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "kimi-code",
-    subagentOutputRoot: kimiCodeAgentRoot,
-    externalSkillOutputRoot: kimiCodeSkillRoot,
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: kimiCodeSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: kimiCodeSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    subagentOutputRoot: kimiCodeLayout.agents,
+    skillOutputRoot: kimiCodeLayout.skills,
     renderCommand: renderManualKimiCodeSkill,
-    renderSubagent: renderMarkdownSubagent,
     installRoot: installRootKimiCode,
-    staticOutputs: kimiCodeStaticOutputs,
+    staticOutputs: rulesStaticOutputs({
+      title: "AGENTS.md - agent-surface Kimi Code rules",
+      label: "Kimi Code instructions",
+      relativeOutput: kimiCodeLayout.instruction,
+    }),
     // Earlier project installs wrote .kimi-code/AGENTS.md beside the root AGENTS.md Kimi Code also reads.
-    movedRoutes: [{ from: (context) => (context.scope === "project" ? path.join(".kimi-code", "AGENTS.md") : null), to: kimiCodeInstructionPath }],
+    movedRoutes: [{ from: (context) => (context.scope === "project" ? path.join(".kimi-code", "AGENTS.md") : null), to: kimiCodeLayout.instruction }],
     mcpConfigs: [
       {
-        relativeOutput: kimiCodeConfigPath,
+        relativeOutput: kimiCodeLayout.file("config.toml"),
         format: "codex-toml",
-        defaultEnabled: false,
         includeServices: false,
         // Kimi Code 2.1.1 reads config.toml only from KIMI_CODE_HOME; a project copy is never loaded.
         scopes: ["user"],
-        rootProperties: {
-          merge_all_available_skills: true,
-        },
+        rootProperties: { merge_all_available_skills: true },
       },
-      {
-        relativeOutput: kimiCodeMcpPath,
-        format: "kimi-mcp",
-        defaultEnabled: true,
-      },
+      { relativeOutput: kimiCodeLayout.file("mcp.json"), format: "kimi-mcp" },
     ],
   },
   qoder: {
     label: "Qoder skills, instructions, subagents, and MCP",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "qoder",
-    subagentOutputRoot: qoderAgentRoot,
-    externalSkillOutputRoot: qoderSkillRoot,
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: qoderSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: qoderSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    subagentOutputRoot: qoderLayout.agents,
+    skillOutputRoot: qoderLayout.skills,
     renderCommand: renderManualSlashSkill,
-    renderSubagent: renderMarkdownSubagent,
-    installRoot: installRootUserOrProject,
-    staticOutputs: qoderStaticOutputs,
+    staticOutputs: rulesStaticOutputs({
+      title: "AGENTS.md - agent-surface Qoder rules",
+      label: "Qoder instructions",
+      relativeOutput: qoderLayout.instruction,
+    }),
     mcpConfig: {
-      relativeOutput: qoderSettingsPath,
+      relativeOutput: qoderLayout.file("settings.json"),
       format: "kimi-mcp",
-      defaultEnabled: true,
-      rootProperties: {
-        skills: { loadFromAgentsDirectory: false },
-      },
+      rootProperties: { skills: { loadFromAgentsDirectory: false } },
     },
   },
   "qwen-code": {
     label: "Qwen Code skills, instructions, subagents, and MCP",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "qwen-code",
-    subagentOutputRoot: qwenCodeAgentRoot,
-    externalSkillOutputRoot: qwenCodeSkillRoot,
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: qwenCodeSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: qwenCodeSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    subagentOutputRoot: qwenCodeLayout.agents,
+    skillOutputRoot: qwenCodeLayout.skills,
     renderCommand: renderManualSlashSkill,
-    renderSubagent: renderMarkdownSubagent,
-    installRoot: installRootUserOrProject,
-    staticOutputs: qwenCodeStaticOutputs,
+    staticOutputs: rulesStaticOutputs({
+      title: "QWEN.md - agent-surface Qwen Code rules",
+      label: "Qwen Code instructions",
+      relativeOutput: qwenCodeLayout.instruction,
+    }),
     // Earlier project installs wrote a root QWEN.md beside the shared AGENTS.md Qwen Code also reads.
-    movedRoutes: [{ from: (context) => (context.scope === "project" ? "QWEN.md" : null), to: qwenCodeInstructionPath }],
-    mcpConfig: {
-      relativeOutput: qwenCodeSettingsPath,
-      format: "kimi-mcp",
-      defaultEnabled: true,
-    },
+    movedRoutes: [{ from: (context) => (context.scope === "project" ? "QWEN.md" : null), to: qwenCodeLayout.instruction }],
+    mcpConfig: { relativeOutput: qwenCodeLayout.file("settings.json"), format: "kimi-mcp" },
   },
   kiro: {
     label: "Kiro skills, steering, subagents, and MCP",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "kiro",
-    subagentOutputRoot: kiroAgentRoot,
-    externalSkillOutputRoot: kiroSkillRoot,
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: kiroSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: kiroSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    subagentOutputRoot: kiroLayout.agents,
+    skillOutputRoot: kiroLayout.skills,
     renderCommand: renderManualSlashSkill,
     renderSubagent: renderKiroSubagent,
-    installRoot: installRootUserOrProject,
     staticOutputs: kiroStaticOutputs,
-    mcpConfigs: [
-      {
-        relativeOutput: kiroMcpPath,
-        format: "kimi-mcp",
-        defaultEnabled: true,
-      },
-    ],
+    mcpConfigs: [{ relativeOutput: kiroLayout.file("settings", "mcp.json"), format: "kimi-mcp" }],
   },
   "antigravity-cli": {
     label: "Antigravity CLI plugin",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "antigravity-cli",
-    subagentOutputRoot: path.join("antigravity-cli", "plugins", "agent-surface", "agents"),
-    externalSkillOutputRoot: path.join("antigravity-cli", "plugins", "agent-surface", "skills"),
+    subagentOutputRoot: path.join(antigravityCliStagedPlugin, "agents"),
     staticRenders: ["plugins", "rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: path.join("antigravity-cli", "plugins", "agent-surface", "skills"),
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: path.join("antigravity-cli", "plugins", "agent-surface", "skills"),
-    commandOutputName: codexSkillOutputName,
+    skillOutputRoot: path.join(antigravityCliStagedPlugin, "skills"),
     renderCommand: renderManualSlashSkill,
-    renderSubagent: renderMarkdownSubagent,
     installRoot: installRootAntigravityCli,
     staticOutputs: antigravityCliStaticOutputs,
     mcpConfig: {
-      relativeOutput: () => path.join("antigravity-cli", "plugins", "agent-surface", "mcp_config.json"),
+      relativeOutput: () => path.join(antigravityCliStagedPlugin, "mcp_config.json"),
       format: "mcpServers",
-      defaultEnabled: true,
     },
     // The former direct-import route is trusted only while an old manifest owns it.
     // It is never emitted, so a later runtime-owned import remains untouched.
@@ -486,75 +358,39 @@ export const targets = {
   },
   cursor: {
     label: "Cursor global skills, rules, and subagents",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "cursor",
     subagentOutputRoot: ".cursor/agents",
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: cursorSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: cursorSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    skillOutputRoot: path.join(".cursor", "skills"),
     renderCommand: renderManualSlashSkill,
     renderSubagent: renderCursorSubagent,
     installRoot: installRootHomeOnly,
     ignoreFilename: ".cursorignore",
     staticOutputs: cursorStaticOutputs,
-    mcpConfig: {
-      relativeOutput: () => path.join(".cursor", "mcp.json"),
-      format: "mcpServers",
-      defaultEnabled: true,
-    },
+    mcpConfig: { relativeOutput: () => path.join(".cursor", "mcp.json"), format: "mcpServers" },
   },
   droid: {
     label: "Factory Droid skills, instructions, droids, and optional external assets",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "droid",
     subagentOutputRoot: path.join(".factory", "droids"),
     // Droid reads `.agents/skills` at the same level as `.factory/skills`, at user and project
     // scope, and ignores one copy of any name found in both, so writing both would load every
     // skill twice whenever another `.agents/skills` host is installed. The shared root holds both
     // skills and manual commands; droids, rules and MCP stay under `.factory`.
-    externalSkillOutputRoot: path.join(".agents", "skills"),
-    skillRenders: ["skills"],
     skillOutputRoot: sharedAgentSkillRoot,
     relocatedRoutes: droidRelocatedRoutes,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    staticRenders: ["rules"],
-    commandOutputRoot: sharedAgentSkillRoot,
-    commandOutputName: codexSkillOutputName,
     renderCommand: renderManualPortableSkill,
-    renderSubagent: renderMarkdownSubagent,
-    installRoot: installRootUserOrProject,
-    staticOutputs: droidStaticOutputs,
-    mcpConfig: {
-      relativeOutput: () => path.join(".factory", "mcp.json"),
-      format: "mcpServers",
-      defaultEnabled: true,
-    },
+    staticOutputs: rulesStaticOutputs({
+      title: "AGENTS.md - agent-surface Droid rules",
+      label: "Droid instructions",
+      relativeOutput: droidInstructionPath,
+    }),
+    mcpConfig: { relativeOutput: () => path.join(".factory", "mcp.json"), format: "mcpServers" },
   },
   copilot: {
     label: "GitHub Copilot CLI skills, instructions, custom agents, and MCP",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "copilot",
-    subagentOutputRoot: copilotAgentRoot,
+    subagentOutputRoot: copilotLayout.agents,
     subagentOutputName: (source) => `${source.metadata.name}.agent.md`,
-    skillRenders: ["skills"],
-    skillOutputRoot: copilotSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    externalSkillOutputRoot: copilotSkillRoot,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: copilotSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    skillOutputRoot: copilotLayout.skills,
     renderCommand: renderManualSlashSkill,
-    renderSubagent: renderMarkdownSubagent,
     staticRenders: ["instructions"],
-    installRoot: installRootUserOrProject,
     staticOutputs: copilotStaticOutputs,
     // Earlier user installs wrote the VS Code profile document to Code/User/instructions, which VS
     // Code does not scan, under a Copilot-specific name.
@@ -564,22 +400,12 @@ export const targets = {
         : null),
       to: (context) => path.join(vsCodeUserRoot("Code", context), "prompts", "agent-surface.instructions.md"),
     }],
-    mcpConfig: {
-      relativeOutput: copilotMcpPath,
-      format: "mcpServers",
-      defaultEnabled: true,
-    },
+    mcpConfig: { relativeOutput: copilotMcpPath, format: "mcpServers" },
   },
   vscode: {
     label: "VS Code user skills and instruction files",
-    skillRenders: ["skills"],
-    skillOutputRoot: sharedAgentSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
     // Emit manual commands as Agent Skills (~/.agents/skills with disable-model-invocation: true) rather than legacy .prompt.md files.
-    commandRenders: ["skills"],
-    commandOutputRoot: sharedAgentSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    skillOutputRoot: sharedAgentSkillRoot,
     renderCommand: renderManualPortableSkill,
     staticRenders: ["instructions"],
     installRoot: installRootVsCode,
@@ -594,67 +420,44 @@ export const targets = {
     mcpConfig: {
       relativeOutput: (context) => path.join(vsCodeUserRoot("Code", context), "mcp.json"),
       format: "vscode-servers",
-      defaultEnabled: true,
     },
   },
   opencode: {
     label: "OpenCode skills, agents, and global instructions",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "opencode",
-    subagentOutputRoot: opencodeAgentRoot,
-    commandOutputRoot: opencodeSkillRoot,
-    commandOutputName: codexSkillOutputName,
-    skillRenders: ["skills"],
-    skillOutputRoot: opencodeSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
+    subagentOutputRoot: opencodeLayout.agents,
+    skillOutputRoot: opencodeLayout.skills,
     renderCommand: renderManualSlashSkill,
     renderSubagent: renderOpenCodeSubagent,
-    staticRenders: ["rules"],
-    installRoot: installRootUserOrProject,
-    staticOutputs: opencodeStaticOutputs,
+    staticOutputs: rulesStaticOutputs({
+      title: "AGENTS.md - agent-surface global OpenCode rules",
+      label: "OpenCode global instructions",
+      relativeOutput: opencodeLayout.instruction,
+      renderKind: null,
+    }),
     mcpConfig: {
-      relativeOutput: opencodeMcpPath,
+      relativeOutput: opencodeLayout.file("opencode.json"),
       format: "local-command-map",
-      defaultEnabled: true,
-      rootProperties: {
-        share: "disabled",
-      },
+      rootProperties: { share: "disabled" },
     },
   },
   // Trae splits by root set: the international IDE, the CN IDE and Trae CLI 2.0.
   // The international IDE and the CLI co-own the ~/.trae skill and agent roots.
   trae: {
     label: "Trae international IDE skills, rules, subagents, and MCP",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
-    subagentTarget: "trae",
-    subagentOutputRoot: traeCnAgentRoot,
-    skillRenders: ["skills"],
-    skillOutputRoot: traeSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: traeSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    subagentOutputRoot: traeCnLayout.agents,
+    skillOutputRoot: path.join(".trae", "skills"),
     renderCommand: renderManualPortableSkill,
-    renderSubagent: renderMarkdownSubagent,
-    staticRenders: ["rules"],
     installRoot: installRootHomeOnly,
     staticOutputs: traeStaticOutputs,
     mcpConfigs: [{
       relativeOutput: traeMcpPath("Trae"),
       format: "mcpServers",
-      defaultEnabled: true,
       emitOutput: false,
       allowAbsoluteOutput: true,
       ideUserData: true,
     }],
     // Before the split this key merged a user ~/.trae/mcp.json that no Trae build reads.
-    cleanupConfigRoutes: [{
-      relativeOutput: () => path.join(".trae", "mcp.json"),
-      format: "mcpServers",
-    }],
+    cleanupConfigRoutes: [{ relativeOutput: () => path.join(".trae", "mcp.json"), format: "mcpServers" }],
     // What this key wrote for the CN IDE and the CLI before the split now belongs to their keys, and
     // stays untouched here until their own manifests claim it. The international IDE keeps writing
     // ~/.trae-cn/agents, which its documentation names.
@@ -665,25 +468,15 @@ export const targets = {
   },
   "trae-cn": {
     label: "Trae CN IDE skills, rules, subagents, and MCP",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
     subagentTarget: "trae",
-    subagentOutputRoot: traeCnAgentRoot,
-    skillRenders: ["skills"],
-    skillOutputRoot: traeCnSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: traeCnSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    subagentOutputRoot: traeCnLayout.agents,
+    skillOutputRoot: traeCnLayout.skills,
     renderCommand: renderManualPortableSkill,
-    renderSubagent: renderMarkdownSubagent,
-    staticRenders: ["rules"],
     installRoot: installRootHomeOnly,
     staticOutputs: traeCnStaticOutputs,
     mcpConfigs: [{
       relativeOutput: traeMcpPath("Trae CN"),
       format: "mcpServers",
-      defaultEnabled: true,
       emitOutput: false,
       allowAbsoluteOutput: true,
       ideUserData: true,
@@ -691,47 +484,24 @@ export const targets = {
   },
   "trae-cli": {
     label: "Trae CLI skills, rules, subagents, and config",
-    commandRenders: ["skills"],
-    subagentRenders: ["subagents"],
     subagentTarget: "trae",
-    subagentOutputRoot: traeAgentRoot,
-    skillRenders: ["skills"],
-    skillOutputRoot: traeSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: traeSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    subagentOutputRoot: path.join(".trae", "agents"),
+    skillOutputRoot: path.join(".trae", "skills"),
     renderCommand: renderManualPortableSkill,
-    renderSubagent: renderMarkdownSubagent,
-    staticRenders: ["rules"],
     installRoot: installRootHomeOnly,
     staticOutputs: traeCliStaticOutputs,
-    mcpConfigs: [{
-      relativeOutput: traeCliConfigPath,
-      format: "codex-toml",
-      defaultEnabled: true,
-      scopes: ["user"],
-    }],
+    mcpConfigs: [{ relativeOutput: traeCliConfigPath, format: "codex-toml", scopes: ["user"] }],
   },
   zed: {
     label: "Zed skills and instructions",
-    commandRenders: ["skills"],
-    staticRenders: ["rules"],
-    skillRenders: ["skills"],
-    skillOutputRoot: zedSkillRoot,
-    skillOutputName: codexSkillOutputName,
-    externalSkillOutputRoot: zedSkillRoot,
-    renderSkill: renderVanillaSkill,
-    commandOutputRoot: zedSkillRoot,
-    commandOutputName: codexSkillOutputName,
+    skillOutputRoot: sharedAgentSkillRoot,
     renderCommand: renderManualPortableSkill,
-    installRoot: installRootUserOrProject,
-    staticOutputs: zedStaticOutputs,
-    mcpConfig: {
-      relativeOutput: zedMcpPath,
-      format: "zed-context-servers",
-      defaultEnabled: true,
-    },
+    staticOutputs: rulesStaticOutputs({
+      title: "AGENTS.md - agent-surface Zed rules",
+      label: "Zed instructions",
+      relativeOutput: zedInstructionPath,
+    }),
+    mcpConfig: { relativeOutput: zedMcpPath, format: "zed-context-servers" },
     // Windows user installs before the per-OS route wrote ~/.config/zed, which Windows Zed never reads.
     cleanupConfigRoutes: [{
       relativeOutput: (context) => windowsUserRoute(context, path.join(".config", "zed", "settings.json")),
@@ -739,7 +509,7 @@ export const targets = {
     }],
     movedRoutes: [{ from: (context) => windowsUserRoute(context, path.join(".config", "zed", "AGENTS.md")), to: zedInstructionPath }],
   },
-};
+});
 
 export const generatedOutputMinimums = new Map([
   ["claude-code", 220],
@@ -1447,15 +1217,6 @@ async function rulesDocumentOutputs(context, { title, label, relativeOutput, ren
   return [document];
 }
 
-export async function clineStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "agent-surface Cline global rules",
-    label: "Cline rules",
-    relativeOutput: path.join(outputRootFor(clineRuleRoot, context), "agent-surface.md"),
-    renderKind: null,
-  });
-}
-
 // Cline's pre-SDK extension (3.x and most 4.x installs) reads user rules under the OS
 // Documents folder (context.documentsDir), while the CLI and the SDK bundle read ~/Documents/Cline.
 // When the OS folder is elsewhere in the home, a user install writes both. The SDK also scans
@@ -1535,24 +1296,13 @@ export async function copilotStaticOutputs(_commands, context) {
       sourceKind: "rules",
       renderKind: "instructions",
       source: "rules/*.md",
-      relativeOutput: copilotInstructionPath(context),
+      relativeOutput: copilotLayout.instruction(context),
       content: await renderInstructionDocument("agent-surface GitHub Copilot instructions", "GitHub Copilot CLI instructions"),
     },
   ];
   if (context.scope !== "user") return outputs;
   outputs.push(...await vsCodeProfileInstructionOutputs(context));
   return outputs;
-}
-
-// One always-on document that CLAUDE.md imports. Not ~/.claude/rules:
-// VS Code also reads that folder (a rule without `paths` applies to every request), so a co-installed
-// vscode target would attach the same rules twice; VS Code reads CLAUDE.md but resolves no @imports.
-export async function claudeCodeStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "agent-surface Claude Code rules",
-    label: "Claude Code instructions",
-    relativeOutput: claudeRulesDocument,
-  });
 }
 
 export async function cursorStaticOutputs(_commands, _context) {
@@ -1564,30 +1314,6 @@ export async function cursorStaticOutputs(_commands, _context) {
   }));
 }
 
-export async function deepagentsStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "AGENTS.md - agent-surface Deep Agents Code rules",
-    label: "Deep Agents Code instructions",
-    relativeOutput: deepagentsInstructionPath(context),
-  });
-}
-
-export async function droidStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "AGENTS.md - agent-surface Droid rules",
-    label: "Droid instructions",
-    relativeOutput: droidInstructionPath(context),
-  });
-}
-
-export async function grokBuildStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "AGENTS.md - agent-surface Grok Build rules",
-    label: "Grok Build instructions",
-    relativeOutput: grokBuildInstructionPath(context),
-  });
-}
-
 export async function kiloStaticOutputs(_commands, context) {
   const rules = await readRules();
   const firstPartyMcpEntries = await selectedMcpServiceEntries(true, {
@@ -1597,7 +1323,7 @@ export async function kiloStaticOutputs(_commands, context) {
   const outputs = [
     ...rules.map((rule) => ({
       source: rule.file,
-      relativeOutput: path.join(kiloRuleRoot(context), ruleFileName(rule.name)),
+      relativeOutput: path.join(kiloLayout.file("rules")(context), ruleFileName(rule.name)),
       content: renderKiloRuleDocument(rule),
     })),
   ];
@@ -1619,63 +1345,14 @@ export async function kiloStaticOutputs(_commands, context) {
   return outputs;
 }
 
-export async function kimiCodeStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "AGENTS.md - agent-surface Kimi Code rules",
-    label: "Kimi Code instructions",
-    relativeOutput: kimiCodeInstructionPath(context),
-  });
-}
-
-export async function qoderStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "AGENTS.md - agent-surface Qoder rules",
-    label: "Qoder instructions",
-    relativeOutput: qoderInstructionPath(context),
-  });
-}
-
-export async function qwenCodeStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "QWEN.md - agent-surface Qwen Code rules",
-    label: "Qwen Code instructions",
-    relativeOutput: qwenCodeInstructionPath(context),
-  });
-}
-
 export async function kiroStaticOutputs(_commands, context) {
   const rules = await readRules();
   return rules.map((rule) => ({
     source: rule.file,
     renderKind: "rules",
-    relativeOutput: path.join(kiroSteeringRoot(context), ruleFileName(rule.name)),
+    relativeOutput: path.join(kiroLayout.file("steering")(context), ruleFileName(rule.name)),
     content: renderKiroRuleDocument(rule),
   }));
-}
-
-export async function opencodeStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "AGENTS.md - agent-surface global OpenCode rules",
-    label: "OpenCode global instructions",
-    relativeOutput: opencodeInstructionPath(context),
-    renderKind: null,
-  });
-}
-
-export async function piStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "AGENTS.md - agent-surface Pi rules",
-    label: "Pi instructions",
-    relativeOutput: piInstructionPath(context),
-  });
-}
-
-export async function poolStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "agent-surface Poolside rules",
-    label: "Poolside instructions",
-    relativeOutput: poolInstructionPath(context),
-  });
 }
 
 // The international IDE reads user rules from the single user_rules.md its current build still loads
@@ -1728,14 +1405,6 @@ async function vsCodeProfileInstructionOutputs(context) {
 
 export async function vscodeStaticOutputs(_commands, context) {
   return vsCodeProfileInstructionOutputs(context);
-}
-
-export async function zedStaticOutputs(_commands, context) {
-  return rulesDocumentOutputs(context, {
-    title: "AGENTS.md - agent-surface Zed rules",
-    label: "Zed instructions",
-    relativeOutput: zedInstructionPath(context),
-  });
 }
 
 // A route that exists only for Windows user installs made before a per-OS route; elsewhere none.

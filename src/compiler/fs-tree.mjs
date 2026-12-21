@@ -12,15 +12,16 @@ export async function files(dir, extensions) {
   return filesUnder(base, extensions);
 }
 
-export async function filesUnder(base, extensions, options = {}) {
+export const SKIPPED_TREE_DIRS = new Set([".git", "dist", "node_modules", ".agent-surface"]);
+
+export async function filesUnder(base, extensions) {
   const out = [];
   const entries = await readdir(base, { withFileTypes: true });
   for (const entry of entries) {
-    if (entry.name === ".git" || entry.name === "dist" || entry.name === "node_modules" || entry.name === ".agent-surface") continue;
+    if (SKIPPED_TREE_DIRS.has(entry.name)) continue;
     const full = path.join(base, entry.name);
     if (entry.isDirectory()) {
-      if (await options.shouldSkipDir?.(full)) continue;
-      out.push(...(await filesUnder(full, extensions, options)));
+      out.push(...(await filesUnder(full, extensions)));
       continue;
     }
     if (entry.isFile() && (extensions.includes(path.extname(full)) || extensions.includes(path.basename(full)))) {
@@ -28,20 +29,6 @@ export async function filesUnder(base, extensions, options = {}) {
     }
   }
   return out.sort();
-}
-
-export async function directories(base) {
-  if (!(await exists(base))) return [];
-
-  const out = [];
-  const entries = await readdir(base, { withFileTypes: true });
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    if (entry.name === ".git" || entry.name === "dist" || entry.name === "node_modules") continue;
-    const full = path.join(base, entry.name);
-    out.push(full, ...(await directories(full)));
-  }
-  return out;
 }
 
 export async function directDirectories(base) {

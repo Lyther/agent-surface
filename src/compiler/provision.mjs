@@ -32,6 +32,14 @@ function hasWindowsExecutableExtension(target, env) {
   return ext !== "" && windowsExtensions(env).includes(ext);
 }
 
+function isRegularFile(target) {
+  try {
+    return statSync(target).isFile();
+  } catch {
+    return false;
+  }
+}
+
 // A usable launch binary must be a regular file the OS will actually execute: on POSIX
 // execute access for the current user, on Windows a PATHEXT extension. A directory, a non-executable
 // regular file, and (on Windows) an extensionless or non-PATHEXT file are all not usable — so a declared POSIX-style
@@ -182,7 +190,7 @@ function detectPython(python, { homedir, env, platform, siblings }) {
 // it is missing/unsatisfied (null when nothing here can install it). `siblings` are this service's
 // earlier prerequisite detections (registry order is dependency order), so a dependent can ask an
 // already-resolved tool where it keeps its environments instead of guessing per-platform layouts.
-export function detectPrerequisite(prereq, { platform = PLATFORM, homedir = os.homedir(), env = process.env, execPath = process.execPath } = {}, siblings = null) {
+export function detectPrerequisite(prereq, { platform = PLATFORM, homedir = os.homedir(), env = process.env, execPath = process.execPath, cwd = process.cwd() } = {}, siblings = null) {
   const detect = prereq.detect ?? {};
   const declaresPath = (detect.paths?.length ?? 0) > 0 || Boolean(detect.command);
   let resolvedPath = null;
@@ -196,6 +204,16 @@ export function detectPrerequisite(prereq, { platform = PLATFORM, homedir = os.h
   const nodeItself = detect.command === "node";
   if (!resolvedPath && nodeItself && isExecutableFile(execPath, platform, env)) resolvedPath = execPath;
   const pathOk = declaresPath ? resolvedPath !== null : true;
+
+  const declaresFiles = (detect.files?.length ?? 0) > 0;
+  let resolvedFile = null;
+  for (const candidate of detect.files ?? []) {
+    const abs = detect.dir_env && env[detect.dir_env] !== undefined
+      ? path.join(path.resolve(cwd, env[detect.dir_env]), path.win32.basename(candidate))
+      : expandHome(candidate, homedir);
+    if (isRegularFile(abs)) { resolvedFile = abs; break; }
+  }
+  const filesOk = declaresFiles ? resolvedFile !== null : true;
 
   let nodeActual = null;
   let nodeOk = true;
@@ -215,7 +233,7 @@ export function detectPrerequisite(prereq, { platform = PLATFORM, homedir = os.h
     pythonInterpreter = result.interpreter;
   }
 
-  const satisfied = pathOk && nodeOk && pythonOk;
+  const satisfied = pathOk && filesOk && nodeOk && pythonOk;
   const candidates = prereq.recipes?.[platform] ?? [];
   return {
     id: prereq.id,
@@ -224,6 +242,7 @@ export function detectPrerequisite(prereq, { platform = PLATFORM, homedir = os.h
     launchArg: prereq.launch_arg ?? null,
     satisfied,
     resolvedPath,
+    resolvedFile,
     nodeFloor: detect.node ?? null,
     nodeActual,
     nodeOk,
@@ -303,7 +322,8 @@ export function formatProvisioningPlan(status) {
   for (const service of status) {
     for (const prereq of service.prerequisites) {
       if (prereq.satisfied) {
-        lines.push(`  ${service.id}: ${prereq.id} ok${prereq.resolvedPath ? ` (${prereq.resolvedPath})` : ""}`);
+        const shownPath = prereq.resolvedPath ?? prereq.resolvedFile;
+        lines.push(`  ${service.id}: ${prereq.id} ok${shownPath ? ` (${shownPath})` : ""}`);
       } else if (prereq.recipe) {
         const elevated = prereq.recipe.elevation ? " [needs elevation]" : "";
         lines.push(`  ${service.id}: ${prereq.id} MISSING → ${prereq.recipe.source}${elevated}${prereq.optional ? " (optional)" : ""}`);

@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { parseEnv } from "node:util";
-import { readFileIfExists } from "./io.mjs";
+import { readFileIfExists } from "./util.mjs";
 
 // ---- env-file location ----------------------------------------------------
 // Project scope keeps secrets beside the target project (its own .env). User scope uses a

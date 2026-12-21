@@ -17,7 +17,7 @@
 // this skips, so the default suite stays hermetic and offline.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,8 +39,11 @@ if (enabled) {
   const configPath = path.join(dest, ".factory", "mcp.json");
 
   // os.homedir() reads USERPROFILE on Windows and HOME elsewhere; both are set so the installer,
-  // the launcher and the servers all agree on where the disposable home is.
+  // the launcher and the servers all agree on where the disposable home is. Strip first-party dir
+  // overrides so an inherited GRIMOIRE_DIR/SYNAPSE_DB_DIR can never touch an index outside `home`.
   const installEnv = { ...process.env, HOME: home, USERPROFILE: home };
+  delete installEnv.GRIMOIRE_DIR;
+  delete installEnv.SYNAPSE_DB_DIR;
   const install = (label) => {
     const result = spawnSync(process.execPath, [cli, "install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "synapse", "--service", "grimoire", "-y"], { encoding: "utf8", env: installEnv });
     console.log(result.stdout);
@@ -91,12 +94,48 @@ if (enabled) {
     mkdirSync(dest, { recursive: true });
 
     // ---- phase 1: install through the product's own provisioning ------------------------
-    const first = install("install");
-    assert.match(first, /provisioning: ok agent-surface repo build \(mcps\/synapse\/install\.mjs\)/, "synapse was built by its registry recipe on this platform");
-    assert.match(first, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/, "grimoire was built by its registry recipe on this platform");
+    // F030 live reproduction (POSIX non-root): an unwritable ~/.grimoire causes mcps/grimoire/install.mjs
+    // to create its launcher shim and then fail index construction. The root install must exit 1,
+    // wire working sibling synapse without wiring grimoire, and recover automatically on retry once
+    // ~/.grimoire is writable again.
+    if (!windows && process.getuid?.() !== 0) {
+      const grimoireDir = path.join(home, ".grimoire");
+      mkdirSync(grimoireDir, { recursive: true, mode: 0o500 });
+      chmodSync(grimoireDir, 0o500);
+      let partial;
+      try {
+        partial = spawnSync(
+          process.execPath,
+          [cli, "install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "synapse", "--service", "grimoire", "-y"],
+          { encoding: "utf8", env: installEnv },
+        );
+      } finally {
+        chmodSync(grimoireDir, 0o700);
+      }
+      console.log(partial.stdout);
+      assert.equal(partial.status, 1, `F030: unwritable ~/.grimoire must make root install exit 1:\n${partial.stdout}\n${partial.stderr}`);
+      assert.match(partial.stdout, /provisioning: ok agent-surface repo build \(mcps\/synapse\/install\.mjs\)/, "synapse built on initial run");
+      assert.match(partial.stdout, /provisioning: FAILED agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/, "grimoire recipe failure reported");
+      assert.match(partial.stdout, /provisioning: skipping config for grimoire/, "failed grimoire skipped from wiring");
+      assert.ok(existsSync(path.join(home, ".local", "bin", "grimoire-server")), "grimoire launcher exists after partial failure");
+      assert.ok(!existsSync(path.join(grimoireDir, "index.sqlite")), "index.sqlite absent after unwritable failure");
+      const partialServers = JSON.parse(readFileSync(configPath, "utf8")).mcpServers;
+      assert.ok(Object.hasOwn(partialServers, "synapse"), "working sibling synapse was wired");
+      assert.ok(!Object.hasOwn(partialServers, "grimoire"), "failed grimoire was not wired");
+
+      const first = install("recovery install");
+      assert.match(first, /synapse-bridge ok/, "synapse is reused on recovery install");
+      assert.match(first, /grimoire-server ok/, "existing grimoire launcher is detected");
+      assert.match(first, /grimoire-index MISSING/, "missing grimoire index triggers recovery");
+      assert.match(first, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/, "grimoire recovered on retry");
+    } else {
+      const first = install("install");
+      assert.match(first, /provisioning: ok agent-surface repo build \(mcps\/synapse\/install\.mjs\)/, "synapse was built by its registry recipe on this platform");
+      assert.match(first, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/, "grimoire was built by its registry recipe on this platform");
+    }
 
     const servers = JSON.parse(readFileSync(configPath, "utf8")).mcpServers;
-    for (const id of ["synapse", "grimoire"]) assert.ok(servers[id], `${id} was not wired: ${first}`);
+    for (const id of ["synapse", "grimoire"]) assert.ok(servers[id], `${id} was not wired`);
     const launchTarget = (entry) => (entry.args?.includes("--") ? entry.args[entry.args.indexOf("--") + 1] : entry.command);
     for (const id of ["synapse", "grimoire"]) {
       const target = launchTarget(servers[id]);

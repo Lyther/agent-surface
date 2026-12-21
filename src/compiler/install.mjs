@@ -16,7 +16,6 @@ import {
   readEnvFile, resolveEnvFilePath, secretIgnorePatterns, serviceCredentialKeys, writeEnvExample, writeEnvValues,
 } from "./credentials.mjs";
 import { osDocumentsDir } from "./documents.mjs";
-import { readFileIfExists, removeTree } from "./io.mjs";
 import { mergeKiloInstructionJsonc, parseJsoncResult, setJsoncRootProperty } from "./jsonc.mjs";
 import { provisioningDecision, runProvisioning } from "./provision-exec.mjs";
 import { formatProvisioningPlan, launchNameOf, PLATFORM, provisioningActions, provisioningStatus, unrecipedRequired } from "./provision.mjs";
@@ -27,7 +26,7 @@ import { formatNotice, localDate, planNotices } from "./notices.mjs";
 import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin } from "./roots.mjs";
 import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
-import { argValue, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, splitArgValues, uniqueStrings } from "./util.mjs";
+import { argValue, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, readFileIfExists, removeTree, splitArgValues, uniqueStrings } from "./util.mjs";
 
 export async function build(args) {
   const target = argValue(args, "--target") ?? "all";
@@ -714,12 +713,14 @@ async function establishPrerequisites({ provisioning, planContext }) {
   // recipes run, else the initial (already-satisfied) detection. Its resolved absolute paths are what
   // the launch config carries, so a freshly installed binary is launched by path, not by bare name.
   let finalStatus = provisioning.status;
+  let recipeFailed = new Set();
   let error = null;
   const runRecipes = () => {
     const result = runProvisioning(provisioning.serviceEntries, {
       repoRoot: root, skipServices: unprovisionable, onLog: (line) => console.log(line),
     });
     finalStatus = result.after;
+    recipeFailed = result.failed;
   };
   if (decision.kind === "confirm") {
     const authorized = await confirmProvisioning(decision.actions);
@@ -733,10 +734,12 @@ async function establishPrerequisites({ provisioning, planContext }) {
   // decision.kind === "proceed": nothing to run; finalStatus stays the initial detection.
 
   // ONE wiring path for everything that survives, whatever happened above: every service still
-  // missing a required prerequisite is dropped, and every other service is wired from the SAME
-  // detection — so a partial install never rewrites a working sibling's config with an unresolved
-  // command (which would leave it launching a bare name with no wrapper and no browser path).
-  const { failed, launchWiring } = wiringFromStatus(finalStatus, provisioning.serviceEntries);
+  // missing a required prerequisite (or whose required recipe failed partway through) is dropped,
+  // and every other service is wired from the SAME detection — so a partial install never rewrites
+  // a working sibling's config with an unresolved command (which would leave it launching a bare
+  // name with no wrapper and no browser path).
+  const { failed: statusFailed, launchWiring } = wiringFromStatus(finalStatus, provisioning.serviceEntries);
+  const failed = new Set([...statusFailed, ...recipeFailed]);
   if (failed.size > 0) {
     console.log(`provisioning: skipping config for ${[...failed].sort().join(", ")} (existing config preserved)`);
   }

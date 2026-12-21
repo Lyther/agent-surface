@@ -16,11 +16,13 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkSkillMetadata, validateGeneratedTarget } from "../../src/compiler/check.mjs";
-import { kiloConfigPath } from "../../src/compiler/roots.mjs";
-import { readRules } from "../../src/compiler/rules.mjs";
+import { checkSkillMetadata, checkStoredNotices, validateGeneratedTarget } from "../../src/compiler/check.mjs";
+import { STORED_NOTICES } from "../../src/compiler/notices.mjs";
+import { gitIgnoredPaths } from "../../src/compiler/proc.mjs";
+import { grokBuildLayout, kiloConfigPath, traeRuleFolder, vsCodeUserRoot } from "../../src/compiler/roots.mjs";
+import { readRules } from "../../src/compiler/source-primitives.mjs";
 import { parseSkill } from "../../src/compiler/skills.mjs";
-import { antigravityCliStaticOutputs, targets } from "../../src/compiler/targets.mjs";
+import { antigravityCliStaticOutputs, producerEmitsFor, targets } from "../../src/compiler/targets.mjs";
 import {
   disposableCheckout,
   expectedCommandCount,
@@ -98,24 +100,53 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
     { source: "commands\\probe.md", relativeOutput: path.join(".dsh", "skills", "probe", "SKILL.md"), content: "---\nname: probe\n---\n" },
   ]);
   assert.ok(dshBlockedCommand.some((err) => err.includes("unstable command")), "F016: Windows commands\\ provenance must fail DSH check");
+
+  // F033: malformed non-array stored-notice collection and non-object items must fail checkStoredNotices.
+  const malformedNoticeErrors = [];
+  checkStoredNotices(malformedNoticeErrors, { dsh: STORED_NOTICES.dsh[0] });
+  assert.ok(
+    malformedNoticeErrors.some((err) => /stored notices for dsh must be an array/.test(err)),
+    `F033: non-array stored notice collection must fail validation, got: ${JSON.stringify(malformedNoticeErrors)}`,
+  );
+  const badItemErrors = [];
+  checkStoredNotices(badItemErrors, { dsh: [null] });
+  assert.ok(
+    badItemErrors.some((err) => /stored notice for dsh must be an object/.test(err)),
+    `F033: non-object stored notice entry must fail validation, got: ${JSON.stringify(badItemErrors)}`,
+  );
+
+  // F029: gitIgnoredPaths must fail closed when git check-ignore fails inside a confirmed Git repo.
+  // SUBSTITUTE_JUSTIFICATION
+  // - substitute: an injected `spawn` returning ENOBUFS or exit 128 on `git check-ignore`
+  // - replaces: corrupting the real checkout's `.git` metadata or exhausting real OS buffers
+  // - necessity: unit-level fault injection proves fail-closed error propagation on non-0/1 outcomes
+  // - real-option: the large-batch CLI regression below runs the real git binary over >1 MiB of ignored paths
+  // - proof-limit: proves error handling in gitIgnoredPaths, not git's own exit code table
+  // - real-proof: the multi-skill >1 MiB ignored-companion CLI test in this suite runs real git + build + install
+  assert.throws(
+    () => gitIgnoredPaths(["skills/dev-fix/SKILL.md"], {
+      spawn: () => ({ status: null, error: Object.assign(new Error("spawnSync git ENOBUFS"), { code: "ENOBUFS" }), stdout: "" }),
+    }),
+    /git check-ignore failed.*ENOBUFS/,
+  );
+  assert.throws(
+    () => gitIgnoredPaths(["skills/dev-fix/SKILL.md"], {
+      spawn: () => ({ status: 128, stderr: "fatal: bad repo\n", stdout: "" }),
+    }),
+    /git check-ignore failed.*fatal: bad repo/,
+  );
 }
-const targetCapabilities = JSON.parse(readFileSync(path.join(root, "src", "registry", "target-capabilities.json"), "utf8"));
-const clineCapabilities = targetCapabilities.targets.cline;
-assert.ok(clineCapabilities.generated_render_tokens.includes("subagents"));
-assert.equal(clineCapabilities.surfaces.subagents.generation, "generated");
-assert.match(clineCapabilities.surfaces.subagents.notes, /subagents\/\*\.md source primitive compiles to Cline Configured Agents/);
-assert.equal(clineCapabilities.surfaces["runtime-subagents"].generation, "not-applicable");
-assert.match(clineCapabilities.surfaces["runtime-subagents"].notes, /separate from Configured Agents/);
-assert.deepEqual(targetCapabilities.targets["grok-build"].surfaces.rules.paths, [
-  "~/.grok/AGENTS.md",
-  "AGENTS.md",
-]);
-assert.deepEqual(targetCapabilities.targets["grok-build"].surfaces.rules.scope, ["user", "project"]);
-assert.deepEqual(targetCapabilities.targets["trae-cli"].surfaces.rules.paths, ["~/.trae/rules/agent-surface-<name>.md", ".trae/rules/agent-surface-<name>.md"]);
-assert.deepEqual(targetCapabilities.targets["trae-cli"].surfaces.rules.scope, ["user", "project"]);
-assert.deepEqual(targetCapabilities.targets.vscode.surfaces.instructions.paths, [
-  "prompts/agent-surface.instructions.md",
-]);
+assert.deepEqual(
+  [...producerEmitsFor(targets.cline)].sort(),
+  ["external", "ignores", "mcps", "rules", "skills", "subagents"],
+);
+assert.equal(grokBuildLayout.instruction({ scope: "user" }), path.join(".grok", "AGENTS.md"));
+assert.equal(grokBuildLayout.instruction({ scope: "project" }), "AGENTS.md");
+assert.equal(traeRuleFolder(), path.join(".trae", "rules"));
+assert.equal(
+  (await targets.vscode.staticOutputs([], { scope: "user" }))[0].relativeOutput,
+  path.join(vsCodeUserRoot("Code", { scope: "user" }), "prompts", "agent-surface.instructions.md"),
+);
 
 // Every case below rewrites a tracked registry file, so it runs in a disposable checkout: neither
 // the rewrite nor an interrupted run can reach the shared one.
@@ -176,6 +207,48 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
     rmSync(devFixVscodeDir, { recursive: true, force: true });
     rmSync(destDir, { recursive: true, force: true });
     rmSync(devDest, { recursive: true, force: true });
+  }
+}
+
+// F029: batched git check-ignore across multiple skills whose combined ignored-path output
+// exceeds Node's 1 MiB default spawnSync buffer must still exclude every ignored companion
+// while retaining explicitly unignored companions in both build and install.
+{
+  const targetSkills = ["dev-fix", "dev-spec", "dev-feature", "dev-refactor"];
+  const createdDirs = [];
+  const largeIgnoreDest = mkdtempSync(ownTmp("f029-large-ignore-"));
+  const padding = "data-".repeat(23);
+  try {
+    for (const skillName of targetSkills) {
+      const genDir = path.join(sandbox.root, "skills", skillName, "references", "generated-examples");
+      mkdirSync(genDir, { recursive: true });
+      createdDirs.push(genDir);
+      writeFileSync(path.join(genDir, ".gitignore"), "*.json\n!kept.json\n");
+      writeFileSync(path.join(genDir, "kept.json"), "{}\n");
+      for (let i = 0; i < 1400; i += 1) {
+        const name = `snapshot-${String(i).padStart(5, "0")}-example-${padding}en.json`;
+        writeFileSync(path.join(genDir, name), "{}\n");
+      }
+    }
+    sandbox.run(["build", "--target", "codex"]);
+    sandbox.run(
+      ["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", largeIgnoreDest],
+      { env: { ...process.env, HOME: largeIgnoreDest, USERPROFILE: largeIgnoreDest } },
+    );
+    for (const [label, base] of [
+      ["build", path.join(sandbox.root, "dist", "codex", ".agents", "skills")],
+      ["install", path.join(largeIgnoreDest, ".agents", "skills")],
+    ]) {
+      const emitted = files(base).map((file) => path.relative(base, file).split(path.sep).join("/"));
+      const leaked = emitted.filter((rel) => /\/references\/generated-examples\/snapshot-.*\.json$/.test(rel));
+      const kept = emitted.filter((rel) => /\/references\/generated-examples\/kept\.json$/.test(rel));
+      assert.equal(leaked.length, 0, `F029 (${label}): leaked ${leaked.length} ignored companion files`);
+      assert.equal(kept.length, targetSkills.length, `F029 (${label}): expected ${targetSkills.length} kept.json companions, got ${kept.length}`);
+    }
+  } finally {
+    for (const genDir of createdDirs) rmSync(genDir, { recursive: true, force: true });
+    rmSync(path.join(sandbox.root, "dist"), { recursive: true, force: true });
+    rmSync(largeIgnoreDest, { recursive: true, force: true });
   }
 }
 
@@ -243,26 +316,27 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
   assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 }
 
-// renders validation: registry must not claim a surface token that no producer emits
-const targetsRegistryPath = path.join(sandbox.root, "src", "registry", "targets.json");
-const targetsRegistryOriginal = readFileSync(targetsRegistryPath, "utf8");
+// docs/targets.md parity: every implemented target must be documented, and unimplemented rows fail check.
+const targetsDocPath = path.join(sandbox.root, "docs", "targets.md");
+const targetsDocOriginal = readFileSync(targetsDocPath, "utf8");
 try {
-  const mutatedTargets = JSON.parse(targetsRegistryOriginal);
-  mutatedTargets.in_scope.codex.renders.push("bogus-token");
-  writeFileSync(targetsRegistryPath, `${JSON.stringify(mutatedTargets, null, 2)}\n`);
-  const bogusRenders = sandbox.status(["check"]);
-  assert.equal(bogusRenders.status, 1);
-  assert.match(bogusRenders.stderr, /renders token not emitted by producer: bogus-token/);
-  for (const [name, installable] of [["codex", false]]) {
-    const flipped = JSON.parse(targetsRegistryOriginal);
-    flipped.in_scope[name].install_supported = installable;
-    writeFileSync(targetsRegistryPath, `${JSON.stringify(flipped, null, 2)}\n`);
-    const disagreement = sandbox.status(["check"]);
-    assert.equal(disagreement.status, 1, `${name}: install_supported ${installable} fails check`);
-    assert.match(disagreement.stderr, new RegExp(`install_supported disagrees with the adapter's buildOnly: ${name}$`, "m"));
-  }
+  const missingCodexDoc = targetsDocOriginal.replace(/^\| `codex`[^\n]*\n/m, "");
+  assert.notEqual(missingCodexDoc, targetsDocOriginal);
+  writeFileSync(targetsDocPath, missingCodexDoc);
+  const missingTargetRes = sandbox.status(["check"]);
+  assert.equal(missingTargetRes.status, 1);
+  assert.match(missingTargetRes.stderr, /docs\/targets\.md missing target: codex/);
+
+  const bogusTargetDoc = targetsDocOriginal.replace(
+    /^\| `codex`/m,
+    "| `bogus-host` | a | b | c | d |\n| `codex`",
+  );
+  writeFileSync(targetsDocPath, bogusTargetDoc);
+  const bogusTargetRes = sandbox.status(["check"]);
+  assert.equal(bogusTargetRes.status, 1);
+  assert.match(bogusTargetRes.stderr, /docs\/targets\.md lists unimplemented target: bogus-host/);
 } finally {
-  writeFileSync(targetsRegistryPath, targetsRegistryOriginal);
+  writeFileSync(targetsDocPath, targetsDocOriginal);
 }
 assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 

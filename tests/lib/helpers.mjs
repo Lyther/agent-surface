@@ -205,11 +205,24 @@ export function useDisposableHome() {
   // uv keeps its tool environments under the home, and openosint's extras are detected inside them.
   const uvTools = path.join(operatorHome, ".local", "share", "uv");
   if (existsSync(uvTools)) link(path.join(home, ".local", "share", "uv"), uvTools);
-  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+  // Grimoire requires its built index beside the launcher so failed/missing index builds are caught.
+  // Resolve from the operator's effective GRIMOIRE_DIR before stripping overrides in the disposable env.
+  const operatorGrimoireDir = process.env.GRIMOIRE_DIR ?? path.join(operatorHome, ".grimoire");
+  const grimoireIndex = path.resolve(operatorGrimoireDir, "index.sqlite");
+  if (existsSync(grimoireIndex)) link(path.join(home, ".grimoire", "index.sqlite"), grimoireIndex);
+  const saved = {
+    HOME: process.env.HOME,
+    USERPROFILE: process.env.USERPROFILE,
+    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+    GRIMOIRE_DIR: process.env.GRIMOIRE_DIR,
+    SYNAPSE_DB_DIR: process.env.SYNAPSE_DB_DIR,
+  };
   // os.homedir() reads USERPROFILE on Windows and HOME elsewhere.
   process.env.HOME = home;
   process.env.USERPROFILE = home;
   process.env.XDG_CONFIG_HOME = path.join(home, ".config");
+  delete process.env.GRIMOIRE_DIR;
+  delete process.env.SYNAPSE_DB_DIR;
   let restored = false;
   const restore = () => {
     if (restored) return;
