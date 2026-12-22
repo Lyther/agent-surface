@@ -14,7 +14,7 @@
 //     `--env-file`) so Node does not intercept it during bootstrap.
 //   - Everything after `--` is the real command line, launched verbatim.
 import { spawn } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -79,7 +79,8 @@ export function mergedEnv(base, fileValues) {
 // servers with a minimal PATH; an npx-based server dies at `#!/usr/bin/env node`, and so does every
 // process it spawns, because the whole chain resolves `node` through PATH — an absolute npx is not
 // enough. Scoped to this child's environment only: no shell profile, login environment, or other
-// server is modified. Already-present directory is left alone so PATH never grows on repeat launches.
+// server is modified. PATH is left alone when this Node already wins the lookup, so it never grows on
+// repeat launches; a directory listed behind another Node (macOS login shells re-sort PATH) moves up.
 export function withRuntimePath(env, execPath = process.execPath, platform = process.platform) {
   const windows = platform === "win32";
   const api = windows ? path.win32 : path;
@@ -91,8 +92,11 @@ export function withRuntimePath(env, execPath = process.execPath, platform = pro
   const key = windows ? (Object.keys(env).find((name) => name.toLowerCase() === "path") ?? "PATH") : "PATH";
   const current = env[key] ?? "";
   const same = (entry) => (windows ? entry.toLowerCase() === dir.toLowerCase() : entry === dir);
-  if (current.split(api.delimiter).some(same)) return env;
-  return { ...env, [key]: current ? `${dir}${api.delimiter}${current}` : dir };
+  const entries = current ? current.split(api.delimiter) : [];
+  const listed = entries.findIndex(same);
+  const hasNode = (entry) => existsSync(api.join(entry, windows ? "node.exe" : "node"));
+  if (listed !== -1 && !entries.slice(0, listed).some(hasNode)) return env;
+  return { ...env, [key]: [dir, ...entries.filter((entry) => !same(entry))].join(api.delimiter) };
 }
 
 // npm installs console entry points on Windows as BATCH shims (`npx.cmd`, `<package>.cmd`). Node
