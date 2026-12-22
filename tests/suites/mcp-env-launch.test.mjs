@@ -105,6 +105,20 @@ try {
   assert.deepEqual(withRuntimePath({ PATH: `/opt/n/bin${path.delimiter}/usr/bin` }, "/opt/n/bin/node"), { PATH: `/opt/n/bin${path.delimiter}/usr/bin` }, "an already-present directory is not duplicated");
   assert.equal(withRuntimePath({ PATH: "/usr/bin", KEEP: "yes" }, "/opt/n/bin/node").KEEP, "yes", "other variables are untouched");
 
+  // A macOS login shell re-sorts PATH, which can leave the pinned directory behind another Node.
+  const nodeFile = process.platform === "win32" ? "node.exe" : "node";
+  const [otherNode, userBin, pinned] = ["other-node", "user-bin", "pinned"].map((name) => path.join(dir, name));
+  const pinnedNode = path.join(pinned, nodeFile);
+  const searchPath = (...entries) => entries.join(path.delimiter);
+  mkdirSync(otherNode);
+  mkdirSync(userBin);
+  writeFileSync(path.join(otherNode, nodeFile), "#!/bin/sh\nexit 42\n", { mode: 0o755 });
+  const promoted = withRuntimePath({ PATH: searchPath(userBin, otherNode, pinned) }, pinnedNode);
+  assert.deepEqual(promoted, { PATH: searchPath(pinned, userBin, otherNode) }, "a directory listed behind another Node moves to the front and appears once");
+  assert.deepEqual(withRuntimePath(promoted, pinnedNode), promoted, "a repeat launch changes nothing");
+  const unshadowed = { PATH: searchPath(userBin, pinned, otherNode) };
+  assert.deepEqual(withRuntimePath(unshadowed, pinnedNode), unshadowed, "a directory that already wins keeps its place, so the user's tools ahead of it still resolve first");
+
   // The child's PATH must actually start with the Node the wrapper runs under.
   const pathProbe = spawnSync(process.execPath, [launcher, "--", process.execPath, "-e", "process.stdout.write(process.env.PATH)"], {
     encoding: "utf8",
@@ -126,6 +140,12 @@ try {
     });
     assert.equal(wrappedRun.status, 0, `a #!/usr/bin/env node child starts under a minimal PATH via the wrapper: ${wrappedRun.stderr}`);
     assert.equal(wrappedRun.stdout, "started", "the env-shebang child actually ran");
+    const shadowedRun = spawnSync(process.execPath, [launcher, "--", envShebang], {
+      encoding: "utf8",
+      env: { PATH: searchPath(otherNode, path.dirname(process.execPath), "/usr/bin", "/bin"), HOME: process.env.HOME },
+    });
+    assert.equal(shadowedRun.status, 0, `the child runs on the validated Node when PATH lists another one first: ${shadowedRun.stderr}`);
+    assert.equal(shadowedRun.stdout, "started", "the child ran on the validated Node, not the shadowing one");
     if (!existsSync("/usr/bin/node")) {
       // Control (only where /usr/bin/node does not mask the dependency): the same child fails directly.
       const direct = spawnSync(envShebang, [], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });

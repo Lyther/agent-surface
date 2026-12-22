@@ -1,13 +1,16 @@
 """Served-model probe tests on recorded response shapes (`fixtures/served/`, headers and first events of real gateway answers).
 
 SUBSTITUTE_JUSTIFICATION
-- replaces: the gateway, as a loopback HTTP server that replays a recorded response
+- replaces: the gateway, as a loopback HTTP server that replays a recorded response; a web proxy, as one that records and refuses
 - necessity: the real gateway needs the operator's key and a network route this suite never has
 - real-proof: BLOCKED: the live probe at a cohort's start and end needs the gateway key and address; it is not run here
 The parsers and the request builder are the real code, and the fixtures are real recordings (trimmed to the identity headers and the first body event).
 """
 
 import json
+import os
+import subprocess
+import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -16,6 +19,7 @@ from pathlib import Path
 from evals.cohort import cohort_metadata
 from evals.served import compare, droid_command, identity, ledger_value, parse_droid_stream, parse_gateway_response, probe_gateway, request_for
 
+REPO = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures" / "served"
 FAKE_KEY = "sk-" + "FAKE-not-a-real-gateway-key"
 
@@ -83,9 +87,20 @@ class Gateway(BaseHTTPRequestHandler):
         self.send_response(Gateway.shot["status"])
         for key, value in Gateway.shot["headers"].items():
             self.send_header(key, value)
-        self.send_header("content-length", str(len(data)))
+        self.send_header("content-length", str(len(data) + Gateway.shot.get("missing", 0)))
         self.end_headers()
         self.wfile.write(data)
+
+    def log_message(self, *_args):
+        return
+
+
+class WebProxy(BaseHTTPRequestHandler):
+    seen: list = []
+
+    def do_POST(self):
+        WebProxy.seen.append(self.path)
+        self.send_error(502)
 
     def log_message(self, *_args):
         return
@@ -94,7 +109,10 @@ class Gateway(BaseHTTPRequestHandler):
 class ProbeTest(unittest.TestCase):
     def serve(self, shot: dict) -> str:
         Gateway.shot, Gateway.seen = shot, []
-        server = HTTPServer(("127.0.0.1", 0), Gateway)
+        return self.listen(Gateway)
+
+    def listen(self, handler: type[BaseHTTPRequestHandler]) -> str:
+        server = HTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -128,6 +146,24 @@ class ProbeTest(unittest.TestCase):
         record = probe_gateway("codex", "http://127.0.0.1:1", "gpt-5.4", FAKE_KEY)
         self.assertIsNone(record["model"])
         self.assertTrue(record["reason"].startswith("request failed"))
+
+    def test_a_reply_cut_short_is_a_null_record(self):
+        url = self.serve({**recorded("responses-stream-gpt55.json"), "missing": 1})
+        record = probe_gateway("codex", url, "gpt-5.4", FAKE_KEY)
+        self.assertIsNone(record["model"])
+        self.assertEqual(record["reason"], "request failed (IncompleteRead)")
+
+    def test_a_configured_web_proxy_never_sees_the_probe_or_its_key(self):
+        url, proxy = self.serve(recorded("responses-stream-gpt55.json")), self.listen(WebProxy)
+        WebProxy.seen = []
+        # A fresh process has the proxy set before the module loads: an opener built at import has already read the environment.
+        code = ("import json, sys; from evals.served import probe_gateway; "
+                "print(json.dumps(probe_gateway('codex', sys.argv[1], 'gpt-5.4', sys.argv[2])))")
+        done = subprocess.run([sys.executable, "-c", code, url, FAKE_KEY], capture_output=True, text=True, cwd=REPO,
+                              env={**os.environ, "http_proxy": proxy, "HTTP_PROXY": proxy, "no_proxy": "", "NO_PROXY": ""})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(WebProxy.seen, [])
+        self.assertEqual(json.loads(done.stdout)["model"], "openai/responses/gpt-5.5-2026-04-24")
 
     def test_the_key_is_never_in_the_url_or_the_droid_command(self):
         self.assertNotIn(FAKE_KEY, request_for("codex", "http://gw", "gpt-5.4", FAKE_KEY).full_url)

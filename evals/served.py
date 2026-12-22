@@ -10,6 +10,7 @@ A cohort probes every host at its start and at its end (`evals/cohort.py`); a ho
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import subprocess
@@ -28,6 +29,8 @@ WIRES = {"claude-code": "/v1/messages", "codex": "/v1/responses", "opencode": "/
 # Which response header carries which part of the identity.
 SERVED_HEADERS = {"model": "x-litellm-model-name", "deployment": "x-litellm-model-id", "provider": "llm_provider-x-account-deployment"}
 FIELDS = (*SERVED_HEADERS, "reported")
+# Always direct, as the agents' own requests are (`LAB_NO_PROXY` covers the gateway): over plain HTTP, a web proxy set in the shell or the system could read the key.
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def _body_model(body: str) -> str | None:
@@ -93,12 +96,12 @@ def request_for(host: str, base_url: str, model: str, key: str) -> urllib.reques
 def probe_gateway(host: str, base_url: str, model: str, key: str) -> dict:
     """Probe one gateway host. Never raises: a failure is a record with `model` None and the reason (no key, URL or body text)."""
     try:
-        with urllib.request.urlopen(request_for(host, base_url, model, key), timeout=TIMEOUT_SEC) as reply:
+        with DIRECT.open(request_for(host, base_url, model, key), timeout=TIMEOUT_SEC) as reply:
             return parse_gateway_response(dict(reply.headers.items()), reply.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as err:
         err.close()
         reason = f"HTTP {err.code}"
-    except (urllib.error.URLError, OSError, ValueError) as err:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as err:
         reason = f"request failed ({type(err).__name__})"
     return {**{field: None for field in FIELDS}, "reason": reason}
 
