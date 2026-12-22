@@ -283,7 +283,7 @@
         "grimoire"
       ],
       "notes": [
-        "MIT (github.com/cathrynlavery/diagram-design). Complements archify with Wardley maps and Sankey/Gantt diagrams; arch-diagram and diagram-design are served just-in-time via Grimoire.",
+        "MIT (github.com/cathrynlavery/diagram-design). Complements archify with Wardley maps and Sankey/Gantt diagrams; served just-in-time via Grimoire.",
         "Verify export dependencies and prefer its system-font option for offline output; keep mutable client/project styles outside shared managed assets."
       ]
     },
