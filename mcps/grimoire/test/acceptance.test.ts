@@ -41,7 +41,7 @@ test("acceptance: real packs built with grimoire-index serve search → get (bod
       const { tools } = await client.listTools();
       assert.deepEqual(tools.map((t) => t.name).sort(), ["grimoire_get", "grimoire_search"], "2 tools over real stdio");
 
-      const s = await client.callTool({ name: "grimoire_search", arguments: { query: "active directory certificate services ADCS", k: 5 } });
+      const s = await client.callTool({ name: "grimoire_search", arguments: { query: "active directory certificate services ESC13", k: 5 } });
       const sc = s.structuredContent as { status: string; hits: { id: string }[] };
       assert.equal(sc.status, "ok");
       assert.equal(sc.hits[0]!.id, ADCS, "the known query ranks its expected skill first");

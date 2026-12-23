@@ -21,15 +21,59 @@ const FILLER = new Set(["a", "an", "the", "and", "or", "for", "to", "of", "in", 
 // "out" and "off" stay searchable on purpose: dropping them collapses a spaced technique name
 // such as "out of band" or "off by one" to one weak word, and both appear in indexed skills.
 
-const TERM_SPLIT = /[\s\0/,;|]+/;
+const TERM_SPLIT = /[\s\0/,;|\u3000\u3001\u3002\uff0c\uff1b\uff1a\uff1f\uff01\uff08\uff09\u3010\u3011\u300a\u300b\u201c\u201d\u2018\u2019]+/;
+const HAS_HAN_RE = /\p{Script=Han}/u;
+const HAN_OR_OTHER_RE = /\p{Script=Han}+|[^\p{Script=Han}]+/gu;
 // An all-caps word is a name, not filler, even when its lowercase form is: "CAN" bus, "IT" forensics.
 const isFiller = (t: string): boolean =>
   FILLER.has(t.toLowerCase()) && !(t.length > 1 && t === t.toUpperCase() && t !== t.toLowerCase());
 
 export const ftsQuery = (q: string): string => {
-  const all = q.split(TERM_SPLIT).map((t) => t.replace(/"/g, "")).filter(Boolean);
-  const kept = all.filter((t) => !isFiller(t));
-  return (kept.length ? kept : all).map((t) => `"${t}"`).join(" OR ") || '""';
+  const chunks = q.split(TERM_SPLIT).map((t) => t.replace(/"/g, "")).filter(Boolean);
+  if (!HAS_HAN_RE.test(q)) {
+    const kept = chunks.filter((t) => !isFiller(t));
+    return (kept.length ? kept : chunks).map((t) => `"${t}"`).join(" OR ") || '""';
+  }
+  const nonHanAll: string[] = [];
+  const hanTerms: string[] = [];
+  const seenHan = new Set<string>();
+  const addHan = (term: string): void => {
+    if (term && !seenHan.has(term)) {
+      seenHan.add(term);
+      hanTerms.push(term);
+    }
+  };
+  for (const chunk of chunks) {
+    for (const part of chunk.match(HAN_OR_OTHER_RE) ?? []) {
+      if (HAS_HAN_RE.test(part)) {
+        const chars = [...part];
+        if (chars.length === 1) {
+          addHan(chars[0]!);
+        } else if (chars.length === 2) {
+          addHan(`${chars[0]} ${chars[1]}`);
+        } else {
+          if (chars.length <= 8) addHan(chars.join(" "));
+          for (let i = 0; i < chars.length - 1; i++) {
+            addHan(`${chars[i]} ${chars[i + 1]}`);
+          }
+        }
+      } else {
+        const cleaned = part.trim();
+        if (cleaned) nonHanAll.push(cleaned);
+      }
+    }
+  }
+  const nonHanKept = nonHanAll.filter((t) => !isFiller(t));
+  const nonHanFinal = (nonHanKept.length > 0 || hanTerms.length > 0) ? nonHanKept : nonHanAll;
+  const terms: string[] = [];
+  const emitted = new Set<string>();
+  for (const t of [...nonHanFinal, ...hanTerms]) {
+    if (!emitted.has(t)) {
+      emitted.add(t);
+      terms.push(t);
+    }
+  }
+  return terms.map((t) => `"${t}"`).join(" OR ") || '""';
 };
 
 const encodeCursor = (id: string): string => Buffer.from(id, "utf8").toString("base64url");
@@ -234,11 +278,11 @@ export class Store {
     const fts = ftsQuery(args.query);
     const packClause = args.pack ? "WHERE s.pack = ?" : "";
     const params = args.pack ? [fts, fts, args.pack, requestedK] : [fts, fts, requestedK];
-    // Preserve exact SQLite FTS5 BM25 weights (20.0, 8.0, 0.25): FTS5 multiplies phrase frequency
+    // Preserve exact SQLite FTS5 BM25 weights (20.0, 8.0, 3.0, 0.25): FTS5 multiplies phrase frequency
     // before nonlinear saturation, so scaling weights uniformly alters saturation and rankings.
     const rows = db.prepare(
       `WITH main AS (
-         SELECT rowid, -bm25(skills_fts, 20.0, 8.0, 0.25) AS score
+         SELECT rowid, -bm25(skills_fts, 20.0, 8.0, 3.0, 0.25) AS score
          FROM skills_fts WHERE skills_fts MATCH ?
        ),
        files AS (

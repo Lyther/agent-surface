@@ -46,3 +46,6 @@
 [submodule "external/docker-skills"]
 	path = external/docker-skills
 	url = https://github.com/docker/skills
+[submodule "external/about-security"]
+	path = external/about-security
+	url = https://github.com/wgpsec/AboutSecurity.git

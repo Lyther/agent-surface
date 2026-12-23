@@ -2,7 +2,15 @@
 // (mirrors schema.sql). Pure: no node:sqlite, no fs, no Date.
 import { SLUG_RE, type FileManifestEntry, type SkillFull, type SkillHit } from "./contract.js";
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
+
+const HAS_HAN_RE = /\p{Script=Han}/u;
+const CJK_HAN_RE = /\p{Script=Han}/gu;
+
+/** Isolate Han characters with spaces so SQLite FTS5 unicode61 indexes CJK substrings and mixed CJK/ASCII boundaries. */
+export function segmentCjkForFts(text: string): string {
+  return HAS_HAN_RE.test(text) ? text.replace(CJK_HAN_RE, " $& ") : text;
+}
 
 // External id codec. id = "<pack>:<skillName>"; both segments are slugs (no ":"),
 // so decId splits on the FIRST ":". Ids are content-independent → stable across rebuilds.
@@ -55,13 +63,13 @@ CREATE TABLE IF NOT EXISTS skill_files (
   PRIMARY KEY (skill_id, rel_path)
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS skills_fts USING fts5(
-  name, description, body,
-  content='skills', content_rowid='rowid',
+  name, description, tags, body,
+  content='',
   tokenize='porter unicode61'
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS skills_files_fts USING fts5(
   files_index,
-  content='skills', content_rowid='rowid',
+  content='',
   tokenize='porter unicode61'
 );
 CREATE TABLE IF NOT EXISTS index_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);

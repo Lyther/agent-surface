@@ -1,8 +1,9 @@
 // grimoire — discover source-packs served_by grimoire from optional-services.json.
 // Used by install.mjs so adding a served_by pack does not require another hardcoded path.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { PRIVATE_PACK } from "./contract.js";
 import { DEFAULT_SKILLS_REL, resolveSkillsRel } from "./indexer.js";
 
 export interface RegistryService {
@@ -57,6 +58,25 @@ export function servedPacksFromRegistry(repoRoot: string, registry?: RegistryFil
   return packs;
 }
 
+export function localPrivatePacks(repoRoot: string): ServedPack[] {
+  const skillsRel = "private-skills";
+  const absPath = join(repoRoot, "mcps", "grimoire");
+  const skillsDir = join(absPath, skillsRel);
+  if (!existsSync(skillsDir)) return [];
+  const hasSkill = readdirSync(skillsDir, { withFileTypes: true }).some(
+    (entry) => entry.isDirectory() && existsSync(join(skillsDir, entry.name, "SKILL.md")),
+  );
+  if (!hasSkill) return [];
+  return [{
+    serviceId: PRIVATE_PACK,
+    path: "mcps/grimoire",
+    absPath,
+    skillsRel,
+    required: false,
+    firstParty: true,
+  }];
+}
+
 export function indexerArgv(packs: ServedPack[]): { args: string[]; missingRequired: ServedPack[] } {
   const args: string[] = [];
   const missingRequired: ServedPack[] = [];
@@ -86,7 +106,7 @@ function main(argv: string[]): void {
     else if (a === "--index") { /* consumed with --indexer */ }
   }
   if (!repo) { process.stderr.write("[grimoire-served-packs] --repo is required\n"); process.exit(2); }
-  const packs = servedPacksFromRegistry(repo);
+  const packs = [...servedPacksFromRegistry(repo), ...localPrivatePacks(repo)];
   const { args, missingRequired } = indexerArgv(packs);
   if (missingRequired.length) {
     for (const pack of missingRequired) {

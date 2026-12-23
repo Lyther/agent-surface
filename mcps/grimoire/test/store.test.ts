@@ -569,3 +569,57 @@ test("get bounds oversized inline manifests and paginates losslessly via filesOf
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("search supports CJK substrings, mixed CJK/ASCII boundaries, unspaced Chinese queries, and metadata.tags", () => {
+  const dir = mkdtempSync(join(tmpdir(), "grimoire-cjk-search-"));
+  const pack = join(dir, "pack");
+  const out = join(dir, "out");
+  const mk = (name: string, desc: string, tags: string, body: string): void => {
+    const d = join(pack, "skills", name);
+    mkdirSync(d, { recursive: true });
+    writeFileSync(
+      join(d, "SKILL.md"),
+      `---\nname: ${name}\ndescription: ${JSON.stringify(desc)}\nmetadata:\n  tags: ${JSON.stringify(tags)}\n---\n${body}\n`,
+    );
+  };
+  mk(
+    "cache-poisoning-smuggling",
+    "Web 缓存投毒和 HTTP 请求走私。当目标使用CDN/反向代理/缓存层时使用。",
+    "cache poisoning, request smuggling, cl-te, desync, 缓存投毒, 请求走私",
+    "核心思路：找到 unkeyed input 并通过Cloudflare缓存层投毒。",
+  );
+  mk(
+    "reverse-ghidra",
+    "二进制逆向分析：通过Ghidra反编译ELF文件并分析控制流。",
+    "ghidra, binary, elf, 反编译",
+    "处理内核堆喷和栈溢出漏洞。",
+  );
+  buildIndex({ packs: [{ serviceId: "cn-pack", path: pack }], outDir: out });
+  const store = new Store({ dir: out });
+  try {
+    assert.equal(ftsQuery("缓存"), '"缓 存"');
+    assert.equal(ftsQuery("缓存投毒"), '"缓 存 投 毒" OR "缓 存" OR "存 投" OR "投 毒"');
+    assert.equal(ftsQuery("通过Ghidra反编译"), '"Ghidra" OR "通 过" OR "反 编 译" OR "反 编" OR "编 译"');
+    assert.equal(ftsQuery("堆"), '"堆"');
+
+    for (const [query, want] of [
+      ["缓存", "cn-pack:cache-poisoning-smuggling"],
+      ["缓存投毒", "cn-pack:cache-poisoning-smuggling"],
+      ["如何测试缓存投毒漏洞", "cn-pack:cache-poisoning-smuggling"],
+      ["cl-te desync", "cn-pack:cache-poisoning-smuggling"],
+      ["Cloudflare", "cn-pack:cache-poisoning-smuggling"],
+      ["ghidra", "cn-pack:reverse-ghidra"],
+      ["反编译", "cn-pack:reverse-ghidra"],
+      ["堆", "cn-pack:reverse-ghidra"],
+    ] as const) {
+      const r = store.search({ query, k: 5 });
+      assert.equal(r.status, "ok", `query "${query}" failed`);
+      if (r.status === "ok") {
+        assert.equal(r.hits[0]?.id, want, `query "${query}" ranked ${r.hits[0]?.id} instead of ${want}`);
+      }
+    }
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

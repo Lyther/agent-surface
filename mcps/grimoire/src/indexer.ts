@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { TextDecoder } from "node:util";
 import { parseDocument as parseYamlDocument } from "yaml";
 import { LIMITS, SLUG_RE } from "./contract.js";
-import { SCHEMA_SQL, SCHEMA_VERSION, deriveCategory, extId } from "./model.js";
+import { SCHEMA_SQL, SCHEMA_VERSION, deriveCategory, extId, segmentCjkForFts } from "./model.js";
 import { resolvePaths } from "./namespace.js";
 
 export interface PackSpec {
@@ -54,8 +54,39 @@ const stringEntries = (value: unknown): Record<string, string> =>
     ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
     : {};
 
+function collectTagValues(value: unknown, out: string[], seen: Set<string>): void {
+  const push = (raw: string): void => {
+    const trimmed = raw.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  };
+  if (typeof value === "string") {
+    push(value);
+  } else if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item === "string") push(item);
+    }
+  }
+}
+
+function extractFrontmatterTags(parsed: Record<string, unknown>): string {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  collectTagValues(parsed["tags"], out, seen);
+  collectTagValues(parsed["keywords"], out, seen);
+  const meta = parsed["metadata"];
+  if (meta && typeof meta === "object" && !Array.isArray(meta)) {
+    const metaObj = meta as Record<string, unknown>;
+    collectTagValues(metaObj["tags"], out, seen);
+    collectTagValues(metaObj["keywords"], out, seen);
+  }
+  return out.join(", ").slice(0, LIMITS.TAGS_MAX);
+}
+
 // Split the Markdown body here; the YAML library owns frontmatter syntax.
-export function parseFrontmatter(text: string): { fields: Record<string, string>; body: string } | null {
+export function parseFrontmatter(text: string): { fields: Record<string, string>; tags: string; body: string } | null {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
   if (!m) return null;
   try {
@@ -63,7 +94,11 @@ export function parseFrontmatter(text: string): { fields: Record<string, string>
     // recovery mode still provides the scalar name/description we index.
     const parsed: unknown = parseYamlDocument(m[1] ?? "", { strict: false, logLevel: "silent" }).toJS();
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    return { fields: stringEntries(parsed), body: text.slice(m[0].length) };
+    return {
+      fields: stringEntries(parsed),
+      tags: extractFrontmatterTags(parsed as Record<string, unknown>),
+      body: text.slice(m[0].length),
+    };
   } catch {
     return null;
   }
@@ -177,7 +212,7 @@ export function buildIndex(opts: { packs: PackSpec[]; outDir?: string }): BuildR
     const insSkill = db.prepare(
       "INSERT INTO skills(id,pack,name,description,body,files_index,category,category_source) VALUES(?,?,?,?,?,?,?,'derived')",
     );
-    const insFts = db.prepare("INSERT INTO skills_fts(rowid,name,description,body) VALUES(?,?,?,?)");
+    const insFts = db.prepare("INSERT INTO skills_fts(rowid,name,description,tags,body) VALUES(?,?,?,?,?)");
     const insFilesFts = db.prepare("INSERT INTO skills_files_fts(rowid,files_index) VALUES(?,?)");
     const insFile = db.prepare("INSERT INTO skill_files(skill_id,rel_path,content,size) VALUES(?,?,?,?)");
 
@@ -231,8 +266,8 @@ export function buildIndex(opts: { packs: PackSpec[]; outDir?: string }): BuildR
 
         const res = insSkill.run(id, pack.serviceId, name, description, body, filesIndex, category);
         const rowid = Number(res.lastInsertRowid);
-        insFts.run(rowid, name, description, body);
-        insFilesFts.run(rowid, filesIndex);
+        insFts.run(rowid, name, segmentCjkForFts(description), segmentCjkForFts(parsed.tags), segmentCjkForFts(body));
+        insFilesFts.run(rowid, segmentCjkForFts(filesIndex));
         result.skills++;
 
         for (const file of supportingFiles) {
