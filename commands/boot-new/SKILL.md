@@ -57,7 +57,7 @@ Each blueprint lists its required tools, layout, files, and README quickstart. F
 Every kind gets these files; `references/baseline.md` holds their content.
 
 - `README.md`: purpose and status; kind, maturity (software only), and visibility; a layout map with one line per directory and top-level file; requirements with the versions verified; quickstart commands; license; and, when applicable, configuration, open items, and the blueprint's extra sections.
-- `.gitignore`: the blueprint's language block, the OS, local editor/agent, and secret blocks, then the blueprint's kind block. Track lockfiles.
+- `.gitignore`: the blueprint's language block, the OS, local editor/agent-related folders (e.g., AGENTS.md, CLAUDE.md, .claude/, .kilo/), and secret blocks, then the blueprint's kind block. Track lockfiles.
 - `.gitattributes`: text normalized to LF, plus binary or CRLF rules for file types the repository stores.
 - `.editorconfig`: UTF-8, LF, final newline, trimmed trailing whitespace, and indentation for the project's languages.
 - One task entry point: `package.json` scripts for Node projects, otherwise a `Makefile` whose default target lists the others; keep an existing runner (just, Task, nox). Software defines `setup`, `test`, and `clean`, plus `lint`, `fmt`, and `check` from `mvp` up, `run` for executables, and `audit` when requested or at `production`+ maturity; Node projects use `npm ci` and the blueprint's scripts in place of these targets; other kinds use the targets their blueprint lists. Add only targets whose commands work.

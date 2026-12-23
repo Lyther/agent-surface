@@ -8,7 +8,7 @@ description: "Commit accepted local changes safely; publish only when explicitly
 
 Package accepted work into atomic local commits: each commit reverts cleanly without breaking unrelated changes. Push and PR/MR creation happen only when the request explicitly authorizes publication; then finish that workflow without re-asking. Kernel patch email is prepared, never sent. Never commit WIP or vague subjects (`fix stuff`, `update files`); stash unfinished work or use a throwaway branch.
 
-This is not a development loop. Edit only mechanical commit blockers (formatter output, staging, metadata, signing); report defects, design issues, and missing tests in chat, and create no findings or scratch file unless asked. Never let a command open `$EDITOR`: pass messages with `-m` or `-F`.
+This is not a development loop. Edit only mechanical commit blockers (formatter output, staging, metadata); report defects, design issues, and missing tests in chat, and create no findings or scratch file unless asked. Never let a command open `$EDITOR`: pass messages with `-m` or `-F`.
 
 ## 1. Detect the Repo Mode
 
@@ -50,7 +50,7 @@ Pick one mode, state it in one line, and ask when signals conflict.
 2. Stage each bucket by path or hunk (`git add <files>` or `git add -p`); never `git add .`, `-A`, or `commit -a`.
 3. Write an imperative subject aiming for ~50 characters (<=72 where practical) that stands alone; for a complex change add a body, wrapped at 72 columns, that explains why. Conventional form: `type(scope): subject` with optional `Fixes #123`. Kernel form: `subsystem: subject`, body with the failure mode, then trailers.
 4. Kernel trailers: `Fixes: <12-hex> ("subject")` only with a known SHA; a bare `Cc: stable@vger.kernel.org` only when a backport is intended and `lint-kernel`'s stable rules allow it; `Reviewed-by`/`Tested-by` only when a human gave them; no `Assisted-by:`, and disclose tool help where `lint-kernel` says. Report trailer problems instead of rewriting existing commits (`lint-kernel`, "Commit Message").
-5. Commit: `git commit -m "type(scope): subject"`, adding `-S` when a signing key is configured. Kernel mode is preparation only: `Signed-off-by:` is the human author's DCO, so never run `git commit -s` or silently amend signed commits—for uncommitted changes print the exact `git commit -s -m …` command for the author, and for existing commits report any needed trailer fixes without rewriting SHAs.
+5. Commit: `git commit -m "type(scope): subject"`. Kernel mode is preparation only: `Signed-off-by:` is the human author's DCO, so never run `git commit -s` or silently amend signed commits—for uncommitted changes print the exact `git commit -s -m …` command for the author, and for existing commits report any needed trailer fixes without rewriting SHAs.
 6. Read back the committed message (`git log -1 --format=%B`). Remove AI attribution or vendor advertising (`Made-with:`, `Co-Authored-By:` an AI, `Generated with …`, a `Signed-off-by:` naming an AI or `noreply@anthropic.com`, `AI-Generated:`) before any push or handoff; the kernel disclosure line and the human DCO stay.
 7. If a hook fails, fix only mechanical blockers, re-stage, and make a new commit (never `--amend` after an aborted hook). If the hook blocks on a product defect, report it and stop.
 
