@@ -1,6 +1,6 @@
 # grimoire
 
-Read-only stdio MCP server (contract `v2.1.0`, schema `v5`, Node `>= 22.17`, `node:sqlite`) that serves large Agent-Skill packs on demand from a local SQLite FTS5 index (`~/.grimoire/index.sqlite`, override via `GRIMOIRE_DIR`), keeping large catalogs out of startup context.
+Read-only stdio MCP server (contract `v2.1.0`, schema `v6`, Node `>= 22.17`, `node:sqlite`) that serves large Agent-Skill packs on demand from a local SQLite FTS5 index (`~/.grimoire/index.sqlite`, override via `GRIMOIRE_DIR`), keeping large catalogs out of startup context.
 
 ## Build, install, and test
 
@@ -13,9 +13,9 @@ npm --prefix mcps/grimoire test # contract, indexer, store, server, and retrieva
 
 ## Served packs
 
-`src/served-packs.ts` indexes every `kind: "source-pack"` entry with `served_by: ["grimoire"]` in `src/registry/optional-services.json`: the first-party `agent-surface-specialists` pack (27 skills under `mcps/grimoire/skills/`) plus 12 external submodules (`anthropics-skills`, `cloudflare-skills`, `diagram-design`, `docker-skills`, `getsentry-skills`, required `hack-skills`, `impeccable`, `open-code-review`, `playwright-cli`, required `rev-skills`, `supabase-agent-skills`, and `vercel-agent-skills`).
+`src/served-packs.ts` indexes every `kind: "source-pack"` entry with `served_by: ["grimoire"]` in `src/registry/optional-services.json`: the first-party `agent-surface-specialists` pack (26 skills under `mcps/grimoire/skills/`) plus 13 external submodules (`about-security`, `anthropics-skills`, `cloudflare-skills`, `diagram-design`, `docker-skills`, `getsentry-skills`, required `hack-skills`, `impeccable`, `open-code-review`, `playwright-cli`, required `rev-skills`, `supabase-agent-skills`, and `vercel-agent-skills`).
 
-A full git checkout with initialized submodules indexes all 13 packs. The private npm tarball (`.npmignore`) bundles `agent-surface-specialists` plus 4 external packs (`diagram-design`, `hack-skills`, `open-code-review`, `rev-skills`).
+A full git checkout with initialized submodules indexes all 14 packs. The private npm tarball (`.npmignore`) bundles `agent-surface-specialists` plus 4 external packs (`diagram-design`, `hack-skills`, `open-code-review`, `rev-skills`).
 
 ## Tools and contract
 
@@ -35,7 +35,7 @@ grimoire_search({
 })
 ```
 
-With `query`, Grimoire tokenizes on whitespace, NUL, and `/ , ; |`, drops common English filler words (keeping all-caps tokens), and `OR`-joins terms across two BM25 tiers: `skills_fts(name, description, body)` weighted `(20.0, 8.0, 0.25)` above `skills_files_fts(files_index)` (`* 0.5`). An exact unique bare skill slug boosts to rank 1. Passing `category` or `cursor` with `query` returns `INVALID_INPUT`.
+With `query`, Grimoire tokenizes on whitespace, NUL, and ASCII/CJK punctuation, segments Han characters for CJK substring and mixed CJK/ASCII matching, drops common English filler words (keeping all-caps tokens), and `OR`-joins terms across two BM25 tiers: `skills_fts(name, description, tags, body)` weighted `(20.0, 8.0, 3.0, 0.25)` above `skills_files_fts(files_index)` (`* 0.5`). An exact unique bare skill slug boosts to rank 1. Passing `category` or `cursor` with `query` returns `INVALID_INPUT`.
 
 Without `query`, Grimoire browses in deterministic canonical `id` order (`<pack>:<skillName>`) with optional `pack` and derived `category` filters. Pages cap at `8,192` serialized bytes (`BROWSE_MAX_BYTES`) and continue via `nextCursor`.
 
@@ -55,7 +55,7 @@ Passing `id` alone returns `bodyBytes`, verbatim `body`, derived `category`, and
 
 ### Error channels
 
-Strict Zod validation rejects bad types or unknown keys before handlers run (`isError: true`, JSON-RPC `-32602`). Handler errors return `isError: false` with `{ status, hint }`, where `status` is `INDEX_MISSING`, `INDEX_STALE`, `NOT_FOUND`, or `INVALID_INPUT`. Index checks run first; `INDEX_STALE` triggers when the file is unreadable or `index_meta.schema_version != 5`.
+Strict Zod validation rejects bad types or unknown keys before handlers run (`isError: true`, JSON-RPC `-32602`). Handler errors return `isError: false` with `{ status, hint }`, where `status` is `INDEX_MISSING`, `INDEX_STALE`, `NOT_FOUND`, or `INVALID_INPUT`. Index checks run first; `INDEX_STALE` triggers when the file is unreadable or `index_meta.schema_version != 6`.
 
 ## Indexing and security invariants
 

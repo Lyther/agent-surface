@@ -10,8 +10,11 @@ dist.prev/
 !evals/tests/fixtures/*/agent/skill-opens.log
 commands/ops-server.md
 commands/ops-swarm/
+commands/pentest-*/
+mcps/grimoire/private-skills/
 skills/ops-server/
 skills/ops-swarm/
+skills/pentest-*/
 .agent-surface/
 # Host state an editor or agent session keeps inside the checkout, such as session worktrees.
 .claude/

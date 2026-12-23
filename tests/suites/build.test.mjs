@@ -15,6 +15,9 @@ import {
   files,
   hasLocalOpsServerSkill,
   hasLocalOpsSwarmSkill,
+  hasLocalPentestInitCommand,
+  hasLocalPentestReportCommand,
+  hasLocalPentestVulnCtfSkill,
   ownTempRoot, root, run, status,
 } from "../lib/helpers.mjs";
 
@@ -151,13 +154,26 @@ for (const target of [
     const opsSwarm = targetFiles.find((file) => file.endsWith(`${path.sep}ops-swarm${path.sep}SKILL.md`));
     assert.ok(opsSwarm, `${target}: private ops-swarm skill missing`);
   }
+  if (hasLocalPentestVulnCtfSkill) {
+    const pentestSkill = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-vuln-ctf${path.sep}SKILL.md`));
+    assert.ok(pentestSkill, `${target}: private pentest-vuln-ctf skill missing`);
+  }
+  if (hasLocalPentestInitCommand && target !== "dsh") {
+    const pentestInit = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-init${path.sep}SKILL.md`));
+    assert.ok(pentestInit, `${target}: private pentest-init command missing`);
+  }
+  if (hasLocalPentestReportCommand && target !== "dsh") {
+    const pentestReport = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-report${path.sep}SKILL.md`));
+    const pentestReportProfiles = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-report${path.sep}references${path.sep}report-profiles.md`));
+    assert.ok(pentestReport, `${target}: private pentest-report command missing`);
+    assert.ok(pentestReportProfiles, `${target}: private pentest-report companion missing`);
+  }
   for (const servedSkill of [
     "workflow-boss",
     "workflow-orchestrator",
     "dev-converge",
     "dev-pr-iterate",
     "ops-db-migrate",
-    "ops-pentest-report",
     "ship-artifact",
     "ship-cicd",
     "ship-deploy",
@@ -172,6 +188,11 @@ for (const target of [
       `${target}: Grimoire-served skill ${servedSkill} leaked into native build`,
     );
   }
+  assert.equal(
+    targetFiles.some((file) => file.includes(`${path.sep}ops-pentest-report${path.sep}SKILL.md`)),
+    false,
+    `${target}: retired ops-pentest-report leaked into native build`,
+  );
   assert.equal(
     targetFiles.some((file) => file.includes(`${path.sep}code-review-expert${path.sep}`)),
     false,

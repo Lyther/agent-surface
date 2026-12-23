@@ -4,7 +4,13 @@ import { execFileSync } from "node:child_process";
 import { readCommands } from "../../src/compiler/commands.mjs";
 import { readSkills } from "../../src/compiler/skills.mjs";
 import { targetOutputs, targetProducers, targets } from "../../src/compiler/targets.mjs";
-import { hasLocalOpsServerSkill, root } from "../lib/helpers.mjs";
+import {
+  hasLocalOpsServerSkill,
+  hasLocalPentestInitCommand,
+  hasLocalPentestReportCommand,
+  hasLocalPentestVulnCtfSkill,
+  root,
+} from "../lib/helpers.mjs";
 
 const publishableCommandPaths = new Set(
   execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "commands/*.md", "commands/*/SKILL.md"], {
@@ -49,7 +55,12 @@ for (const [target, adapter] of Object.entries(targets)) {
     target !== "dsh",
     `${target}: manual command distribution matches the native surface`,
   );
-  if (hasLocalOpsServerSkill) {
+  assert.equal(
+    outputs.some((output) => output.source.startsWith("commands/pentest-") || output.source.startsWith("skills/pentest-")),
+    false,
+    `${target}: publishable catalog excludes private pentest overlays`,
+  );
+  if (hasLocalOpsServerSkill || hasLocalPentestVulnCtfSkill || hasLocalPentestInitCommand || hasLocalPentestReportCommand) {
     const localOutputs = await targetOutputs(adapter, localCatalog, {
       target,
       scope: "user",
@@ -58,11 +69,34 @@ for (const [target, adapter] of Object.entries(targets)) {
       categoryFilter: null,
       optionalServices: null,
     });
-    assert.equal(
-      localOutputs.some((output) => output.source === "skills/ops-server/SKILL.md"),
-      true,
-      `${target}: private local ops-server skill distributes to every skill target`,
-    );
+    if (hasLocalOpsServerSkill) {
+      assert.equal(
+        localOutputs.some((output) => output.source === "skills/ops-server/SKILL.md"),
+        true,
+        `${target}: private local ops-server skill distributes to every skill target`,
+      );
+    }
+    if (hasLocalPentestVulnCtfSkill) {
+      assert.equal(
+        localOutputs.some((output) => output.source === "skills/pentest-vuln-ctf/SKILL.md"),
+        true,
+        `${target}: private local pentest-vuln-ctf skill distributes to every skill target`,
+      );
+    }
+    if (hasLocalPentestInitCommand) {
+      assert.equal(
+        localOutputs.some((output) => output.source === "commands/pentest-init/SKILL.md"),
+        target !== "dsh",
+        `${target}: private local pentest-init command matches command surface`,
+      );
+    }
+    if (hasLocalPentestReportCommand) {
+      assert.equal(
+        localOutputs.some((output) => output.source === "commands/pentest-report/SKILL.md"),
+        target !== "dsh",
+        `${target}: private local pentest-report command matches command surface`,
+      );
+    }
   }
   for (const optionalPack of ["external/archify/"]) {
     assert.equal(

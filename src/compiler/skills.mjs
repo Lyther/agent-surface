@@ -32,6 +32,14 @@ export const localSkillOverlayCompanions = new Map([
     "references/runtime-catalog.md",
     "references/runtime-launch.md",
   ])],
+  ["skills/pentest-vuln-ctf/SKILL.md", new Set([
+    "references/historical-experiences.md",
+    "references/ttps-cloud.md",
+    "references/ttps-linux.md",
+    "references/ttps-macos-ics.md",
+    "references/ttps-recon-ti.md",
+    "references/ttps-windows.md",
+  ])],
 ]);
 export const localSkillOverlays = new Set(localSkillOverlayCompanions.keys());
 
@@ -43,7 +51,7 @@ export async function readPackSkills(packSkillRoot = path.join(root, "mcps", "gr
   return readSkillsUnder(packSkillRoot, { filterIgnored: insideRepo(packSkillRoot) });
 }
 
-async function readDeclaredOverlayResources(directory, declaredPaths) {
+export async function readDeclaredOverlayResources(directory, declaredPaths) {
   const resources = [];
   for (const resourcePath of [...declaredPaths].sort()) {
     const file = path.join(directory, ...resourcePath.split("/"));

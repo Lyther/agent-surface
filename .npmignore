@@ -18,8 +18,11 @@ mcps/*/.npm-stage/
 # Private skill overlays and their retired command paths; none belong in the package payload.
 commands/ops-server.md
 commands/ops-swarm/
+commands/pentest-*/
+mcps/grimoire/private-skills/
 skills/ops-server/
 skills/ops-swarm/
+skills/pentest-*/
 
 # MCP credential files must never enter the package payload.
 .env
