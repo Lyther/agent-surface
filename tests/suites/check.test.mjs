@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -684,5 +684,59 @@ assert.match(rulesCheck, /^ {2}approx_tokens: \d+$/m);
 assert.doesNotMatch(rulesCheck, /^ {2}(target_tokens|hard_tokens):/m);
 assert.doesNotMatch(rulesCheck, /^errors:$/m);
 assert.match(rulesCheck, /^rules check: ok$/m);
+
+// Security workspace Makefile blueprints must fail closed when git ls-files errors,
+// pass on a clean Git repo with untracked ignored files, and fail when ignored files are tracked.
+const securityBlueprint = readFileSync(
+  path.join(root, "commands", "boot-new", "references", "security.md"),
+  "utf8",
+);
+const securityMakeBlocks = [...securityBlueprint.matchAll(/```make\n([\s\S]*?)```/g)].map((m) => m[1]);
+assert.equal(securityMakeBlocks.length, 2, "security.md must define both engagement and CTF Makefile blocks");
+if (process.platform !== "win32") {
+  const probeRoot = mkdtempSync(path.join(tmpdir(), "agent-surface-sec-make-"));
+  try {
+    const probeEnv = { ...process.env, GIT_CEILING_DIRECTORIES: probeRoot };
+    for (const [index, makefile] of securityMakeBlocks.entries()) {
+      const label = `security.md Makefile #${index + 1}`;
+      // 1. Non-Git directory: git ls-files fails; make check must fail closed (non-zero).
+      const nonGitDir = path.join(probeRoot, `nongit-${index}`);
+      mkdirSync(nonGitDir);
+      writeFileSync(path.join(nonGitDir, "Makefile"), makefile);
+      const nonGitResult = spawnSync("make", ["check"], { cwd: nonGitDir, env: probeEnv, encoding: "utf8" });
+      assert.notEqual(
+        nonGitResult.status,
+        0,
+        `${label}: make check must fail closed outside a Git repository (stdout=${JSON.stringify(nonGitResult.stdout)}, stderr=${JSON.stringify(nonGitResult.stderr)})`,
+      );
+
+      // 2. Clean Git repo with untracked ignored artifacts: make check must pass.
+      const repoDir = path.join(probeRoot, `repo-${index}`);
+      mkdirSync(path.join(repoDir, "loot"), { recursive: true });
+      execFileSync("git", ["init", "-q"], { cwd: repoDir, env: probeEnv });
+      writeFileSync(path.join(repoDir, ".gitignore"), "loot/*\n*.qcow2\n");
+      writeFileSync(path.join(repoDir, "Makefile"), makefile);
+      writeFileSync(path.join(repoDir, "loot", "secret.txt"), "redacted\n");
+      writeFileSync(path.join(repoDir, "vm.qcow2"), "image\n");
+      const cleanResult = spawnSync("make", ["check"], { cwd: repoDir, env: probeEnv, encoding: "utf8" });
+      assert.equal(
+        cleanResult.status,
+        0,
+        `${label}: make check must pass when ignored files are untracked (stderr=${cleanResult.stderr})`,
+      );
+
+      // 3. Force-tracked ignored artifacts: make check must fail closed.
+      execFileSync("git", ["add", "-f", "loot/secret.txt", "vm.qcow2"], { cwd: repoDir, env: probeEnv });
+      const dirtyResult = spawnSync("make", ["check"], { cwd: repoDir, env: probeEnv, encoding: "utf8" });
+      assert.notEqual(
+        dirtyResult.status,
+        0,
+        `${label}: make check must fail when ignored files are tracked in Git`,
+      );
+    }
+  } finally {
+    rmSync(probeRoot, { recursive: true, force: true });
+  }
+}
 
 console.log("check: ok");

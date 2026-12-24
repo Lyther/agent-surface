@@ -99,7 +99,7 @@ help: ## List targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 check: ## Verify no ignored capture, secret, or loot file is tracked in Git
-	@test -z "$$(git ls-files -ci --exclude-standard)"
+	@tracked="$$(git ls-files -ci --exclude-standard)" && test -z "$$tracked"
 ```
 
 Variants:
@@ -138,7 +138,7 @@ help: ## List targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 check: ## Verify no ignored VM image or local artifact is tracked in Git
-	@test -z "$$(git ls-files -ci --exclude-standard)"
+	@tracked="$$(git ls-files -ci --exclude-standard)" && test -z "$$tracked"
 ```
 
 Kind block for `.gitignore`:
