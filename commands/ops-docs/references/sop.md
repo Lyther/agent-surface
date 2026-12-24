@@ -1,6 +1,6 @@
 # SOP Guide (Input-Action-Output Contract)
 
-Companion reference for `ops-docs` Standalone Mode (Scenario 2), and reusable for client verification SOPs alongside `ops-pentest-report`. Modeled on the Google SRE Runbook & PagerDuty $I \to A \to O \to V$ manifesto: treat an SOP like executable control code, not corporate bureaucracy. Omit ISO administrative boilerplate unless audit/regulatory sign-off explicitly requests it.
+Companion reference for `ops-docs` Standalone Mode (Scenario 2), including operational runbooks and client verification SOPs. Modeled on the Google SRE Runbook & PagerDuty $I \to A \to O \to V$ manifesto: treat an SOP like executable control code, not corporate bureaucracy. Omit ISO administrative boilerplate unless audit/regulatory sign-off explicitly requests it.
 
 ## Structure (`.md` canonical source)
 

@@ -19,6 +19,7 @@ export const LIMITS = {
   FILE_GET_MAX_PATHS: 20,
   FILE_GET_MAX_BYTES: 256 * 1024,
   DESCRIPTION_MAX: 1024,
+  TAGS_MAX: 1024,
   FILES_INDEX_MAX: 4096,
 } as const;
 
@@ -78,7 +79,7 @@ export type GetResult = GetSkillResult | SingleFileGetResult | BatchFileGetResul
 // ===========================================================================
 export const SearchInput = z.object({
   query: z.string().min(LIMITS.QUERY_MIN).max(LIMITS.QUERY_MAX).optional()
-    .describe("What you need to do, in technical English keywords (tool/technique/target/artifact), e.g. \"detect cobalt strike beacon in pcap\". Lexical match over skill name, description, body, and indexed supporting-file paths/headings (exact bare skill names rank first). Omit query to browse indexed skills with cursor pagination."),
+    .describe("What you need to do, in technical keywords (English or Chinese tool/technique/target/artifact), e.g. \"detect cobalt strike beacon in pcap\". Lexical match over skill name, description, tags, body, and indexed supporting-file paths/headings (exact bare skill names rank first). Omit query to browse indexed skills with cursor pagination."),
   k: z.number().int().min(LIMITS.K_MIN).max(LIMITS.K_MAX).optional()
     .describe(`Max hits to return (default ${LIMITS.K_DEFAULT}, max ${LIMITS.K_MAX}). Larger k values act as an upper bound within the ${LIMITS.BROWSE_MAX_BYTES}-byte response budget so paginated browsing never drops entries.`),
   pack: z.string().regex(SLUG_RE).optional()
@@ -108,7 +109,7 @@ export type GetArgs = z.infer<typeof GetInput>;
 // ---- tool descriptions (the manual; when / what) --------------------------
 export const TOOL_DESCRIPTIONS: Record<string, string> = {
   grimoire_search:
-    "Search or browse this skill index of step-by-step Agent Skills that are not in your native skill list. Call it before improvising a procedure for formal workflow orchestration/roles, release artifacts/CI/CD/deployment/readiness proof, PR feedback loops, database migrations, perf/fuzz verification, language linting, code audits, pentest reports, security analysis, forensics, reverse engineering, malware, incident response, red-team, CTF, or vulnerability research. Installed packs decide the rest of its coverage, which may include frontend frameworks, web performance, accessibility, diagrams, and code review; omit query (optionally filtering by pack or category and following nextCursor) to browse what this installation indexes. Query with a few technical English keywords, then call grimoire_get on an id that covers the task and use that skill's procedure. Hits are the index's closest lexical matches, ranked, never a judgement that one fits: read each id and full description against your task, and proceed without a skill when none of them covers it. Skip routine coding that needs no playbook, such as a local edit in code you already understand, and tasks a native skill already covers.",
+    "Search or browse this skill index of step-by-step Agent Skills that are not in your native skill list. Call it before improvising a procedure for formal workflow orchestration/roles, release artifacts/CI/CD/deployment/readiness proof, PR feedback loops, database migrations, perf/fuzz verification, language linting, code audits, security analysis, forensics, reverse engineering, malware, incident response, red-team, CTF, or vulnerability research. Installed packs decide the rest of its coverage, which may include frontend frameworks, web performance, accessibility, diagrams, and code review; omit query (optionally filtering by pack or category and following nextCursor) to browse what this installation indexes. Query with a few technical English keywords, then call grimoire_get on an id that covers the task and use that skill's procedure. Hits are the index's closest lexical matches, ranked, never a judgement that one fits: read each id and full description against your task, and proceed without a skill when none of them covers it. Skip routine coding that needs no playbook, such as a local edit in code you already understand, and tasks a native skill already covers.",
   grimoire_get:
     "Load one usable Agent Skill or its supporting files by unique bare name or canonical \"<pack>:<skillName>\" id. Call with id alone to load the full SKILL.md body (with bodyBytes) and supporting-file manifest (large manifests include totalFiles and nextFilesOffset; pass filesOffset to page through the rest). Pass path or paths to fetch supporting files listed in the manifest (up to 256 KiB inline). If a full response arrives with malformed JSON, a client truncation marker, or a body shorter than bodyBytes—or if a file exceeds 256 KiB—restart with offset: 0 (with path for a file, or without path for the skill body) and keep calling with offset: nextOffset until nextOffset is omitted so no closing rules or instructions are missed; call with filesOffset: 0 whenever you need the supporting-file manifest independently. Apply the loaded skill's procedure to the current task.",
 };
@@ -120,6 +121,7 @@ export const SEARCH_GET_HINT = "Call grimoire_get(id) to get full procedures.";
 
 const CODEX_INSTRUCTIONS_LINE1_MAX = 250;
 export const FIRST_PARTY_PACK = "agent-surface-specialists";
+export const PRIVATE_PACK = "agent-surface-private";
 export const FIRST_PARTY_DOMAINS: readonly string[] = [
   "workflow", "ship", "PR", "migrate", "perf", "lint", "audit",
 ];
@@ -153,7 +155,7 @@ function domainLine(packs?: readonly string[]): string {
     if (unique.includes(FIRST_PARTY_PACK)) {
       for (const domain of FIRST_PARTY_DOMAINS) push(domain);
     }
-    const externals = unique.filter((id) => id !== FIRST_PARTY_PACK).sort();
+    const externals = unique.filter((id) => id !== FIRST_PARTY_PACK && id !== PRIVATE_PACK).sort();
     for (const id of externals) push(formatPackLabel(id));
   }
 
@@ -170,7 +172,7 @@ function domainLine(packs?: readonly string[]): string {
 }
 
 const INSTRUCTIONS_BODY =
-  "Grimoire is an MCP server serving an on-demand skill index of useful Agent Skills across first-party specialists and reviewed external packs. First-party specialists cover formal workflow orchestration/roles, artifact/CI/deploy/readiness verification, PR iteration, database migrations, perf/fuzz verification, language linting, pentest reports, and code audits; installed packs decide the rest of its coverage; call grimoire_search without query (optionally filtered by pack or category, following nextCursor) to browse what this installation indexes. Skip routine coding that needs no playbook and tasks a native skill already covers. Read each hit's id and full description against your task: hits are the index's closest lexical matches, never a judgement that one fits, so call grimoire_get and use the selected skill only when a hit covers the task, and otherwise proceed without a skill. When you already know a skill's name or canonical id, call grimoire_get directly; pass path or paths for supporting files listed in its manifest, follow nextFilesOffset (or pass filesOffset: 0) to inspect large or truncated manifests, and if a full response has malformed JSON, a client truncation marker, or a body shorter than bodyBytes (or a file exceeds 256 KiB), restart at offset: 0 and follow nextOffset until omitted so no instructions are missed. If a tool returns status INDEX_MISSING or INDEX_STALE, the index needs building: tell the user to run `npm run install:grimoire` in the agent-surface checkout.";
+  "Grimoire is an MCP server serving an on-demand skill index of useful Agent Skills across first-party specialists and reviewed external packs. First-party specialists cover formal workflow orchestration/roles, artifact/CI/deploy/readiness verification, PR iteration, database migrations, perf/fuzz verification, language linting, and code audits; installed packs decide the rest of its coverage; call grimoire_search without query (optionally filtered by pack or category, following nextCursor) to browse what this installation indexes. Skip routine coding that needs no playbook and tasks a native skill already covers. Read each hit's id and full description against your task: hits are the index's closest lexical matches, never a judgement that one fits, so call grimoire_get and use the selected skill only when a hit covers the task, and otherwise proceed without a skill. When you already know a skill's name or canonical id, call grimoire_get directly; pass path or paths for supporting files listed in its manifest, follow nextFilesOffset (or pass filesOffset: 0) to inspect large or truncated manifests, and if a full response has malformed JSON, a client truncation marker, or a body shorter than bodyBytes (or a file exceeds 256 KiB), restart at offset: 0 and follow nextOffset until omitted so no instructions are missed. If a tool returns status INDEX_MISSING or INDEX_STALE, the index needs building: tell the user to run `npm run install:grimoire` in the agent-surface checkout.";
 
 export function buildServerInstructions(packs?: readonly string[]): string {
   return `${domainLine(packs)}\n${INSTRUCTIONS_BODY}`;

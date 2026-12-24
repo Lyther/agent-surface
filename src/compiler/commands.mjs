@@ -5,12 +5,19 @@ import path from "node:path";
 import { directDirectories } from "./fs-tree.mjs";
 import { gitIgnoredPaths } from "./proc.mjs";
 import { relative, root } from "./registry.mjs";
-import { insideRepo, readBatchedSkillResources } from "./skills.mjs";
+import { insideRepo, readBatchedSkillResources, readDeclaredOverlayResources } from "./skills.mjs";
 import { exists } from "./util.mjs";
 
-// Private operator commands are intentionally excluded from Git and npm; both private operator
-// overlays now live under skills/ (`localSkillOverlays` in skills.mjs).
-export const localCommandOverlays = new Set();
+// Private operator commands are intentionally excluded from Git and npm, while a maintainer
+// checkout may distribute its local copies under `--category private`. Each overlay declares its
+// exact companion payload narrowly so local scripts, drafts, or editor files are never copied.
+export const localCommandOverlayCompanions = new Map([
+  ["commands/pentest-init/SKILL.md", new Set()],
+  ["commands/pentest-report/SKILL.md", new Set([
+    "references/report-profiles.md",
+  ])],
+]);
+export const localCommandOverlays = new Set(localCommandOverlayCompanions.keys());
 
 function toRepoPosix(file) {
   return path.relative(root, file).split(path.sep).join("/");
@@ -57,16 +64,18 @@ export async function readCommands() {
       if (error.code === "ENOENT") continue;
       throw error;
     }
-    dirCommands.push({ directory, file, text, isLocalOverlay });
+    dirCommands.push({ directory, file, relFile, text, isLocalOverlay });
   }
 
-  const batchedResources = await readBatchedSkillResources(
-    dirCommands.map(({ directory, file }) => ({ directory, skillFile: file })),
-    { filterIgnored },
-  );
+  const regularDirCommands = dirCommands
+    .filter((item) => !item.isLocalOverlay)
+    .map(({ directory, file }) => ({ directory, skillFile: file }));
+  const batchedResources = await readBatchedSkillResources(regularDirCommands, { filterIgnored });
 
   for (const item of dirCommands) {
-    const resources = batchedResources.get(item.directory) ?? [];
+    const resources = item.isLocalOverlay
+      ? await readDeclaredOverlayResources(item.directory, localCommandOverlayCompanions.get(item.relFile))
+      : batchedResources.get(item.directory) ?? [];
     commands.push(parseCommand(item.file, item.text, { name: path.basename(item.directory), resources }));
   }
 

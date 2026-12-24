@@ -121,6 +121,12 @@ test("buildServerInstructions puts first-party specialists first and dynamically
     assert.ok(body.includes(formatPackLabel(ext)), `line 1 dropped ${ext}: ${fullLine}`);
   }
 
+  // With 13 external packs including about-security, line 1 stays <= 250 chars and preserves first-party domains.
+  const thirteenLine = buildServerInstructions([...realExternalPacks, "about-security", FIRST_PARTY_PACK]).split("\n")[0]!;
+  assert.ok(thirteenLine.length <= 250, `13 external packs line 1 is ${thirteenLine.length} chars`);
+  assert.ok(thirteenLine.includes(firstPartyPrefix), `13 external packs starved first-party domains: ${thirteenLine}`);
+  assert.ok(thirteenLine.includes("about-security"), `13 external packs dropped about-security: ${thirteenLine}`);
+
   // Even under 30 external packs, first-party domains are never starved out.
   const crowdedLine = buildServerInstructions([
     ...Array.from({ length: 30 }, (_, i) => `aaa-external-${i}-skills`),

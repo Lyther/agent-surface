@@ -22,11 +22,12 @@ test("resolveSkillsRel rejects absolute and traversal paths", () => {
   assert.throws(() => resolveSkillsRel("..\\outside"), /invalid skillsRel/);
   assert.throws(() => resolveSkillsRel("C:\\outside"), /invalid skillsRel/);
 });
-test("parseFrontmatter reads inline + folded multi-line scalars", () => {
-  const p = parseFrontmatter("---\nname: foo-bar\ndescription: line one\n  continues here\n  and here\ntags:\n- a\n- b\n---\nBODY TEXT\n");
+test("parseFrontmatter reads inline + folded multi-line scalars and extracts tags/metadata.tags", () => {
+  const p = parseFrontmatter("---\nname: foo-bar\ndescription: line one\n  continues here\n  and here\ntags:\n- a\n- b\nmetadata:\n  tags: \"mcp, 工具投毒\"\n  keywords:\n  - shadow tool\n---\nBODY TEXT\n");
   assert.ok(p);
   assert.equal(p!.fields["name"], "foo-bar");
   assert.equal(p!.fields["description"], "line one continues here and here");
+  assert.equal(p!.tags, "a, b, mcp, 工具投毒, shadow tool");
   assert.equal(p!.body, "BODY TEXT\n");
   assert.equal(parseFrontmatter("# no frontmatter\n"), null);
 });
@@ -493,7 +494,7 @@ test("supporting files never dilute primary SKILL.md BM25 scores", () => {
         assert.deepEqual(r.hits.map((h) => h.id), ["fixture:alpha-skill", "fixture:beta-skill"]);
       }
       const scores = db.prepare(
-        "SELECT s.id, -bm25(skills_fts, 20.0, 8.0, 0.25) AS score FROM skills_fts JOIN skills s ON s.rowid = skills_fts.rowid WHERE skills_fts MATCH '\"kingfisher\"' ORDER BY s.id",
+        "SELECT s.id, -bm25(skills_fts, 20.0, 8.0, 3.0, 0.25) AS score FROM skills_fts JOIN skills s ON s.rowid = skills_fts.rowid WHERE skills_fts MATCH '\"kingfisher\"' ORDER BY s.id",
       ).all() as unknown as { id: string; score: number }[];
       assert.equal(scores.length, 2);
       assert.equal(scores[0]!.score, scores[1]!.score, "supporting files must not alter skills_fts BM25 length normalization");
@@ -529,5 +530,40 @@ test("grimoire-index rejects missing option values and unknown flags without clo
     }
   } finally {
     cleanup();
+  }
+});
+
+test("buildIndex indexes CJK and metadata.tags for search while preserving verbatim description and body", () => {
+  const dir = join(tmpdir(), `grimoire-cjk-tags-${process.pid}-${Date.now()}`);
+  const pack = join(dir, "pack");
+  const skillDir = join(pack, "skills", "cache-poisoning-smuggling");
+  const out = join(dir, "out");
+  mkdirSync(skillDir, { recursive: true });
+  const rawDesc = "Web 缓存投毒和 HTTP 请求走私。通过Cloudflare缓存层利用解析差异。";
+  const rawBody = "核心思路：利用unkeyed input注入恶意内容到缓存。\n";
+  writeFileSync(
+    join(skillDir, "SKILL.md"),
+    `---\nname: cache-poisoning-smuggling\ndescription: "${rawDesc}"\nmetadata:\n  tags: "cl-te, te-cl, desync, 缓存投毒"\n---\n${rawBody}`,
+  );
+  try {
+    const built = buildIndex({ packs: [{ serviceId: "fixture", path: pack }], outDir: out });
+    assert.equal(built.skills, 1);
+    const store = new Store({ dir: out });
+    try {
+      const got = store.get({ id: "fixture:cache-poisoning-smuggling" });
+      assert.equal(got.status, "ok");
+      if (got.status === "ok" && "skill" in got) {
+        assert.equal(got.skill.description, rawDesc, "stored description must remain unsegmented verbatim text");
+        assert.equal(got.skill.body, rawBody, "stored body must remain unsegmented verbatim text");
+      }
+      const tagSearch = store.search({ query: "cl-te desync", k: 5 });
+      assert.equal(tagSearch.status, "ok");
+      if (tagSearch.status === "ok") {
+        assert.equal(tagSearch.hits[0]?.id, "fixture:cache-poisoning-smuggling");
+        assert.equal(tagSearch.hits[0]?.description, rawDesc);
+      }
+    } finally { store.close(); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { indexerArgv, loadRegistry, servedPacksFromRegistry } from "../src/served-packs.js";
+import { indexerArgv, loadRegistry, localPrivatePacks, servedPacksFromRegistry } from "../src/served-packs.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 
@@ -15,6 +15,8 @@ test("servedPacksFromRegistry reads the real optional-services registry", () => 
   assert.equal(byId.get("agent-surface-specialists")?.firstParty, true);
   assert.equal(byId.get("agent-surface-specialists")?.required, true);
   assert.deepEqual(byId.get("open-code-review")?.includeSkills, ["open-code-review-delegate"]);
+  assert.equal(byId.get("about-security")?.skillsRel, "skills");
+  assert.equal(byId.get("about-security")?.required, false);
   assert.equal(byId.get("hack-skills")?.skillsRel, "skills");
   assert.equal(byId.get("hack-skills")?.required, true);
   assert.equal(byId.get("rev-skills")?.skillsRel, ".claude/skills");
@@ -89,6 +91,34 @@ test("indexerArgv forwards include_skills, exclude_skills, and root '.' index_ro
       "--skills-rel", ".",
       "--include-skills", "a,b",
       "--exclude-skills", "b",
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("localPrivatePacks discovers populated gitignored private-skills and skips empty dirs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "grimoire-private-pack-"));
+  try {
+    assert.deepEqual(localPrivatePacks(dir), []);
+    const privateSkills = join(dir, "mcps", "grimoire", "private-skills");
+    mkdirSync(privateSkills, { recursive: true });
+    assert.deepEqual(localPrivatePacks(dir), [], "empty private-skills dir is ignored");
+    mkdirSync(join(privateSkills, "demo-private"), { recursive: true });
+    writeFileSync(
+      join(privateSkills, "demo-private", "SKILL.md"),
+      "---\nname: demo-private\ndescription: Demo private skill.\n---\nBody.\n",
+    );
+    const packs = localPrivatePacks(dir);
+    assert.equal(packs.length, 1);
+    assert.equal(packs[0]?.serviceId, "agent-surface-private");
+    assert.equal(packs[0]?.skillsRel, "private-skills");
+    assert.equal(packs[0]?.required, false);
+    const { args, missingRequired } = indexerArgv(packs);
+    assert.deepEqual(missingRequired, []);
+    assert.deepEqual(args, [
+      "--pack", `agent-surface-private:${join(dir, "mcps", "grimoire")}`,
+      "--skills-rel", "private-skills",
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

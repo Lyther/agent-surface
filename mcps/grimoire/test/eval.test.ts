@@ -178,6 +178,55 @@ test("hack-skills pack: direct retrieval and only expected skips", { skip: exist
   } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
+const ABOUT_SEC_PACK = join(HERE, "..", "..", "..", "..", "external", "about-security");
+const ABOUT_SEC_SKILLS = join(ABOUT_SEC_PACK, "skills");
+test("about-security pack: CJK and metadata.tags search, get, and only expected skips", { skip: existsSync(ABOUT_SEC_SKILLS) ? false : "about-security submodule not checked out" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "grimoire-aboutsec-"));
+  const store = new Store({ dir });
+  try {
+    const built = buildIndex({
+      packs: [{ serviceId: "about-security", path: ABOUT_SEC_PACK }],
+      outDir: dir,
+    });
+    assertOnlyExpectedSkips(built.skipped);
+    assert.ok(built.skills >= 200, `expected >= 200 skills in about-security, got ${built.skills}`);
+
+    const cacheHit = store.search({ query: "缓存投毒", k: 5 });
+    assert.equal(cacheHit.status, "ok");
+    if (cacheHit.status === "ok") {
+      assert.ok(
+        cacheHit.hits.some((h) => h.id === "about-security:cache-poisoning-smuggling"),
+        `expected about-security:cache-poisoning-smuggling in top 5 for "缓存投毒", got ${cacheHit.hits.map((h) => h.id).join(", ")}`,
+      );
+    }
+
+    const mcpCjk = store.search({ query: "工具描述投毒", k: 5 });
+    assert.equal(mcpCjk.status, "ok");
+    if (mcpCjk.status === "ok") {
+      assert.ok(
+        mcpCjk.hits.some((h) => h.id === "about-security:mcp-security"),
+        `expected about-security:mcp-security in top 5 for "工具描述投毒", got ${mcpCjk.hits.map((h) => h.id).join(", ")}`,
+      );
+    }
+
+    const mcpTags = store.search({ query: "rug pull shadow tool mcp", k: 5 });
+    assert.equal(mcpTags.status, "ok");
+    if (mcpTags.status === "ok") {
+      assert.ok(
+        mcpTags.hits.some((h) => h.id === "about-security:mcp-security"),
+        `expected about-security:mcp-security in top 5 for tag query, got ${mcpTags.hits.map((h) => h.id).join(", ")}`,
+      );
+    }
+
+    const got = store.get({ id: "about-security:mcp-security" });
+    assert.equal(got.status, "ok");
+    if (got.status === "ok" && "skill" in got) {
+      assert.equal(got.skill.pack, "about-security");
+      assert.match(got.skill.body, /MCP/);
+    }
+  } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
 // Multi-pack retrieval regression gate (52 cases: 41 covered [39 direct, 2 partial], 11 uncovered)
 // over every served pack. Retains 28 cases from the original 2026-10-16 blind-graded 5-pack
 // held-out study (two independent raters at 91.6% exact
@@ -246,7 +295,7 @@ test("first-party specialist skills serialize under Codex single-call delivery b
       outDir: dir,
     });
     assertOnlyExpectedSkips(built.skipped);
-    assert.ok(built.skills >= 27, `expected >= 27 first-party skills, got ${built.skills}`);
+    assert.ok(built.skills >= 26, `expected >= 26 first-party skills, got ${built.skills}`);
     const ids: string[] = [];
     let cursor: string | undefined;
     do {

@@ -1,6 +1,6 @@
 # Self-Contained Presentation HTML & PDF Spec
 
-Shared Plan B delivery contract for `ops-docs` (all standalone deliverables) and `ops-pentest-report`. Always author and verify the comprehensive `.md` source **first**, then adapt it into `.html` and render `.pdf`.
+Shared Plan B delivery contract for `ops-docs` standalone deliverables. Always author and verify the comprehensive `.md` source **first**, then adapt it into `.html` and render `.pdf`.
 
 ## 1. Self-Containment & Fact-Parity Rules
 
@@ -17,7 +17,7 @@ Follow this baseline inside `<style>` so screen reading and PDF pagination both 
 @page {
   size: A4;
   margin: 18mm 14mm 18mm 14mm;
-  /* For ops-pentest-report, set @top-left content to the TLP marking (e.g. "TLP:AMBER"). */
+  /* Set @top-left content to the document title or classification marking (e.g. "TLP:AMBER"). */
   @top-left {
     content: "<Title or Classification>";
     font: 8pt system-ui, -apple-system, sans-serif;

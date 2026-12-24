@@ -1,5 +1,5 @@
 -- grimoire — canonical read-only index schema (mirrored by src/model.ts SCHEMA_SQL).
--- SCHEMA_VERSION = 5. Built write-once from the checked-out pack trees; rebuilt, never migrated.
+-- SCHEMA_VERSION = 6. Built write-once from the checked-out pack trees; rebuilt, never migrated.
 CREATE TABLE IF NOT EXISTS skills (
   id              TEXT PRIMARY KEY,                 -- "<pack>:<skillName>"
   pack            TEXT NOT NULL,
@@ -21,20 +21,19 @@ CREATE TABLE IF NOT EXISTS skill_files (
   PRIMARY KEY (skill_id, rel_path)
 );
 
--- External-content FTS5 over skills. INVARIANT: the FTS column names (name, description,
--- body) MUST exist verbatim on `skills` — external-content fts5 reads originals
--- via `SELECT <col> FROM skills WHERE rowid=?` (cf. synapse memory_fts).
+-- Contentless FTS5 over skills (written with CJK-segmented text and frontmatter tags while
+-- `skills` keeps verbatim name/description/body for direct retrieval without duplicate storage).
 CREATE VIRTUAL TABLE IF NOT EXISTS skills_fts USING fts5(
-  name, description, body,
-  content='skills', content_rowid='rowid',
+  name, description, tags, body,
+  content='',
   tokenize='porter unicode61'
 );
 
--- Separate external-content FTS5 over supporting-file paths and Markdown headings so
+-- Separate contentless FTS5 over supporting-file paths and Markdown headings so
 -- companion volume never penalizes primary SKILL.md BM25 length normalization.
 CREATE VIRTUAL TABLE IF NOT EXISTS skills_files_fts USING fts5(
   files_index,
-  content='skills', content_rowid='rowid',
+  content='',
   tokenize='porter unicode61'
 );
 

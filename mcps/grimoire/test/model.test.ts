@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { SCHEMA_SQL, deriveCategory, rowToFull, rowToHit, type SkillRow } from "../src/model.js";
+import { SCHEMA_SQL, deriveCategory, rowToFull, rowToHit, segmentCjkForFts, type SkillRow } from "../src/model.js";
 
-test("SCHEMA_SQL loads and the external-content FTS tables pass integrity-check", () => {
+test("SCHEMA_SQL loads and the contentless FTS tables pass integrity-check", () => {
   const db = new DatabaseSync(":memory:");
   db.exec(SCHEMA_SQL);
   const res = db.prepare(
     "INSERT INTO skills(id,pack,name,description,body,files_index,category) VALUES(?,?,?,?,?,?,?)",
   ).run("p:detecting-x", "p", "detecting-x", "find beacons", "body about cobalt strike", "references/iocs.md", "detecting");
   const rowid = Number(res.lastInsertRowid);
-  db.prepare("INSERT INTO skills_fts(rowid,name,description,body) VALUES(?,?,?,?)").run(rowid, "detecting-x", "find beacons", "body about cobalt strike");
+  db.prepare("INSERT INTO skills_fts(rowid,name,description,tags,body) VALUES(?,?,?,?,?)").run(rowid, "detecting-x", "find beacons", "c2, beacon", "body about cobalt strike");
   db.prepare("INSERT INTO skills_files_fts(rowid,files_index) VALUES(?,?)").run(rowid, "references/iocs.md");
   const hit = db.prepare(
-    "SELECT s.id, -bm25(skills_fts,20.0,8.0,0.25) AS score FROM skills_fts JOIN skills s ON s.rowid=skills_fts.rowid WHERE skills_fts MATCH ?",
+    "SELECT s.id, -bm25(skills_fts,20.0,8.0,3.0,0.25) AS score FROM skills_fts JOIN skills s ON s.rowid=skills_fts.rowid WHERE skills_fts MATCH ?",
   ).get('"cobalt"') as { id: string; score: number } | undefined;
   const fileHit = db.prepare(
     "SELECT s.id, -bm25(skills_files_fts) AS score FROM skills_files_fts JOIN skills s ON s.rowid=skills_files_fts.rowid WHERE skills_files_fts MATCH ?",
@@ -52,4 +52,9 @@ test("rowToHit keeps full untruncated description; rowToFull carries bodyBytes a
   assert.equal(full.bodyBytes, Buffer.byteLength(body, "utf8"));
   assert.equal(full.categorySource, "derived");
   assert.equal(full.files[0]!.path, "references/a.md");
+});
+
+test("segmentCjkForFts leaves pure ASCII untouched and spaces Han runs cleanly", () => {
+  assert.equal(segmentCjkForFts("detect cobalt strike beacon"), "detect cobalt strike beacon");
+  assert.equal(segmentCjkForFts("通过Ghidra反编译").replace(/\s+/g, " ").trim(), "通 过 Ghidra 反 编 译");
 });

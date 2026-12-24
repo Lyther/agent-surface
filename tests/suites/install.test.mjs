@@ -20,6 +20,9 @@ import {
   clineUserMcpRoutes,
   files,
   hasLocalOpsServerSkill,
+  hasLocalPentestInitCommand,
+  hasLocalPentestReportCommand,
+  hasLocalPentestVulnCtfSkill,
   installClineExtension,
   MAX_CAPTURE_BYTES,
   ownTempRoot,
@@ -347,6 +350,9 @@ planLacks(qwenCodeDevelopmentPlan, [
   /verify-readiness/,
   /workflow-orchestrator/,
   /ops-pentest-report/,
+  /pentest-init/,
+  /pentest-report/,
+  /pentest-vuln-ctf/,
   /skills\/archify\//,
   /skills\/book-study\//,
   /skills\/ctf-ai-ml\//,
@@ -357,7 +363,7 @@ const qwenCodeCybersecurityPlan = dryRun("qwen-code", ["--category", "cybersecur
 planHas(qwenCodeCybersecurityPlan, [
   /\.qwen\/settings\.json MCP \+= fenjing, openosint$/m,
 ], "qwen-code cybersecurity assets");
-planLacks(qwenCodeCybersecurityPlan, [/skills\/dev-feature\//, /skills\/ctf-ai-ml\//, /pentest-ai/, /ida-pro-mcp/], "qwen-code cybersecurity isolation");
+planLacks(qwenCodeCybersecurityPlan, [/skills\/dev-feature\//, /skills\/ctf-ai-ml\//, /pentest-ai/, /pentest-init/, /pentest-report/, /pentest-vuln-ctf/, /ida-pro-mcp/], "qwen-code cybersecurity isolation");
 
 const qwenCodePentestAiPlan = dryRun("qwen-code", ["--category", "mcps", "--service", "pentest-ai"]);
 planHas(qwenCodePentestAiPlan, [/\.qwen\/settings\.json MCP \+= pentest-ai/], "qwen-code explicit pentest-ai MCP");
@@ -382,7 +388,12 @@ planHas(antigravityCliDevelopmentPlan, [
 
 if (hasLocalOpsServerSkill) {
   const codexPrivatePlan = dryRun("codex", ["--category", "private"]);
-  planHas(codexPrivatePlan, [/\.agents\/skills\/ops-server\/SKILL\.md <- skills\/ops-server\/SKILL\.md/], "codex private assets");
+  planHas(codexPrivatePlan, [
+    /\.agents\/skills\/ops-server\/SKILL\.md <- skills\/ops-server\/SKILL\.md/,
+    ...(hasLocalPentestVulnCtfSkill ? [/\.agents\/skills\/pentest-vuln-ctf\/SKILL\.md <- skills\/pentest-vuln-ctf\/SKILL\.md/] : []),
+    ...(hasLocalPentestInitCommand ? [/\.agents\/skills\/pentest-init\/SKILL\.md <- commands\/pentest-init\/SKILL\.md/] : []),
+    ...(hasLocalPentestReportCommand ? [/\.agents\/skills\/pentest-report\/SKILL\.md <- commands\/pentest-report\/SKILL\.md/] : []),
+  ], "codex private assets");
   const dest = mkdtempSync(path.join(os.tmpdir(), "agent-surface-private-skill-"));
   try {
     run(["install", "--target", "codex,cursor,dsh", "--dest", dest, "--category", "private"]);
@@ -394,6 +405,21 @@ if (hasLocalOpsServerSkill) {
     );
     assert.equal(existsSync(path.join(dest, ".cursor", "skills", "ops-server", "SKILL.md")), true);
     assert.equal(existsSync(path.join(dest, ".dsh", "skills", "ops-server", "SKILL.md")), true);
+    if (hasLocalPentestVulnCtfSkill) {
+      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-vuln-ctf", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-vuln-ctf", "references", "ttps-linux.md")), true);
+      assert.equal(existsSync(path.join(dest, ".dsh", "skills", "pentest-vuln-ctf", "SKILL.md")), true);
+    }
+    if (hasLocalPentestInitCommand) {
+      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-init", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-init", "scripts", "sync-materials.mjs")), false);
+      assert.equal(existsSync(path.join(dest, ".dsh", "skills", "pentest-init")), false);
+    }
+    if (hasLocalPentestReportCommand) {
+      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-report", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-report", "references", "report-profiles.md")), true);
+      assert.equal(existsSync(path.join(dest, ".dsh", "skills", "pentest-report")), false);
+    }
   } finally {
     rmSync(dest, { recursive: true, force: true });
   }
@@ -2611,8 +2637,11 @@ if (process.platform !== "win32") {
 
 assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^commands\/ops-server\.md$/m);
 assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^commands\/ops-swarm\/$/m);
+assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^commands\/pentest-\*\/$/m);
+assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^mcps\/grimoire\/private-skills\/$/m);
 assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^skills\/ops-server\/$/m);
 assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^skills\/ops-swarm\/$/m);
+assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^skills\/pentest-\*\/$/m);
 assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^\.agent-surface\/$/m);
 assert.equal(
   execFileSync("git", ["check-ignore", "commands/ops-server.md"], { cwd: root, encoding: "utf8" }).trim(),
@@ -2623,8 +2652,24 @@ assert.equal(
   "commands/ops-swarm/SKILL.md",
 );
 assert.equal(
+  execFileSync("git", ["check-ignore", "commands/pentest-init/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
+  "commands/pentest-init/SKILL.md",
+);
+assert.equal(
+  execFileSync("git", ["check-ignore", "commands/pentest-report/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
+  "commands/pentest-report/SKILL.md",
+);
+assert.equal(
   execFileSync("git", ["check-ignore", "skills/ops-server/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
   "skills/ops-server/SKILL.md",
+);
+assert.equal(
+  execFileSync("git", ["check-ignore", "skills/pentest-vuln-ctf/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
+  "skills/pentest-vuln-ctf/SKILL.md",
+);
+assert.equal(
+  execFileSync("git", ["check-ignore", "mcps/grimoire/private-skills/pentest-security-mcps/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
+  "mcps/grimoire/private-skills/pentest-security-mcps/SKILL.md",
 );
 assert.equal(
   execFileSync("git", ["check-ignore", ".agent-surface/readiness/example/readiness.json"], { cwd: root, encoding: "utf8" }).trim(),
@@ -2633,8 +2678,11 @@ assert.equal(
 assert.doesNotMatch(readFileSync(path.join(root, ".npmignore"), "utf8"), /^external\/\*$/m);
 assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^commands\/ops-server\.md$/m);
 assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^commands\/ops-swarm\/$/m);
+assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^commands\/pentest-\*\/$/m);
+assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^mcps\/grimoire\/private-skills\/$/m);
 assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^skills\/ops-server\/$/m);
 assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^skills\/ops-swarm\/$/m);
+assert.match(readFileSync(path.join(root, ".npmignore"), "utf8"), /^skills\/pentest-\*\/$/m);
 const packed = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json", "--loglevel=silent"], {
   cwd: root,
   encoding: "utf8",
@@ -2671,8 +2719,11 @@ assert.equal(
 assert.equal(packedPaths.has("external/archify/docs/index.html"), false, "npm package includes Archify site output");
 assert.equal(packedPaths.has("commands/ops-server.md"), false, "npm package leaked private ops-server command");
 assert.equal([...packedPaths].some((file) => file.startsWith("commands/ops-swarm/")), false, "npm package leaked private ops-swarm command");
+assert.equal([...packedPaths].some((file) => file.startsWith("commands/pentest-")), false, "npm package leaked private pentest commands");
 assert.equal([...packedPaths].some((file) => file.startsWith("skills/ops-server/")), false, "npm package leaked private ops-server skill");
 assert.equal([...packedPaths].some((file) => file.startsWith("skills/ops-swarm/")), false, "npm package leaked private ops-swarm skill");
+assert.equal([...packedPaths].some((file) => file.startsWith("skills/pentest-")), false, "npm package leaked private pentest skills");
+assert.equal([...packedPaths].some((file) => file.startsWith("mcps/grimoire/private-skills/")), false, "npm package leaked private Grimoire skills");
 assert.equal([...packedPaths].some((file) => file.startsWith(".agent-surface/")), false, "npm package leaked local agent state");
 
 // A default install explicitly excludes private assets, even when the public
@@ -2796,7 +2847,13 @@ try {
     );
     const sources = manifest.managed.map((item) => item.source);
     assert.equal(
-      sources.some((source) => source === "commands/ops-server.md" || source.startsWith("skills/ops-server/") || source.startsWith("commands/ops-swarm/") || source.startsWith("skills/ops-swarm/")),
+      sources.some((source) =>
+        source === "commands/ops-server.md"
+        || source.startsWith("skills/ops-server/")
+        || source.startsWith("commands/ops-swarm/")
+        || source.startsWith("skills/ops-swarm/")
+        || source.startsWith("commands/pentest-")
+        || source.startsWith("skills/pentest-")),
       false,
       `${target}: default excludes private overlays`,
     );
