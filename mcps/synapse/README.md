@@ -1,6 +1,6 @@
 # synapse
 
-Local-first shared memory and advisory lease MCP server (`v0.5.0`, Node `>= 22.17`, `node:sqlite`). Each host session spawns its own stdio `synapse-bridge` process over WAL SQLite files under `~/.synapse` (`<project-hash>.sqlite` and `global.sqlite`), with no daemon, network listener, or token files. On Claude Code, Codex, and Droid, `synapse-hook` also delivers unseen records from other agents after each tool call.
+Local-first shared memory and advisory lease MCP server (`v0.5.0`, Node `>= 22.17`, `node:sqlite`). Each host session spawns its own stdio `synapse-bridge` process over WAL SQLite files under `~/.synapse` (`<project-hash>.sqlite` and `global.sqlite`), with no daemon, network listener, or token files. On Claude Code, Codex, and Droid, `synapse-hook` also delivers unseen records from other agents after each tool call, and announces any that wait when the agent is about to stop.
 
 ## Build, install, and test
 
@@ -9,7 +9,7 @@ npm run install:synapse        # compile and link synapse-bridge + synapse-hook 
 npm --prefix mcps/synapse test # unit, server, roots-routing, multiprocess, and hook suites
 ```
 
-`agent-surface install` wires `~/.local/bin/synapse-bridge` across all 23 MCP-capable targets and merges one `PostToolUse` hook (`matcher: "*"`) into Claude Code (`.claude/settings.json`), Codex (`.codex/hooks.json`, requires one-time `/hooks` trust), and Droid (`.factory/hooks.json`, or `.factory/settings.json` when it holds Droid's hooks). To verify live hook delivery after a host major upgrade, run `node mcps/synapse/scripts/host-acceptance.mjs [claude] [codex] [droid]`.
+`agent-surface install` wires `~/.local/bin/synapse-bridge` across all 23 MCP-capable targets and registers `synapse-hook` for `PostToolUse` and `Stop` in Claude Code (`.claude/settings.json`), Codex (`.codex/hooks.json`, each entry requires one-time `/hooks` trust), and Droid (`.factory/hooks.json`, or `.factory/settings.json` when it holds Droid's hooks). To verify live hook delivery after a host major upgrade, run `node mcps/synapse/scripts/host-acceptance.mjs [claude] [codex] [droid]`.
 
 ## Tools
 
@@ -25,11 +25,14 @@ Every tool returns typed `structuredContent` plus a JSON mirror in `content[0].t
 | `lock_release` | Release an advisory lease owned by this server process (`agentId#pid`) for the exact literal key. |
 | `lock_list` | List unexpired leases, optionally filtered by literal substring (`globFilter`). |
 
-## PostToolUse hook (`synapse-hook`)
+## Host hook (`synapse-hook`)
 
-`synapse-hook` reads the host event JSON on stdin, prints as `additionalContext` what other agents stored in this project since the receiver's last look (or nothing), and exits `0`. Errors print one `[synapse-hook] <reason>` line to stderr and exit `1` (never `2`, so tool execution is never blocked).
+`synapse-hook` runs after every tool call (`PostToolUse`) and when the agent is about to stop (`Stop`). It reads the host event JSON on stdin, prints what other agents stored in this project since the receiver's last look (or nothing), and exits `0`. Errors print one `[synapse-hook] <reason>` line to stderr and exit `1` (never `2`, which would block the tool or the stop).
 
-A receiver is one host session (`session_id`), or one Claude Code subagent (plus `:<agent_id>`). Its first run only sets where it starts; fetch earlier records with `memory_recall`. After that every project record reaches it at most once, oldest first, except those its own `memory_remember` calls wrote. A run prints up to 8 KiB, with long records cut to 240-char snippets that keep the ID for `memory_get`. It counts what does not fit and names the `memory_recall({"since":<id>})` that lists it; those records are not pushed later. Global records are never pushed. `global.sqlite` keeps every receiver's position, and a run with nothing new takes no write lock. `synapse-hook` imports neither `zod` nor `@modelcontextprotocol/sdk`.
+A receiver is one host session (`session_id`), or one Claude Code subagent (plus `:<agent_id>`). Its first run only sets where it starts; fetch earlier records with `memory_recall`. After that every project record reaches it at most once, except those its own `memory_remember` calls wrote. Global records are never pushed. `global.sqlite` keeps every receiver's position, and a run with nothing new takes no write lock. `synapse-hook` imports neither `zod` nor `@modelcontextprotocol/sdk`.
+
+- **After a tool call** it adds the records as context, oldest first and up to 8 KiB, with long ones cut to 240-char snippets that keep the ID for `memory_get`. It counts what does not fit and names the `memory_recall({"since":<id>})` that lists it; those records are not pushed later.
+- **Before a stop** it continues the turn once, with only the number of new records and the `memory_recall` that lists them. It quotes none of them, because Codex and Droid hand this text to the model as its next instruction. Records stored during the continued turn wait for the next tool call. Subagents get no notice before they stop.
 
 Hosts without hook delivery poll with `memory_recall({ since })`.
 

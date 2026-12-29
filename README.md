@@ -61,7 +61,7 @@ Fenjing and OpenOSINT are catalog-only entries in the local Grimoire MCP list. D
 
 - [Targets and host quirks](docs/targets.md)
 - [Architecture and ownership model](docs/architecture.md)
-- [Synapse MCP](mcps/synapse/README.md) (local shared memory, advisory locks, `PostToolUse` hook)
+- [Synapse MCP](mcps/synapse/README.md) (local shared memory, advisory locks, a hook that delivers new records)
 - [Grimoire MCP](mcps/grimoire/README.md) (read-only FTS5 catalog of skills, MCP lists, and tool lists)
 - [REA setup runbook](docs/runbooks/rea.md)
 - [Contributing and test setup](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)

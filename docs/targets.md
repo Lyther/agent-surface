@@ -5,13 +5,13 @@ All 24 targets support `build` and `install`. Paths below are user-scope relativ
 | Target | Skills & explicit workflows | Rules / instructions | Subagents (`development`) | MCP config / extras |
 |---|---|---|---|---|
 | `antigravity-cli` (home-only) | `~/.gemini/antigravity-cli/plugins/agent-surface/skills/*/SKILL.md` | Plugin `rules/<rule>.md` | 6 plugin `agents/*.md` | Plugin `mcp_config.json` |
-| `claude-code` | `.claude/skills/*/SKILL.md` | `.claude/agent-surface/rules.md` | 6 `.claude/agents/*.md` | `.claude.json` (project: `.mcp.json`), Synapse hook + attribution in `.claude/settings.json` |
+| `claude-code` | `.claude/skills/*/SKILL.md` | `.claude/agent-surface/rules.md` | 6 `.claude/agents/*.md` | `.claude.json` (project: `.mcp.json`), Synapse hooks + attribution in `.claude/settings.json` |
 | `cline` | `.cline/skills/*/SKILL.md` | `~/Documents/Cline/Rules/agent-surface.md` (project: `.clinerules/`) | 6 `.cline/agents/*.yaml` | `.cline/data/settings/cline_mcp_settings.json` + IDE `globalStorage`, `.clineignore` |
-| `codex` (home-only) | `.agents/skills/*/SKILL.md` + `agents/openai.yaml` | `.codex/AGENTS.md` (project: `AGENTS.md`) | 6 `.codex/agents/*.toml` | `.codex/config.toml`, Synapse hook in `.codex/hooks.json` |
+| `codex` (home-only) | `.agents/skills/*/SKILL.md` + `agents/openai.yaml` | `.codex/AGENTS.md` (project: `AGENTS.md`) | 6 `.codex/agents/*.toml` | `.codex/config.toml`, Synapse hooks in `.codex/hooks.json` |
 | `copilot` | `.copilot/skills/*/SKILL.md` | CLI + VS Code profile instructions | 6 `.copilot/agents/*.agent.md` | `.copilot/mcp-config.json` (project: `.mcp.json`) |
 | `cursor` (home-only) | `.cursor/skills/*/SKILL.md` | 8 `.cursor/rules/agent-surface-*.mdc` | 6 `.cursor/agents/*.md` | `.cursor/mcp.json`, `.cursorignore` |
 | `deepagents` | `.deepagents/agent/skills/*/SKILL.md` | `.deepagents/agent/AGENTS.md` | 6 `.deepagents/agent/agents/*/AGENTS.md` | `.deepagents/.mcp.json` |
-| `droid` | `.agents/skills/*/SKILL.md` | `.factory/AGENTS.md` | 4 `.factory/droids/*.md` | `.factory/mcp.json`, Synapse hook in `.factory/hooks.json` |
+| `droid` | `.agents/skills/*/SKILL.md` | `.factory/AGENTS.md` | 4 `.factory/droids/*.md` | `.factory/mcp.json`, Synapse hooks in `.factory/hooks.json` |
 | `dsh` | `.dsh/skills/*/SKILL.md` (skills only) | None | None | `--category external` ships `archify` only |
 | `goose` | `.agents/skills/*/SKILL.md` | None | None | `.config/goose/config.yaml` (Win: `AppData/Roaming/Block/goose/config`) |
 | `grok-build` | `.grok/skills/*/SKILL.md` | `.grok/AGENTS.md` (project: `AGENTS.md`) | 6 `.grok/agents/*.md` | `.grok/config.toml` |
@@ -40,7 +40,7 @@ All 23 command-capable hosts receive the 13 manual workflows as explicit-only Ag
 | `antigravity-cli` | `agent-surface` stages the plugin source only. After every install that updates it, run `agy plugin validate ~/.gemini/antigravity-cli/plugins/agent-surface && agy plugin install ~/.gemini/antigravity-cli/plugins/agent-surface` so Antigravity refreshes `~/.gemini/config/plugins/agent-surface/`. Skill bodies cap at 24,000 bytes (enforced by `npm run check` for first-party skills; external `sigma` exceeds it and ships unmodified). |
 | `claude-code` | Add `@agent-surface/rules.md` once to `~/.claude/CLAUDE.md` or `.claude/CLAUDE.md` (or `@.claude/agent-surface/rules.md` in a repo-root `CLAUDE.md`). `agent-surface` never writes `CLAUDE.md`. Project `.mcp.json` servers require interactive approval on first connect. |
 | `cline` | CLI and SDK extension 4.1+ read `~/Documents/Cline/Rules` and `~/.cline/data/settings/cline_mcp_settings.json`, while pre-SDK extensions read the OS `Documents` folder and per-IDE `globalStorage` (merged automatically when VS Code, Cursor, or Devin Desktop has an active `saoudrizwan.claude-dev-*` extension). |
-| `codex` | Ignores `CODEX_HOME`. Trust the Synapse hook once via `/hooks` in an interactive session, and invoke manual workflows with `$<name>`. Since `codex-cli` `0.176.0`, `omit_skill_descriptions` defaults to `true`; restore native descriptions via `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml` or `--disable omit_skill_descriptions`. Project `AGENTS.md` stops at 32 KiB. |
+| `codex` | Ignores `CODEX_HOME`. Trust the two Synapse hooks once via `/hooks` in an interactive session, and invoke manual workflows with `$<name>`. Since `codex-cli` `0.176.0`, `omit_skill_descriptions` defaults to `true`; restore native descriptions via `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml` or `--disable omit_skill_descriptions`. Project `AGENTS.md` stops at 32 KiB. |
 | `deepagents` | Use a project install for Synapse (`SYNAPSE_ROOTS=ignore` is set automatically). User-scope MCP servers start in `dcode`'s server directory, where Synapse fails closed. |
 | `droid` | Skips `explorer` and `worker` via `exclude_targets` so Droid keeps its built-in light and medium roles. |
 | `dsh` | Developer Preview skills-only target. Upgrade past `0.1.2-alpha.1` for [CVE-2026-82533](https://cveawg.mitre.org/api/cve/CVE-2026-82533) before launching it. |

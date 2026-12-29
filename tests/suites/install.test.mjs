@@ -1595,13 +1595,14 @@ run(["install", "--target", "codex", "--dest", existingCodexMcpDest, "--category
 assert.equal(readFileSync(existingCodexConfig, "utf8"), userListedCodexMcp, "a rerun changes nothing");
 rmSync(existingCodexMcpDest, { recursive: true, force: true });
 
-// The Synapse PostToolUse hook follows the synapse server on the three hosts whose hooks can add
-// context (synapse-hook.mjs): merged beside the user's own hooks, unchanged by a rerun, and removed
-// alone when the server is pruned.
+// The Synapse hooks follow the synapse server on the three hosts whose hooks can add context
+// (synapse-hook.mjs): merged beside the user's own hooks, unchanged by a rerun, and removed alone when
+// the server is pruned.
 {
   const hookCommand = synapseHookCommand();
   const hook = { launcher: synapseHookLauncher(), command: hookCommand };
   const synapseEntry = { matcher: "*", hooks: [{ type: "command", command: hookCommand }] };
+  const synapseHooks = { PostToolUse: [synapseEntry], Stop: [synapseEntry] };
   const userPostToolUse = { matcher: "Edit", hooks: [{ type: "command", command: "format-on-edit" }] };
   const userPreToolUse = { matcher: "*", hooks: [{ type: "command", command: "guard" }] };
   const userSettings = [
@@ -1626,7 +1627,7 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
   mkdirSync(path.join(claudeDest, ".claude"), { recursive: true });
   const claudeSettingsPath = path.join(claudeDest, ".claude", "settings.json");
   writeFileSync(claudeSettingsPath, userSettings);
-  assert.match(installSynapse("claude-code", claudeDest, ["--dry-run"]), /\.claude\/settings\.json PostToolUse \+= synapse-hook/, "dry-run lists the hook change");
+  assert.match(installSynapse("claude-code", claudeDest, ["--dry-run"]), /\.claude\/settings\.json PostToolUse, Stop \+= synapse-hook/, "dry-run lists the hook change");
   assert.equal(readFileSync(claudeSettingsPath, "utf8"), userSettings, "dry-run writes nothing");
   installSynapse("claude-code", claudeDest);
   const claudeText = readFileSync(claudeSettingsPath, "utf8");
@@ -1634,11 +1635,11 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
   assert.match(claudeText, /\/\/ the user's formatter/);
   const claudeSettings = parseJsonc(claudeText, "claude settings");
   assert.deepEqual(claudeSettings.permissions, { allow: ["Bash(ls)"] });
-  assert.deepEqual(claudeSettings.hooks, { PostToolUse: [userPostToolUse, synapseEntry], PreToolUse: [userPreToolUse] });
+  assert.deepEqual(claudeSettings.hooks, { PostToolUse: [userPostToolUse, synapseEntry], PreToolUse: [userPreToolUse], Stop: [synapseEntry] });
   installSynapse("claude-code", claudeDest);
   assert.equal(readFileSync(claudeSettingsPath, "utf8"), claudeText, "a rerun changes nothing");
 
-  // Pruning the server removes only its hook entry; a file the entry alone needed loses its hooks key.
+  // Pruning the server removes only its hook entries; a file they alone needed loses its hooks key.
   const prune = [{ entries: [], removeMcpServers: ["synapse"] }];
   const pruned = await planSynapseHook({ target: "claude-code", installRoot: claudeDest, configMerges: prune });
   assert.equal(pruned.change, "remove");
@@ -1652,9 +1653,14 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
 
   const codexDest = ownTmp("synapse-hook-codex");
   rmSync(codexDest, { recursive: true, force: true });
-  assert.match(installSynapse("codex", codexDest), /NOTE: Codex runs the Synapse hook in \.codex\/hooks\.json only after you trust it/, "the install names the one-time trust step");
-  assert.deepEqual(JSON.parse(readFileSync(path.join(codexDest, ".codex", "hooks.json"), "utf8")), { hooks: { PostToolUse: [synapseEntry] } });
-  assert.doesNotMatch(installSynapse("codex", codexDest), /NOTE: Codex runs the Synapse hook/, "an unchanged entry asks for nothing new");
+  assert.match(installSynapse("codex", codexDest), /NOTE: Codex runs the Synapse hooks in \.codex\/hooks\.json only after you trust them/, "the install names the one-time trust step");
+  const codexHooks = path.join(codexDest, ".codex", "hooks.json");
+  assert.deepEqual(JSON.parse(readFileSync(codexHooks, "utf8")), { hooks: synapseHooks });
+  assert.doesNotMatch(installSynapse("codex", codexDest), /NOTE: Codex runs the Synapse hooks/, "unchanged entries ask for nothing new");
+  // An earlier install wired PostToolUse alone: the new entry joins it, and Codex must trust that one.
+  writeFileSync(codexHooks, JSON.stringify({ hooks: { PostToolUse: [synapseEntry] } }));
+  assert.match(installSynapse("codex", codexDest), /NOTE: Codex runs the Synapse hooks/);
+  assert.deepEqual(JSON.parse(readFileSync(codexHooks, "utf8")), { hooks: synapseHooks });
   rmSync(codexDest, { recursive: true, force: true });
 
   // Droid reads settings.json's hooks only while hooks.json is absent, so the entry joins them there.
@@ -1666,13 +1672,13 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
   assert.equal(existsSync(path.join(droidDest, ".factory", "hooks.json")), false, "a new hooks.json would hide the settings.json hooks");
   assert.deepEqual(JSON.parse(readFileSync(path.join(droidDest, ".factory", "settings.json"), "utf8")), {
     model: "keep",
-    hooks: { PreToolUse: [userPreToolUse], PostToolUse: [synapseEntry] },
+    hooks: { PreToolUse: [userPreToolUse], ...synapseHooks },
   });
   rmSync(droidDest, { recursive: true, force: true });
   const freshDroidDest = ownTmp("synapse-hook-droid-fresh");
   rmSync(freshDroidDest, { recursive: true, force: true });
   installSynapse("droid", freshDroidDest);
-  assert.deepEqual(JSON.parse(readFileSync(path.join(freshDroidDest, ".factory", "hooks.json"), "utf8")), { PostToolUse: [synapseEntry] });
+  assert.deepEqual(JSON.parse(readFileSync(path.join(freshDroidDest, ".factory", "hooks.json"), "utf8")), synapseHooks);
   rmSync(freshDroidDest, { recursive: true, force: true });
 
   // Removal from a single-line hook file leaves valid JSON with the user's hooks intact.
@@ -1683,14 +1689,17 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
     `{"hooks":{"PostToolUse":[${JSON.stringify(userGroup)},${JSON.stringify(synapseEntry)}]}}`,
     `{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[${userHook},${ourHook}]}]}}`,
     `{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[${ourHook},${userHook},${ourHook}]}]}}`,
+    `{"hooks":{"PostToolUse":[${JSON.stringify(userGroup)}],"Stop":[${JSON.stringify(synapseEntry)}]}}`,
   ]) {
-    const removed = mergeSynapseHook(oneLine, ["hooks", "PostToolUse"], hook, false, "settings.json");
+    const removed = mergeSynapseHook(oneLine, ["hooks"], hook, false, "settings.json");
     assert.deepEqual(parseJsonc(removed, "one-line removal"), { hooks: { PostToolUse: [userGroup] } }, oneLine);
   }
 
   // Hook keys of the wrong type stop the install instead of being overwritten.
-  assert.throws(() => mergeSynapseHook('{"hooks": []}', ["hooks", "PostToolUse"], hook, true, "settings.json"), /hooks must be an object/);
-  assert.throws(() => mergeSynapseHook('{"hooks": {"PostToolUse": {}}}', ["hooks", "PostToolUse"], hook, true, "settings.json"), /hooks\.PostToolUse must be an array/);
+  assert.throws(() => mergeSynapseHook('{"hooks": []}', ["hooks"], hook, true, "settings.json"), /hooks must be an object/);
+  for (const event of ["PostToolUse", "Stop"]) {
+    assert.throws(() => mergeSynapseHook(`{"hooks": {"${event}": {}}}`, ["hooks"], hook, true, "settings.json"), new RegExp(`hooks\\.${event} must be an array`));
+  }
 
   // The command quotes what the shell would split and carries only the entry's routing variables.
   assert.equal(synapseHookCommand("/home/a"), "/home/a/.local/bin/synapse-hook");
@@ -1703,24 +1712,27 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
   // removes it whatever routing it carries.
   const routed = { launcher: "/home/a/.local/bin/synapse-hook", command: "SYNAPSE_NAMESPACE=team /home/a/.local/bin/synapse-hook" };
   const stale = '{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"SYNAPSE_NAMESPACE=old /home/a/.local/bin/synapse-hook"}]}]}}';
-  const updated = mergeSynapseHook(stale, ["hooks", "PostToolUse"], routed, true, "settings.json");
-  assert.deepEqual(parseJsonc(updated, "updated").hooks.PostToolUse, [{ matcher: "Bash", hooks: [{ type: "command", command: routed.command }] }]);
-  assert.equal(mergeSynapseHook(updated, ["hooks", "PostToolUse"], routed, true, "settings.json"), updated, "a rerun changes nothing");
-  assert.deepEqual(parseJsonc(mergeSynapseHook(stale, ["hooks", "PostToolUse"], routed, false, "settings.json"), "pruned"), {});
+  const updated = mergeSynapseHook(stale, ["hooks"], routed, true, "settings.json");
+  assert.deepEqual(parseJsonc(updated, "updated").hooks, {
+    PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: routed.command }] }],
+    Stop: [{ matcher: "*", hooks: [{ type: "command", command: routed.command }] }],
+  });
+  assert.equal(mergeSynapseHook(updated, ["hooks"], routed, true, "settings.json"), updated, "a rerun changes nothing");
+  assert.deepEqual(parseJsonc(mergeSynapseHook(stale, ["hooks"], routed, false, "settings.json"), "pruned"), {});
   // Only a command this module could have written is Synapse's: a user's own wrapper around the
   // launcher is neither rewritten nor pruned, and a value the renderer had to quote still matches.
   const wrapped = '{"hooks":{"PostToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"nice /home/a/.local/bin/synapse-hook"}]}]}}';
-  assert.equal(mergeSynapseHook(wrapped, ["hooks", "PostToolUse"], routed, false, "settings.json"), wrapped);
-  assert.equal(parseJsonc(mergeSynapseHook(wrapped, ["hooks", "PostToolUse"], routed, true, "settings.json"), "added").hooks.PostToolUse.length, 2);
+  assert.equal(mergeSynapseHook(wrapped, ["hooks"], routed, false, "settings.json"), wrapped);
+  assert.equal(parseJsonc(mergeSynapseHook(wrapped, ["hooks"], routed, true, "settings.json"), "added").hooks.PostToolUse.length, 2);
   const quoted = { launcher: routed.launcher, command: synapseHookCommand("/home/a", { SYNAPSE_DB_DIR: "/data/it's here" }) };
-  const quotedFile = mergeSynapseHook(null, ["hooks", "PostToolUse"], quoted, true, "settings.json");
-  assert.deepEqual(parseJsonc(mergeSynapseHook(quotedFile, ["hooks", "PostToolUse"], routed, false, "settings.json"), "pruned"), {});
+  const quotedFile = mergeSynapseHook(null, ["hooks"], quoted, true, "settings.json");
+  assert.deepEqual(parseJsonc(mergeSynapseHook(quotedFile, ["hooks"], routed, false, "settings.json"), "pruned"), {});
   // An entry that clears a routing variable carries the empty value, which a rerun and a prune still find.
   const cleared = { launcher: routed.launcher, command: synapseHookCommand("/home/a", { SYNAPSE_NAMESPACE: "" }) };
   assert.equal(cleared.command, "SYNAPSE_NAMESPACE='' /home/a/.local/bin/synapse-hook");
-  const clearedFile = mergeSynapseHook(null, ["hooks", "PostToolUse"], cleared, true, "settings.json");
-  assert.equal(mergeSynapseHook(clearedFile, ["hooks", "PostToolUse"], cleared, true, "settings.json"), clearedFile, "a rerun changes nothing");
-  assert.deepEqual(parseJsonc(mergeSynapseHook(clearedFile, ["hooks", "PostToolUse"], routed, false, "settings.json"), "pruned"), {});
+  const clearedFile = mergeSynapseHook(null, ["hooks"], cleared, true, "settings.json");
+  assert.equal(mergeSynapseHook(clearedFile, ["hooks"], cleared, true, "settings.json"), clearedFile, "a rerun changes nothing");
+  assert.deepEqual(parseJsonc(mergeSynapseHook(clearedFile, ["hooks"], routed, false, "settings.json"), "pruned"), {});
   // Codex keeps the entry's env in TOML; the plan reads it there too.
   const codexRoot = ownTmp("synapse-hook-codex-toml");
   rmSync(codexRoot, { recursive: true, force: true });
@@ -2647,14 +2659,15 @@ try {
 }
 
 // Claude Code general installs merge attribution: { commit: "", pr: "" } into .claude/settings.json
-// without clobbering or being clobbered by the Synapse PostToolUse hook, user keys/comments, or
+// without clobbering or being clobbered by the Synapse hooks, user keys/comments, or
 // `--category mcps` installs that leave root settings alone.
 {
   const hookCommand = synapseHookCommand();
   const synapseEntry = { matcher: "*", hooks: [{ type: "command", command: hookCommand }] };
+  const synapseHooks = { PostToolUse: [synapseEntry], Stop: [synapseEntry] };
   const userPostToolUse = { matcher: "Edit", hooks: [{ type: "command", command: "format-on-edit" }] };
 
-  // 1. Fresh user-scope general install writes attribution + Synapse hook; rerun is a byte-identical no-op.
+  // 1. Fresh user-scope general install writes attribution + Synapse hooks; rerun is a byte-identical no-op.
   const freshDest = ownTmp("claude-attribution-fresh");
   rmSync(freshDest, { recursive: true, force: true });
   run(["install", "--target", "claude-code", "--scope", "user", "--dest", freshDest]);
@@ -2662,14 +2675,14 @@ try {
   const freshText = readFileSync(freshPath, "utf8");
   assert.deepEqual(JSON.parse(freshText), {
     attribution: { commit: "", pr: "" },
-    hooks: { PostToolUse: [synapseEntry] },
+    hooks: synapseHooks,
   });
   const rerunOut = run(["install", "--target", "claude-code", "--scope", "user", "--dest", freshDest]);
   assert.match(rerunOut, /^ {2}config merges: 0$/m);
   assert.equal(readFileSync(freshPath, "utf8"), freshText, "rerun leaves .claude/settings.json byte-identical");
   rmSync(freshDest, { recursive: true, force: true });
 
-  // 2. Existing settings with comments, permissions, user hooks, and partial attribution preserves siblings and hook.
+  // 2. Existing settings with comments, permissions, user hooks, and partial attribution preserves siblings and hooks.
   const existingDest = ownTmp("claude-attribution-existing");
   rmSync(existingDest, { recursive: true, force: true });
   mkdirSync(path.join(existingDest, ".claude"), { recursive: true });
@@ -2693,7 +2706,7 @@ try {
   const mergedJson = parseJsonc(mergedText, "existing claude settings");
   assert.deepEqual(mergedJson.permissions, { allow: ["Bash(ls)"] });
   assert.deepEqual(mergedJson.attribution, { commit: "", pr: "", custom: "keep" });
-  assert.deepEqual(mergedJson.hooks, { PostToolUse: [userPostToolUse, synapseEntry] });
+  assert.deepEqual(mergedJson.hooks, { PostToolUse: [userPostToolUse, synapseEntry], Stop: [synapseEntry] });
   rmSync(existingDest, { recursive: true, force: true });
 
   // 3. `--category mcps --service synapse` leaves attribution absent/untouched.
@@ -2702,11 +2715,11 @@ try {
   run(["install", "--target", "claude-code", "--dest", mcpsDest, "--category", "mcps", "--service", "synapse"]);
   const mcpsJson = JSON.parse(readFileSync(path.join(mcpsDest, ".claude", "settings.json"), "utf8"));
   assert.equal(Object.hasOwn(mcpsJson, "attribution"), false);
-  assert.deepEqual(mcpsJson.hooks, { PostToolUse: [synapseEntry] });
+  assert.deepEqual(mcpsJson.hooks, synapseHooks);
 
   // 4. Pruning Synapse alongside a `.claude/settings.json` configMerge holding attribution keeps attribution.
   const pruneSettingsPath = path.join(mcpsDest, ".claude", "settings.json");
-  const withAttributionAndHook = `${JSON.stringify({ attribution: { commit: "", pr: "" }, hooks: { PostToolUse: [synapseEntry] } }, null, 2)}\n`;
+  const withAttributionAndHook = `${JSON.stringify({ attribution: { commit: "", pr: "" }, hooks: synapseHooks }, null, 2)}\n`;
   writeFileSync(pruneSettingsPath, withAttributionAndHook);
   const pruned = await planSynapseHook({
     target: "claude-code",
@@ -2726,7 +2739,7 @@ try {
   run(["install", "--target", "claude-code", "--scope", "project", "--dest", projDest]);
   const projJson = JSON.parse(readFileSync(path.join(projDest, ".claude", "settings.json"), "utf8"));
   assert.deepEqual(projJson.attribution, { commit: "", pr: "" });
-  assert.deepEqual(projJson.hooks, { PostToolUse: [synapseEntry] });
+  assert.deepEqual(projJson.hooks, synapseHooks);
   rmSync(projDest, { recursive: true, force: true });
 
   // 6. Malformed `"attribution": "bad"` blocks cleanly without adding a duplicate hook error.
@@ -2741,7 +2754,7 @@ try {
   rmSync(badDest, { recursive: true, force: true });
 }
 
-// Moving a project install between device homes replaces the previously managed Synapse hook
+// Moving a project install between device homes replaces the previously managed Synapse hooks
 // in place on Claude Code, Codex, and Droid while preserving user-authored hooks.
 {
   const proj = ownTmp("f004-device-migration");
@@ -2779,16 +2792,17 @@ try {
 
   const home2Cmd = synapseHookCommand(home2);
   const home1Launcher = synapseHookLauncher(home1);
-  const checkHooks = (file, readList, userCmd) => {
-    const groups = readList(JSON.parse(readFileSync(path.join(proj, file), "utf8")));
+  const checkHooks = (file, readEvents, userCmd) => {
+    const { PostToolUse: groups, Stop } = readEvents(JSON.parse(readFileSync(path.join(proj, file), "utf8")));
     const cmds = groups.flatMap((g) => (g.hooks ?? []).map((h) => h.command));
+    assert.deepEqual(Stop.map((g) => g.hooks.map((h) => h.command)), [[home2Cmd]], `${file} runs home2's hook before a stop`);
     assert.ok(cmds.includes(userCmd), `${file} preserves user hook`);
     assert.equal(cmds.filter((c) => c === home2Cmd).length, 1, `${file} has exactly one home2 Synapse hook: ${JSON.stringify(cmds)}`);
     assert.equal(cmds.some((c) => c.includes(home1Launcher)), false, `${file} removed retired home1 Synapse hook: ${JSON.stringify(cmds)}`);
   };
-  checkHooks(".claude/settings.json", (d) => d.hooks.PostToolUse, "user-claude-hook");
-  checkHooks(".codex/hooks.json", (d) => d.hooks.PostToolUse, "user-codex-hook");
-  checkHooks(".factory/hooks.json", (d) => d.PostToolUse, "user-droid-hook");
+  checkHooks(".claude/settings.json", (d) => d.hooks, "user-claude-hook");
+  checkHooks(".codex/hooks.json", (d) => d.hooks, "user-codex-hook");
+  checkHooks(".factory/hooks.json", (d) => d, "user-droid-hook");
   rmSync(proj, { recursive: true, force: true });
 
   // Pre-`hook_entries` manifest upgrade + device migration across all three hook hosts:

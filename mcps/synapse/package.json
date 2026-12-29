@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "Local-first multi-agent memory + coordination MCP: one stdio server per session over shared node:sqlite files, plus a PostToolUse hook that delivers other agents' new records.",
+  "description": "Local-first multi-agent memory + coordination MCP: one stdio server per session over shared node:sqlite files, plus a host hook that delivers other agents' new records.",
   "license": "MIT",
   "bin": {
     "synapse-bridge": "dist/src/server.js",

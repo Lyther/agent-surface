@@ -4,8 +4,9 @@
 //      (compile, build grimoire's index, link the launchers) and wires the host config
 //   2. STARTUP: launch each wired command UNCHANGED and require a real MCP session from the
 //      installed server — initialize plus tools/list
-//   3. CAPABILITY: call the tools, not just list them — a disposable memory write and recall, and a
-//      retrieval pass over the combined pack corpus including near-duplicates and a non-match
+//   3. CAPABILITY: call the tools, not just list them — a disposable memory write and recall, the wired
+//      Synapse hooks handing over another session's records, and a retrieval pass over the combined pack
+//      corpus including near-duplicates and a non-match
 //   4. REPEAT: install again; both servers are there, so neither is rebuilt and the generated config is
 //      byte-identical
 //   5. LIFECYCLE: reinstall while a synapse session is open — the case Windows makes distinct,
@@ -156,6 +157,27 @@ if (enabled) {
     assert.ok(JSON.stringify(recalled).includes(fact), `a fresh session did not recall what the first one stored: ${JSON.stringify(recalled).slice(0, 400)}`);
     assert.ok(existsSync(path.join(home, ".synapse")), "and it was stored inside the disposable home");
 
+    // The wired hook commands, run through a shell as Droid runs them: a record another session stores
+    // arrives after the next tool call, and one stored after that call is announced before the stop.
+    const hookEvents = JSON.parse(readFileSync(path.join(dest, ".factory", "hooks.json"), "utf8"));
+    const runHook = (event) => {
+      const hook = spawnSync(hookEvents[event][0].hooks[0].command, {
+        shell: true,
+        encoding: "utf8",
+        cwd: os.tmpdir(),
+        env: minimalLaunchEnv(home),
+        input: JSON.stringify({ session_id: path.basename(dir), cwd: os.tmpdir(), hook_event_name: event }),
+      });
+      assert.equal(hook.status, 0, `the wired ${event} hook failed: ${hook.stderr}`);
+      return hook.stdout === "" ? null : JSON.parse(hook.stdout);
+    };
+    const remember = (content) => useServer(servers.synapse, ({ call }) => callTool(call, "memory_remember", { content }));
+    assert.equal(runHook("PostToolUse"), null, "a session's first hook run only sets where it starts");
+    await remember("stored while a tool ran");
+    assert.match(runHook("PostToolUse").hookSpecificOutput.additionalContext, /stored while a tool ran/);
+    await remember("stored after the last tool call");
+    assert.match(runHook("Stop").reason, /^Synapse: 1 new record /);
+
     // Grimoire: retrieval over the combined pack corpus. A pack that failed to index would still
     // answer tools/list, so the claim worth testing is that the right skill comes back and that its
     // content is the source's — plus the two cases a naive index gets wrong.
@@ -184,7 +206,7 @@ if (enabled) {
     const duplicateIds = (retrieval.duplicates.hits ?? []).map((hit) => hit.id);
     for (const id of nearDuplicates) assert.ok(duplicateIds.includes(id), `${id} did not survive indexing alongside its near-duplicate: ${duplicateIds.join(", ")}`);
     assert.deepEqual(retrieval.absent.hits, [], `a query whose every word is absent from the index returned rows: ${JSON.stringify(retrieval.absent).slice(0, 300)}`);
-    console.log(`live-first-party: recalled the disposable record, ranked ${knownSkill} first and served its whole body, kept both near-duplicates, returned nothing for words absent from every pack`);
+    console.log(`live-first-party: recalled the disposable record, got new records from the wired hooks, ranked ${knownSkill} first and served its whole body, kept both near-duplicates, returned nothing for words absent from every pack`);
 
     // ---- phase 4: repeat install is idempotent -------------------------------------------
     const before = readFileSync(configPath, "utf8");

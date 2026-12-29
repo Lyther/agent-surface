@@ -1,7 +1,7 @@
-// The Synapse PostToolUse hook entry for the three hosts whose hooks can add context to the model:
-// Claude Code, Codex and Droid (mcps/synapse/README.md). The install adds the entry
-// wherever it wires the synapse MCP server for those targets and removes it wherever it prunes that
-// server. One JSON merge keeps every other key and hook; this module handles no other kind of hook.
+// The Synapse hook entries for the three hosts whose hooks can add context to the model: Claude Code,
+// Codex and Droid (mcps/synapse/README.md). The install adds the entries wherever it wires the synapse
+// MCP server for those targets and removes them wherever it prunes that server. One JSON merge keeps
+// every other key and hook; this module handles no other kind of hook.
 import * as TOML from "@decimalturn/toml-patch";
 import { readFile } from "node:fs/promises";
 import os from "node:os";
@@ -9,8 +9,9 @@ import path from "node:path";
 import { parseJsonc, removeJsoncValue, setJsoncPath } from "./jsonc.mjs";
 import { shimFileName } from "./mcp-shims.mjs";
 
-const SYNAPSE_HOOK_TARGETS =new Set(["claude-code", "codex", "droid"]);
-const EVENT = "PostToolUse";
+const SYNAPSE_HOOK_TARGETS = new Set(["claude-code", "codex", "droid"]);
+// After every tool call, and before the agent stops.
+export const SYNAPSE_HOOK_EVENTS = ["PostToolUse", "Stop"];
 // The variables that choose the store and project; the hook must see the values the server sees.
 export const SYNAPSE_ROUTING_ENV = ["SYNAPSE_DB_DIR", "SYNAPSE_PROJECT", "SYNAPSE_NAMESPACE"];
 
@@ -28,7 +29,7 @@ function shellWord(value) {
 }
 
 /**
- * The command a host runs after each tool: the launcher, after the routing variables the synapse MCP
+ * The command a host runs for each event: the launcher, after the routing variables the synapse MCP
  * entry sets, so hook and server open the same store. An empty value stays: it overrides the host's own
  * value for the server, so it must for the hook. Hosts start hooks through their shell, and a Windows
  * command cannot prefix variables portably, so there the hook reads the host's environment.
@@ -50,23 +51,23 @@ async function readText(file) {
 }
 
 /**
- * The file a target reads PostToolUse hooks from, relative to the install root, and the JSON path of
- * the event's list in it. Droid reads `.factory/hooks.json` when that file exists and the `hooks` key
- * of `.factory/settings.json` otherwise, so creating hooks.json would hide hooks a user keeps in
- * settings.json.
+ * The file a target reads hooks from, relative to the install root, and the JSON path of the object in
+ * it that maps each event to its hooks. Droid reads `.factory/hooks.json` when that file exists and the
+ * `hooks` key of `.factory/settings.json` otherwise, so creating hooks.json would hide hooks a user keeps
+ * in settings.json.
  */
 export async function synapseHookRoute(target, installRoot) {
-  if (target === "claude-code") return { relativeOutput: path.join(".claude", "settings.json"), eventPath: ["hooks", EVENT] };
-  if (target === "codex") return { relativeOutput: path.join(".codex", "hooks.json"), eventPath: ["hooks", EVENT] };
+  if (target === "claude-code") return { relativeOutput: path.join(".claude", "settings.json"), hooksPath: ["hooks"] };
+  if (target === "codex") return { relativeOutput: path.join(".codex", "hooks.json"), hooksPath: ["hooks"] };
   if (target !== "droid") return null;
   const hooksFile = path.join(".factory", "hooks.json");
   const settingsFile = path.join(".factory", "settings.json");
-  if ((await readText(path.join(installRoot, hooksFile))) !== null) return { relativeOutput: hooksFile, eventPath: [EVENT] };
+  if ((await readText(path.join(installRoot, hooksFile))) !== null) return { relativeOutput: hooksFile, hooksPath: [] };
   const settings = await readText(path.join(installRoot, settingsFile));
   const settingsHooks = settings === null ? undefined : parseJsonc(settings, settingsFile)?.hooks;
   return settingsHooks === undefined
-    ? { relativeOutput: hooksFile, eventPath: [EVENT] }
-    : { relativeOutput: settingsFile, eventPath: ["hooks", EVENT] };
+    ? { relativeOutput: hooksFile, hooksPath: [] }
+    : { relativeOutput: settingsFile, hooksPath: ["hooks"] };
 }
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -78,15 +79,21 @@ const runsLauncher = (hook, launcher) => isObject(hook) && typeof hook.command =
   && [shellWord(launcher), launcher].includes(hook.command.replace(ROUTING_PREFIX, ""));
 
 /**
- * Add (`enabled`) or remove the entry that runs `hook.launcher` after every tool. Matching is by
+ * Add (`enabled`) or remove, for each event, the entry that runs `hook.launcher`. Matching is by
  * launcher: a rerun changes nothing, an entry whose command differs only takes the new `hook.command`,
  * and a user's own matcher or timeout on that entry survives. Only that entry is inserted, updated or
  * deleted, so the user's entries keep their content and comments; removal keeps their bytes, while
  * an insertion re-indents an entry that shares its line. Returns the new text; a file whose hook keys
  * hold the wrong types is refused, never rewritten.
  */
-export function mergeSynapseHook(text, eventPath, { launcher, command }, enabled, label, previousLaunchers = []) {
-  const source = text ?? "{}";
+export function mergeSynapseHook(text, hooksPath, hook, enabled, label, previousLaunchers = []) {
+  return SYNAPSE_HOOK_EVENTS.reduce(
+    (source, event) => mergeEvent(source, [...hooksPath, event], hook, enabled, label, previousLaunchers),
+    text ?? "{}",
+  );
+}
+
+function mergeEvent(source, eventPath, { launcher, command }, enabled, label, previousLaunchers) {
   const root = parseJsonc(source, label);
   if (!isObject(root)) throw new Error(`${label}: the root must be an object`);
   let parent = root;
@@ -95,7 +102,7 @@ export function mergeSynapseHook(text, eventPath, { launcher, command }, enabled
     if (parent === undefined) break;
     if (!isObject(parent)) throw new Error(`${label}: ${key} must be an object`);
   }
-  const groups = parent?.[EVENT];
+  const groups = parent?.[eventPath.at(-1)];
   if (groups !== undefined && !Array.isArray(groups)) throw new Error(`${label}: ${eventPath.join(".")} must be an array`);
   const launchers = [...new Set([launcher, ...previousLaunchers].filter((value) => typeof value === "string" && value.length > 0))];
   const isManaged = (hook) => launchers.some((item) => runsLauncher(hook, item));
@@ -221,7 +228,7 @@ function legacySynapseHookLaunchers(configMerges, previousConfigEntries) {
 
 /**
  * The hook change one target's install plan makes, or null when the plan leaves Synapse alone: the
- * entry follows the synapse MCP server, added where a config merge wires it and removed where one
+ * entries follow the synapse MCP server, added where a config merge wires it and removed where one
  * prunes it.
  */
 export async function planSynapseHook({ target, installRoot, configMerges, home = os.homedir(), previousLaunchers = [], previousConfigEntries = [] }) {
@@ -237,7 +244,7 @@ export async function planSynapseHook({ target, installRoot, configMerges, home 
   const current = typeof prior?.content === "string" ? prior.content : await readText(output);
   const wires = wiring !== undefined;
   const priorLaunchers = [...previousLaunchers, ...legacySynapseHookLaunchers(configMerges, previousConfigEntries)];
-  const content = mergeSynapseHook(current, route.eventPath, hook, wires, route.relativeOutput, priorLaunchers);
+  const content = mergeSynapseHook(current, route.hooksPath, hook, wires, route.relativeOutput, priorLaunchers);
   return {
     output,
     relativeOutput: route.relativeOutput,

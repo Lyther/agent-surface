@@ -14,7 +14,7 @@ import { mergeKiloInstructionJsonc, parseJsoncResult, setJsoncRootProperty } fro
 import { run } from "./mcp-build.mjs";
 import { assertJsonPropertyType, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLauncherStub, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
 import { pinnedNodePath } from "./mcp-shims.mjs";
-import { planSynapseHook } from "./synapse-hook.mjs";
+import { planSynapseHook, SYNAPSE_HOOK_EVENTS } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
 import { checkPrerequisites } from "./prerequisites.mjs";
 import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
@@ -1355,7 +1355,7 @@ function printInstallPlan(plan) {
     console.log("planned hook merges:");
     for (const item of plan.hookMerges) {
       const verb = item.change === "add" ? "+=" : "-=";
-      console.log(`  ${item.relativeOutput} PostToolUse ${verb} synapse-hook${item.action === "skip" ? " (unchanged)" : ""}`);
+      console.log(`  ${item.relativeOutput} ${SYNAPSE_HOOK_EVENTS.join(", ")} ${verb} synapse-hook${item.action === "skip" ? " (unchanged)" : ""}`);
     }
   }
   if (plan.skippedConfigRoutes.length > 0) {
@@ -1450,7 +1450,7 @@ async function applyInstallPlan(plan) {
   console.log(`  config merges: ${done.configMerges}`);
   // Codex runs a hook only after the user trusts it once via /hooks.
   if (plan.target === "codex" && plan.hookMerges.some((item) => item.change === "add" && item.action === "write")) {
-    console.log(`NOTE: Codex runs the Synapse hook in ${plan.hookMerges[0].relativeOutput} only after you trust it: open codex and review it once with /hooks`);
+    console.log(`NOTE: Codex runs the Synapse hooks in ${plan.hookMerges[0].relativeOutput} only after you trust them: open codex and review what is new in /hooks`);
   }
   // Antigravity runs the copy `agy plugin install` imported, so a change to the staged plugin reaches it
   // only through another import.
