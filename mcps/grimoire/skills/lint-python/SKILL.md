@@ -73,18 +73,9 @@ async def handle(job: Job) -> None:
 - **Scoped escapes only**: never use `Any`, `typing.cast`, `# type: ignore`, or `# noqa` to hide a real defect. Genuine third-party stub or tool issues require an exact code and inline reason (e.g. `# type: ignore[import-untyped]  # vendorpkg ships no py.typed`).
 - **Foot-guns and residue**: no mutable defaults (`def f(items: list[str] = [])`—use `None` and allocate inside), `from mod import *`, `eval`/`exec`, `subprocess.run(..., shell=True)` on untrusted input, module-level mutable state, diagnostic `print()` (use `logging`/`structlog`), `breakpoint()`/`pdb`, or `NotImplementedError` in production paths.
 
-## Ruff Config Baseline
+## Ruff Config
 
-Keep configuration in `pyproject.toml` or `ruff.toml` as the single source of truth, pinning `line-length` and `target-version` (or `requires-python`) and excluding generated files and test fixtures. When seeding a repo without Ruff config, use a curated correctness set rather than `["ALL"]` or bare `E/F`:
-
-```toml
-[tool.ruff]
-line-length = 100
-
-[tool.ruff.lint]
-select = ["E", "W", "F", "I", "UP", "B", "C4", "SIM", "PIE", "PT", "TID", "PGH", "PLE", "DTZ", "RUF", "S"]
-ignore = ["S101", "PT011", "PT018", "SIM102"]
-```
+Keep configuration in `pyproject.toml` or `ruff.toml` as the single source of truth, pinning `line-length` and `target-version` (or `requires-python`) and excluding generated files and test fixtures. When seeding a repository without Ruff config, use the curated rule set from `/boot-new` (`boot-new/references/software.md`) rather than `["ALL"]` or bare `E/F`.
 
 ## Procedure and Toolchain Gate
 

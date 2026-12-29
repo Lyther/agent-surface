@@ -76,38 +76,9 @@ if err := g.Wait(); err != nil {
 - **No hidden state or flakiness**: avoid `init()` with I/O or global side effects, mutable package-level globals, naked returns in multi-line functions, and `time.Sleep` for synchronization in tests (use channels, `synctest`, or explicit polling with deadlines).
 - **Scoped lint directives**: never write bare `//nolint`; specify the exact linter and inline justification (`//nolint:gosec // path validated against workspace root above`).
 
-## `golangci-lint` Config Baseline
+## `golangci-lint` Config
 
-When seeding `.golangci.yml` for a repository with no existing configuration (`mvp` and up), use the v2 schema and pin tool/CI versions explicitly (avoid unpinned `go install ...@latest` or archived `dnephin/pre-commit-golang`; prefer `go get -tool` or `TekWizely/pre-commit-golang` pinned to a rev):
-
-```yaml
-version: "2"
-run:
-  modules-download-mode: readonly
-linters:
-  enable:
-    - bodyclose
-    - contextcheck
-    - errcheck
-    - errorlint
-    - exhaustive
-    - gocritic
-    - gosec
-    - govet
-    - ineffassign
-    - nilerr
-    - nilnil
-    - rowserrcheck
-    - sqlclosecheck
-    - staticcheck
-    - unconvert
-    - unused
-issues:
-  max-issues-per-linter: 0
-  max-same-issues: 0
-formatters:
-  enable: [gofumpt, goimports]
-```
+When seeding `.golangci.yml` for a repository without one, use the Go baseline from `/boot-new` (`boot-new/references/software.md`). Pin tool and CI versions: avoid unpinned `go install ...@latest` and the archived `dnephin/pre-commit-golang`; prefer `go get -tool` or `TekWizely/pre-commit-golang` pinned to a rev.
 
 Validate config edits with `golangci-lint config verify` (migrate v1 files via `golangci-lint migrate`), and exclude vendored or fixture trees under `linters.exclusions.paths` and `formatters.exclusions.paths`.
 

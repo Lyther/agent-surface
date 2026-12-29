@@ -88,26 +88,9 @@ When `.tsx` or frontend UI files change, verify before toolchain gates:
 - **State ownership**: URL/search params hold shareable view state (filters, sort, pagination, active tab); loaders or server-state caches hold remote data; component state holds only local transients (never mirror server data into global stores).
 - **States and a11y**: render loading, error, empty, permission-denied, and pending/failure action states; require confirmation on destructive actions; preserve semantic elements, keyboard navigation, and focus across modals/drawers; use design tokens instead of ad hoc inline colors or spacing.
 
-## Strict `tsconfig.json` Baseline
+## `tsconfig.json` and ESLint Config
 
-When seeding `tsconfig.json` for a greenfield project (preserving any stricter flags already present):
-
-```json
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "strict": true,
-    "verbatimModuleSyntax": true,
-    "noUncheckedIndexedAccess": true,
-    "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true,
-    "skipLibCheck": true
-  }
-}
-```
-
-Add `"erasableSyntaxOnly": true` (and `"allowImportingTsExtensions": true` with `"noEmit": true`) only when Node runs `.ts`/`.mts` directly via type-stripping; keep it out of projects that rely on enums, parameter properties, or bundler emit. For typed ESLint, prefer `parserOptions.projectService: true`.
+When seeding a greenfield project, use the `tsconfig.json` and ESLint config from `/boot-new` (`boot-new/references/software.md`), preserving any stricter flags already present.
 
 ## Procedure and Toolchain Gate
 

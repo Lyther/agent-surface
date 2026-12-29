@@ -1,6 +1,6 @@
 # Software blueprints
 
-Run the generator, then reshape its output. A `prototype` leaves out the items marked `mvp` and up and the `lint`, `fmt`, and `check` targets. The `lint-python`, `lint-rust`, `lint-go`, and `lint-typescript` skills review code against these configs.
+Run the generator, then reshape its output. A `prototype` leaves out the items marked `mvp` and up and the `lint`, `fmt`, and `check` targets. The `lint-python`, `lint-rust`, `lint-go`, and `lint-typescript` skills take their configs from here.
 
 ## Layout
 
@@ -243,7 +243,7 @@ clean: ## Remove build output
 - CI setup step: `actions/setup-node` with `node-version-file: package.json`.
 - Optional `audit` script: `"audit": "npm audit --omit=dev"`.
 
-`tsconfig.json` (`mvp` and up; the strict flags in `lint-typescript`, plus the options for code Node runs directly):
+`tsconfig.json` (`mvp` and up). `noEmit`, `allowImportingTsExtensions`, and `erasableSyntaxOnly` are for code Node runs directly; leave them out of projects that emit JavaScript or rely on enums or parameter properties:
 
 ```json
 {

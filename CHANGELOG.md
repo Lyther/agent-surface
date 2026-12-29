@@ -51,6 +51,7 @@ Notable changes to agent-surface and its first-party MCP services. Format: [Keep
 
 ### Changed
 
+- **One copy of the lint configs** (`commands/boot-new/references/software.md`, `mcps/grimoire/skills/lint-{go,python,rust,typescript}/`) - The four lint skills repeated the `golangci-lint`, Ruff, Clippy and `tsconfig` baselines of `/boot-new`. They now point to its `references/software.md`, which `--category development` installs, and keep only advice that is not there.
 - **Rules: report a wrong design** (`rules/hitl.md`) - When the design looks wrong, or fixes keep landing on code the last fix changed, the agent now stops and tells the user before patching further.
 - **Review blockers name who hits them** (`skills/qa-review/`, `subagents/reviewer.md`) - A `qa-review` 🔴 now also has to say which user, workload or realistic attacker hits it in ordinary use; a finding nobody hits is capped at 🔵, as are constructed edge cases, validators of validators and production-grade demands on a simple project. Findings state what must hold and the failing input instead of a suggested fix. When fixes keep landing on code the last fix changed, the review stops and reports the design.
 - **`verifier` merged into `reviewer`** (`subagents/`, `rules/task.md`) - The `reviewer` subagent now also checks a completion claim by running it, so the separate `verifier` is gone. `--category development` ships five roles, three on Droid, and its next install removes the managed `verifier` file.
