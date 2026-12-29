@@ -6,7 +6,7 @@
 // apart. npm's console entry point is a batch shim on Windows, which Node refuses to spawn
 // directly, so every command goes through the launcher's own cmd.exe routing.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { launchSpec } from "./mcp-env-launch.mjs";
 import { whichSync } from "./prerequisites.mjs";
@@ -45,6 +45,30 @@ const STAGED_DIST = "dist.next";
 const RETIRED_DIST = "dist.prev";
 const STAGED_NPM = ".npm-stage";
 const RETIRED_MODULES = "node_modules.prev";
+// What a build and the package's own tests write beside the sources.
+const BUILD_OUTPUT = new Set(["dist", "dist-test", "node_modules", STAGED_DIST, RETIRED_DIST, STAGED_NPM, RETIRED_MODULES]);
+
+// The newest date in a file or folder tree. A folder's own date counts: removing a file changes nothing
+// else. Links inside are not followed, as in Grimoire's indexer, because one can lead back up the tree.
+function newestChange(target) {
+  const info = statSync(target, { throwIfNoEntry: false });
+  if (!info?.isDirectory()) return info?.mtimeMs ?? 0;
+  const entries = readdirSync(target, { withFileTypes: true }).filter((entry) => !entry.isSymbolicLink());
+  return Math.max(info.mtimeMs, ...entries.map((entry) => newestChange(path.join(target, entry.name))));
+}
+
+/**
+ * Whether the package, or one of the paths its build `alsoReads`, changed after the build that `launcher`
+ * runs. The launcher is written last, so its date is that of the last finished build. One that runs
+ * another checkout's build is never outdated: an install from a worktree must not take over the servers
+ * in use. The paths are compared without case, because Windows shells spell a drive letter both ways.
+ */
+export function isBuildOutdated(packageDir, launcher, alsoReads) {
+  if (!readFileSync(launcher, "utf8").toLowerCase().includes((packageDir + path.sep).toLowerCase())) return false;
+  const builtAt = statSync(launcher).mtimeMs;
+  const sources = readdirSync(packageDir).filter((name) => !BUILD_OUTPUT.has(name)).map((name) => path.join(packageDir, name));
+  return [...sources, ...alsoReads].some((source) => newestChange(source) > builtAt);
+}
 
 /**
  * `npm ci` when a lockfile is present (reproducible), `npm install` otherwise, staged inside

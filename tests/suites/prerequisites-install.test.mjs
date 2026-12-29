@@ -2,9 +2,10 @@
 // Prerequisites through the installer: which servers an install looks for, the launch command a host
 // config gets, and what a missing prerequisite does to the rest of the run.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { shimFileName } from "../../src/compiler/mcp-shims.mjs";
 import { mcpLaunchScriptCopy } from "../../src/compiler/merge.mjs";
 import { selectedMcpServiceEntries } from "../../src/compiler/targets.mjs";
 import { disposableCheckout, status, writeExecutable } from "../lib/helpers.mjs";
@@ -116,10 +117,10 @@ try {
     assert.deepEqual(readdirSync(home), [], "and no launch wrapper is left behind");
   }
 
-  // ---- a missing first-party server is built, and only then ----
+  // ---- a first-party server is built when it is missing or older than its sources ----
   // SUBSTITUTE_JUSTIFICATION
-  // - substitute: in a disposable checkout, mcps/{synapse,grimoire}/install.mjs write empty launchers;
-  //   Grimoire's exits 3 while HOME holds a file named fail
+  // - substitute: in a disposable checkout, mcps/{synapse,grimoire}/install.mjs only write their
+  //   launchers, and exit 3 while HOME holds a file named fail-<server>
   // - replaces: npm ci and tsc in both packages, and Grimoire's index build
   // - necessity: npm test runs offline
   // - real-option: the real CLI, registry, lookups and config merges run around them
@@ -133,33 +134,78 @@ try {
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { writeExecutable } from "../../tests/lib/helpers.mjs";
-if (${id === "grimoire"} && existsSync(path.join(os.homedir(), "fail"))) process.exit(3);
-for (const name of ${JSON.stringify(launchers)}) writeExecutable(path.join(os.homedir(), ".local", "bin"), name);
+import { writeShims } from "../../src/compiler/mcp-shims.mjs";
+if (existsSync(path.join(os.homedir(), "fail-${id}"))) process.exit(3);
+const entries = ${JSON.stringify(launchers)}.map((name) => [name, path.join(import.meta.dirname, "dist", "src", name + ".js")]);
+writeShims({ binDir: path.join(os.homedir(), ".local", "bin"), nodeBin: process.execPath, entries: Object.fromEntries(entries), override: "TEST_NODE" });
 `);
     }
     const { home, dest, install } = machine("first-party", checkout.status);
     const args = ["--target", "droid", "--category", "mcps"];
-    const builds = (result) => [...result.stdout.matchAll(/^mcp server (\S+): building it with mcps\/\1\/install\.mjs$/gm)].map((match) => match[1]);
+    const script = (id) => path.join("mcps", id, "install.mjs"); // with this platform's separators, as printed
+    const lines = (result, start) => result.stdout.split("\n").filter((line) => line.startsWith(start));
+    const builds = (result) => ["grimoire", "synapse"].filter((id) => lines(result, "mcp server").includes(`mcp server ${id}: building it with ${script(id)}`));
+    const notBuilt = (id) => [`mcp prerequisites unmet: ${id} is not wired (an entry it already has stays): ${script(id)} failed (exit 3)`];
 
     const preview = install(...args, "--dry-run");
     assert.equal(preview.status, 0, preview.stdout + preview.stderr);
-    for (const id of ["grimoire", "synapse"]) assert.match(preview.stdout, new RegExp(`^mcp server ${id}: not built yet; the install runs mcps/${id}/install\\.mjs first$`, "m"));
+    assert.deepEqual(lines(preview, "mcp server"), ["grimoire", "synapse"].map((id) => `mcp server ${id}: not built yet; the install runs ${script(id)} first`));
     assert.match(preview.stdout, /MCP \+= grimoire, synapse/);
     assert.deepEqual(readdirSync(home), [], "a dry run builds nothing");
 
-    writeFileSync(path.join(home, "fail"), "");
+    writeFileSync(path.join(home, "fail-grimoire"), "");
     const failed = install(...args);
     assert.equal(failed.status, 1, failed.stdout + failed.stderr);
     assert.deepEqual(builds(failed), ["grimoire", "synapse"]);
-    assert.match(failed.stdout, /^mcp prerequisites unmet: grimoire is not wired .*: mcps\/grimoire\/install\.mjs failed \(exit 3\)$/m);
+    assert.deepEqual(lines(failed, "mcp prerequisites"), notBuilt("grimoire"));
     assert.deepEqual(Object.keys(wiredServers(dest)), ["synapse"], "the other server is wired");
 
-    rmSync(path.join(home, "fail"));
+    rmSync(path.join(home, "fail-grimoire"));
     const retry = install(...args);
     assert.equal(retry.status, 0, retry.stdout + retry.stderr);
     assert.deepEqual(builds(retry), ["grimoire"], "what is already built is not built again");
     assert.deepEqual(Object.keys(wiredServers(dest)).sort(), ["grimoire", "synapse"]);
+
+    // An update changes Synapse's sources and removes a Grimoire skill. The hooks are still those of a
+    // version without the Stop entry. The old build would answer a Stop as if it were a tool call, so it
+    // must not get that entry.
+    const hooksPath = path.join(dest, ".factory", "hooks.json");
+    const hooks = () => JSON.parse(readFileSync(hooksPath, "utf8"));
+    const { Stop, ...olderHooks } = hooks();
+    assert.ok(Stop && olderHooks.PostToolUse);
+    writeFileSync(hooksPath, JSON.stringify(olderHooks));
+    const change = (...file) => appendFileSync(path.join(checkout.root, ...file), "\n");
+    change("mcps", "synapse", "src", "hook.ts");
+    rmSync(path.join(checkout.root, "mcps", "grimoire", "skills", "lint-go"), { recursive: true });
+    const outdated = install(...args, "--dry-run");
+    assert.equal(outdated.status, 0, outdated.stdout + outdated.stderr);
+    assert.deepEqual(lines(outdated, "mcp server"), ["grimoire", "synapse"].map((id) => `mcp server ${id}: older than its sources; the install runs ${script(id)} first`));
+    assert.match(outdated.stdout, /mcp\.json MCP unchanged$/m, "the plan keeps the launcher that is there");
+    writeFileSync(path.join(home, "fail-synapse"), "");
+    const notRebuilt = install(...args);
+    assert.equal(notRebuilt.status, 1, notRebuilt.stdout + notRebuilt.stderr);
+    assert.deepEqual(lines(notRebuilt, "mcp prerequisites"), notBuilt("synapse"));
+    assert.deepEqual(hooks(), olderHooks, "a build that could not be replaced gets no hook it does not understand");
+    assert.deepEqual(Object.keys(wiredServers(dest)).sort(), ["grimoire", "synapse"], "and its server stays wired");
+
+    // Grimoire's index also holds the external packs, which can arrive after the build. A link in one can
+    // lead back up the tree (a junction is what Windows creates without special rights).
+    rmSync(path.join(home, "fail-synapse"));
+    const pack = path.join(checkout.root, "external", "hack-skills");
+    writeFileSync(path.join(pack, "SKILL.md"), "");
+    symlinkSync(path.dirname(pack), path.join(pack, "up"), "junction");
+    assert.deepEqual(builds(install(...args)), ["grimoire", "synapse"]);
+    assert.deepEqual(hooks(), { ...olderHooks, Stop }, "the new build gets both hooks");
+    change("src", "registry", "optional-services.json"); // picks the packs' skills
+    mkdirSync(path.join(checkout.root, "mcps", "synapse", "dist-test")); // what the package's tests write
+    assert.deepEqual(builds(install(...args)), ["grimoire"], "Synapse's own sources did not change");
+
+    // An install from a worktree must not take over the servers in use.
+    const bridge = path.join(home, ".local", "bin", shimFileName("synapse-bridge"));
+    writeFileSync(bridge, readFileSync(bridge, "utf8").replaceAll(checkout.root, `${checkout.root}-other`));
+    utimesSync(bridge, 0, 0);
+    change("src", "compiler", "mcp-shims.mjs"); // writes the launchers of both
+    assert.deepEqual(builds(install(...args)), ["grimoire"], "another checkout's build is left alone");
 
     // Nothing is looked up or built for a host without MCP servers, or a selection without them.
     const none = machine("no-servers", checkout.status);

@@ -11,7 +11,7 @@ import process from "node:process";
 import { exportableCatalog, outputSourceKindError, requireKnownSourceKind } from "./check.mjs";
 import { osDocumentsDir } from "./documents.mjs";
 import { mergeKiloInstructionJsonc, parseJsoncResult, setJsoncRootProperty } from "./jsonc.mjs";
-import { run } from "./mcp-build.mjs";
+import { isBuildOutdated, run } from "./mcp-build.mjs";
 import { assertJsonPropertyType, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLauncherStub, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
 import { pinnedNodePath } from "./mcp-shims.mjs";
 import { planSynapseHook, SYNAPSE_HOOK_EVENTS } from "./synapse-hook.mjs";
@@ -112,7 +112,7 @@ export async function install(args) {
   // wired stays), no prerequisite is looked up or built, no hook follows and no launcher is written.
   // What the operator's HOME holds is never read or written.
   const selection = { scope, agentName, categoryFilter, fullProfile, optionalServices, noMcps };
-  const { launchWiring, unmet } = resolveServers(await serversToWire(selectedTargets, selection), dryRun);
+  const { launchWiring, unmet } = await resolveServers(await serversToWire(selectedTargets, selection), dryRun);
   const plans = await buildInstallPlans({ ...selection, selectedTargets, dest, launchWiring, excludeServices: new Set(unmet.keys()) });
 
   // A category-filtered install must do real work across the selection: one target without outputs
@@ -422,18 +422,30 @@ async function serversToWire(selectedTargets, selection) {
   return selectsMcps && selectedTargets.some(takesMcps) ? entries : [];
 }
 
-// Finds what each server launches. A first-party server that is missing is built by its own script;
-// a dry run only says so. Any other missing prerequisite is the operator's to install: `unmet` names
-// it, and the caller leaves that one server out.
-function resolveServers(entries, dryRun) {
+// What the build of a first-party server reads outside its package: the launchers' template and, for
+// Grimoire's index, the external packs that the registry lists for it.
+function sourcesOutsidePackage(id, services) {
+  const packs = Object.values(services).filter((service) => service.served_by?.includes(id) && !service.first_party);
+  const indexed = packs.length > 0 ? ["src/registry/optional-services.json", ...packs.map((pack) => pack.path)] : [];
+  return ["src/compiler/mcp-shims.mjs", ...indexed].map((source) => path.join(root, source));
+}
+
+// Finds what each server launches. A first-party server that is missing, or older than its sources, is
+// built by its own script; a dry run only says so. Any other missing prerequisite is the operator's to
+// install. `unmet` names each server without what it needs, and the caller leaves that one out: a server
+// that could not be rebuilt keeps the entries and hooks its old build understands.
+async function resolveServers(entries, dryRun) {
+  const { services } = await readOptionalServices();
   const launchWiring = {};
   const unmet = new Map();
   for (const [id, service] of entries) {
     let launch = checkPrerequisites(service);
-    if (service.first_party && launch.missing.length > 0) {
+    const missing = launch.missing.length > 0;
+    if (service.first_party && (missing || isBuildOutdated(path.join(root, "mcps", id), launch.command, sourcesOutsidePackage(id, services)))) {
       const script = path.join(root, "mcps", id, "install.mjs");
       if (dryRun) {
-        console.log(`mcp server ${id}: not built yet; the install runs ${relative(script)} first`);
+        console.log(`mcp server ${id}: ${missing ? "not built yet" : "older than its sources"}; the install runs ${relative(script)} first`);
+        if (!missing) launchWiring[id] = launch;
         continue;
       }
       console.log(`mcp server ${id}: building it with ${relative(script)}`);

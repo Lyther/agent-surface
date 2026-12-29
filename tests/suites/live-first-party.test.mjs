@@ -9,8 +9,9 @@
 //      corpus including near-duplicates and a non-match
 //   4. REPEAT: install again; both servers are there, so neither is rebuilt and the generated config is
 //      byte-identical
-//   5. LIFECYCLE: reinstall while a synapse session is open — the case Windows makes distinct,
-//      since a running process there can hold the files an install rewrites — then start again
+//   5. LIFECYCLE: install after synapse's sources changed, while a synapse session is open — the case
+//      Windows makes distinct, since a running process there can hold the files an install rewrites —
+//      then start again
 //
 // Everything runs in a disposable home.
 //
@@ -18,7 +19,7 @@
 // this skips, so the default suite stays hermetic and offline.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -214,14 +215,13 @@ if (enabled) {
     assert.deepEqual(builds(second), [], "an installed server is not rebuilt");
     assert.equal(readFileSync(configPath, "utf8"), before, "the generated config is byte-identical on re-run");
 
-    // ---- phase 5: reinstall while a synapse session is open --------------------------------
+    // ---- phase 5: update while a synapse session is open -----------------------------------
     // The interesting platform is Windows, where a running process can hold the very files an
     // install rewrites. The session stays open across the rebuild and must keep answering, and a
-    // new session must start from the rebuilt files.
+    // new session must start from the rebuilt files. A pull leaves a changed file with a new date.
+    utimesSync(path.join(root, "mcps", "synapse", "src", "hook.ts"), new Date(), new Date());
     await useServer(servers.synapse, async ({ call }) => {
-      const third = spawnSync(process.execPath, [path.join(root, "mcps", "synapse", "install.mjs")], { encoding: "utf8", env: installEnv });
-      console.log(third.stdout.split("\n").slice(-6).join("\n"));
-      assert.equal(third.status, 0, `reinstall with a session open failed: ${third.stderr}`);
+      assert.deepEqual(builds(install("update with a session open")), ["synapse"], "only the server whose sources changed is rebuilt");
       const still = await callTool(call, "memory_recall", { query: "disposable record", tags: ["agent-surface-acceptance"], mode: "full" });
       assert.ok(JSON.stringify(still).includes(fact), "the open session still answers after the rebuild");
     });
