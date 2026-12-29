@@ -3,7 +3,7 @@
 // and MCP/Kilo config merges) into a host root. Both drive the shared producer
 // engine in targets.mjs; neither owns rendering or validation.
 import { randomUUID } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, realpath, rename, rmdir, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, readFile, realpath, rename, rmdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -525,7 +525,11 @@ async function replaceLauncherFile(target, content, mode) {
 // private, and a linked one stays a link, as dotfile managers keep settings: what it points to is replaced.
 async function writeInstalled(target, content) {
   await mkdir(path.dirname(target), { recursive: true });
-  if (!(await exists(target))) return replaceFile(target, content);
+  if (!(await exists(target))) {
+    // A rename would replace a link whose file is missing; a plain write creates the file it leads to.
+    const link = await lstat(target).catch(() => null);
+    return link ? writeFile(target, content) : replaceFile(target, content);
+  }
   const file = await realpath(target);
   await replaceFile(file, content, (await stat(file)).mode & 0o777);
 }

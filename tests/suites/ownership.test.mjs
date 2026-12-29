@@ -549,6 +549,24 @@ try {
     assert.ok(Object.hasOwn(mcpServers, "mine") && Object.hasOwn(mcpServers, "synapse"), "the merge lands in the file it points to");
     assert.equal(statSync(settings).mode & 0o777, 0o600, "which keeps its mode");
 
+    // So does a link to a file that isn't there yet: the file is created where the link points. Without
+    // its folder, as with dotfiles that aren't mounted yet, the install fails and leaves the link alone.
+    const kilo = path.join(inner, "kilo.jsonc");
+    const linkKilo = (file) => {
+      rmSync(kilo, { force: true });
+      symlinkSync(file, kilo);
+      const result = project(inner, "kilo", ["--category", "mcps"]);
+      assert.ok(lstatSync(kilo).isSymbolicLink(), `a link to a missing file stays a link: ${result.out}`);
+      return result;
+    };
+    const created = linkKilo(path.join(dotfiles, "kilo.jsonc"));
+    assert.equal(created.code, 0, created.out);
+    assert.ok(Object.hasOwn(JSON.parse(read(dotfiles, "kilo.jsonc")).mcp, "synapse"), "the merge lands in the new file");
+    const unmounted = linkKilo(path.join(scratch, "not-mounted", "kilo.jsonc"));
+    assert.equal(unmounted.code, 1, unmounted.out);
+    assert.match(unmounted.out, /install interrupted: kilo: ENOENT.*kilo\.jsonc/);
+    assert.ok(!existsSync(path.join(scratch, "not-mounted")), "no folder is made up for it");
+
     // HOME itself is a link, and a user-scope install merges MCP config under it.
     const linkedHome = path.join(scratch, "linked-home");
     symlinkSync(home, linkedHome, "dir");
