@@ -42,15 +42,16 @@ test("rowToHit keeps full untruncated description; rowToFull carries bodyBytes a
   const long = "x".repeat(320);
   const body = "Body with UTF-8: 中文🚀";
   const row: SkillRow = {
-    id: "p:n", pack: "p", name: "n", description: long, body,
+    id: "p:n", pack: "p", name: "n", description: long, body, type: "tool",
     category: "other", category_source: "derived",
   };
   const hit = rowToHit(row);
-  assert.deepEqual(hit, { id: "p:n", description: long });
+  assert.deepEqual(hit, { id: "p:n", description: long, type: "tool" });
   const full = rowToFull(row, [{ path: "references/a.md", size: 3 }]);
   assert.equal(full.body, body);
   assert.equal(full.bodyBytes, Buffer.byteLength(body, "utf8"));
   assert.equal(full.categorySource, "derived");
+  assert.equal(full.type, "tool");
   assert.equal(full.files[0]!.path, "references/a.md");
 });
 

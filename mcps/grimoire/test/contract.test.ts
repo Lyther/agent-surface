@@ -8,7 +8,7 @@ import {
 import { decId, extId } from "../src/model.js";
 
 test("public contract version is pinned", () => {
-  assert.equal(CONTRACT_VERSION, "2.1.0");
+  assert.equal(CONTRACT_VERSION, "2.2.0");
 });
 
 test("id codec round-trips across packs and splits on the first colon", () => {

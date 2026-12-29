@@ -61,7 +61,7 @@ To install every asset category with only Synapse and Grimoire wired, run a base
 - [Targets and host quirks](docs/targets.md)
 - [Architecture and ownership model](docs/architecture.md)
 - [Synapse MCP](mcps/synapse/README.md) (local shared memory, advisory locks, `PostToolUse` hook)
-- [Grimoire MCP](mcps/grimoire/README.md) (read-only FTS5 skill catalog)
+- [Grimoire MCP](mcps/grimoire/README.md) (read-only FTS5 catalog of skills, MCP lists, and tool lists)
 - [REA setup runbook](docs/runbooks/rea.md)
 - [Evaluation lab](evals/README.md)
 - [Contributing and test setup](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)

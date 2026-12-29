@@ -145,6 +145,57 @@ test("pack and category filters work on grimoire_search over MCP", async () => {
   }
 });
 
+test("catalog type filters browse, search, exact names and companion hits independently of category", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "grimoire-types-"));
+  const out = join(dir, "idx");
+  try {
+    for (const [name, type] of [
+      ["dev-guide", undefined], ["dev-editors", "tool"], ["dev-design", "tool"], ["dev-docs", "mcp"],
+    ] as const) {
+      const location = join(dir, "skills", name);
+      mkdirSync(location, { recursive: true });
+      const meta = type ? `metadata:\n  grimoire-type: ${type}\n` : "";
+      writeFileSync(join(location, "SKILL.md"), `---\nname: ${name}\ndescription: Shared\n${meta}---\nBody\n`);
+      writeFileSync(join(location, "list.md"), "# Typesetting\n");
+    }
+    const built = buildIndex({ packs: [{ serviceId: "alpha", path: dir }], outDir: out });
+    assert.deepEqual(built.typeCounts, { skill: 1, mcp: 1, tool: 2 });
+    const { client, cleanup } = await connect(out);
+    try {
+      const search = async (args: Record<string, unknown>) => {
+        const reply = await client.callTool({ name: "grimoire_search", arguments: args });
+        assert.equal(reply.isError, undefined);
+        return reply.structuredContent;
+      };
+      const hit = (name: string, type: string) => ({ id: `alpha:${name}`, description: "Shared", type });
+      const skill = hit("dev-guide", "skill");
+      const mcp = hit("dev-docs", "mcp");
+      const design = hit("dev-design", "tool");
+      const editors = hit("dev-editors", "tool");
+      assert.deepEqual(await search({}), { status: "ok", hits: [design, mcp, editors, skill] });
+      assert.deepEqual(await search({ type: "skill" }), { status: "ok", hits: [skill] });
+      assert.deepEqual(await search({ query: "shared", type: "mcp", k: 1 }), { status: "ok", hits: [mcp] });
+      assert.deepEqual(await search({ query: "typesetting", pack: "alpha", type: "tool" }),
+        { status: "ok", hits: [design, editors] });
+      assert.deepEqual(await search({ query: "dev-guide", type: "tool" }), { status: "ok", hits: [] });
+      assert.deepEqual(await search({ query: "dev-docs", type: "mcp", pack: "absent" }), { status: "ok", hits: [] });
+      const filters = { category: "dev", type: "tool", pack: "alpha", k: 1 };
+      const first = await search(filters);
+      assert.ok(first && typeof first === "object" && "hits" in first && "nextCursor" in first);
+      assert.deepEqual(first.hits, [design]);
+      assert.equal(typeof first.nextCursor, "string");
+      assert.deepEqual(await search({ ...filters, cursor: first.nextCursor }), { status: "ok", hits: [editors] });
+      const full = await client.callTool({ name: "grimoire_get", arguments: { id: mcp.id } });
+      const data = full.structuredContent;
+      assert.ok(data && typeof data === "object" && "skill" in data);
+      const entry = data.skill;
+      assert.ok(entry && typeof entry === "object" && "type" in entry && "category" in entry);
+      assert.equal(entry.type, "mcp");
+      assert.equal(entry.category, "dev");
+    } finally { await cleanup(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("schema-invalid args fail with an isError validation result before the handler runs", async () => {
   const { client, cleanup } = await connect();
   try {
@@ -159,6 +210,7 @@ test("schema-invalid args fail with an isError validation result before the hand
     // Strict schemas reject unknown/misspelled fields through the registered MCP server.
     for (const [name, args] of [
       ["grimoire_search", { q: "cobalt" }],
+      ["grimoire_search", { type: "unknown" }],
       ["grimoire_get", { id: COBALT, offSet: 0 }],
       ["grimoire_get", { id: COBALT, fileOffset: 0 }],
       ["grimoire_get", { id: COBALT, pack: "none" }],

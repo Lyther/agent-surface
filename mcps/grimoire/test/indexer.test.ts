@@ -10,6 +10,20 @@ import { buildIndex, parseFrontmatter, resolveSkillsRel } from "../src/indexer.j
 import { Store } from "../src/store.js";
 import { FIXTURE_PACK, setupIndex } from "./helpers.js";
 
+test("invalid catalog metadata cannot replace a working index", () => {
+  const { dir, store, cleanup } = setupIndex();
+  try {
+    const location = join(dir, "skills", "catalog");
+    mkdirSync(location, { recursive: true });
+    for (const value of ["unknown", "null", "[mcp, tool]"]) {
+      writeFileSync(join(location, "SKILL.md"), `---\nname: catalog\nmetadata:\n  grimoire-type: ${value}\n---\nBody\n`);
+      assert.throws(() => buildIndex({ packs: [{ serviceId: "broken", path: dir }], outDir: dir }),
+        /broken:catalog.*grimoire-type/);
+      assert.deepEqual(store.indexedPacks(), ["fixture"]);
+    }
+  } finally { cleanup(); }
+});
+
 test("resolveSkillsRel rejects absolute and traversal paths", () => {
   assert.equal(resolveSkillsRel(undefined), "skills");
   assert.equal(resolveSkillsRel("."), ".");
