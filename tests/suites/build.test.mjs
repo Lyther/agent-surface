@@ -4,9 +4,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { readCommands } from "../../src/compiler/commands.mjs";
+import { readCommands, readSkills } from "../../src/compiler/procedures.mjs";
 import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
-import { readSkills } from "../../src/compiler/skills.mjs";
 import { subagentOutputs } from "../../src/compiler/source-primitives.mjs";
 import { codexOpenAiAgentPolicyOutput, targetProducers, targets } from "../../src/compiler/targets.mjs";
 import {

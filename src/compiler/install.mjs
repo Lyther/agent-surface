@@ -18,8 +18,8 @@ import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
 import { checkPrerequisites } from "./prerequisites.mjs";
 import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
-import { antigravityCliStagedPlugin } from "./roots.mjs";
-import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
+import { antigravityCliStagedPlugin, outputRootFor } from "./roots.mjs";
+import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
 import { argValue, exists, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, readFileIfExists, removeTree, splitArgValues, uniqueStrings } from "./util.mjs";
 
 export async function build(args) {

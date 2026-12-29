@@ -3,11 +3,10 @@
 import path from "node:path";
 import process from "node:process";
 import { check, checkCommands, checkGenerated, checkRules, checkSkills, commandPhases, exportableCatalog, exportableCommands } from "./compiler/check.mjs";
-import { commandPhaseFromName, readCommands } from "./compiler/commands.mjs";
 import { directDirectories, files } from "./compiler/fs-tree.mjs";
 import { build, install } from "./compiler/install.mjs";
+import { readCommands, readSkills } from "./compiler/procedures.mjs";
 import { readOptionalServices, root } from "./compiler/registry.mjs";
-import { readSkills } from "./compiler/skills.mjs";
 import { checkIgnores, checkSubagents } from "./compiler/source-primitives.mjs";
 import { skillRelativeOutput, targets } from "./compiler/targets.mjs";
 import { argValue, fail, hasSwitch, helpRequested, rejectUnknownArgs } from "./compiler/util.mjs";
@@ -151,8 +150,7 @@ async function commandsList(args) {
 
   console.log(`commands: ${registry.count}${phase ? ` (phase: ${phase})` : ""}`);
   for (const command of registry.commands) {
-    const aliases = command.aliases.length > 0 ? ` aliases=${command.aliases.join(",")}` : "";
-    console.log(`${command.name} phase=${command.phase} source=${command.source}${aliases}`);
+    console.log(`${command.name} phase=${command.phase} source=${command.source}`);
   }
 }
 
@@ -162,7 +160,7 @@ async function skillsList(args) {
   if (phase && !commandPhases.has(phase)) fail(`unsupported skill phase: ${phase}`);
 
   let { skills } = await exportableCatalog();
-  if (phase) skills = skills.filter((skill) => commandPhaseFromName(skill.name) === phase);
+  if (phase) skills = skills.filter((skill) => skillPhase(skill.name) === phase);
   const registry = {
     count: skills.length,
     skills: skills.map((skill) => skillRegistryEntry(skill)),
@@ -190,11 +188,10 @@ function commandRegistryEntry(command) {
   return {
     name: command.metadata.name,
     source: command.relativePath,
-    aliases: command.metadata.aliases,
     phase: command.metadata.phase,
     description: command.metadata.description,
     model_invocation: false,
-    metadata_source: command.hasFrontmatter ? "frontmatter" : "inferred",
+    metadata_source: "frontmatter",
     lazy_body: {
       type: "file",
       path: command.relativePath,
@@ -208,11 +205,17 @@ function commandRegistryEntry(command) {
   };
 }
 
+// A command declares its phase; a skill's follows from the prefix of its name.
+function skillPhase(name) {
+  const phases = { arch: "decide", boot: "observe", dev: "build", lint: "verify", ops: "improve", qa: "review", ship: "ship", verify: "verify" };
+  return phases[name.split("-")[0]] ?? "misc";
+}
+
 function skillRegistryEntry(skill) {
   return {
     name: skill.metadata.name,
     source: skill.relativePath,
-    phase: commandPhaseFromName(skill.name),
+    phase: skillPhase(skill.name),
     description: skill.metadata.description,
     model_invocation: true,
     metadata_source: "frontmatter",

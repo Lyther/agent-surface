@@ -2,8 +2,7 @@
 // Every skill and command on disk, private overlays included, reaches every target.
 import assert from "node:assert/strict";
 import path from "node:path";
-import { readCommands } from "../../src/compiler/commands.mjs";
-import { readSkills } from "../../src/compiler/skills.mjs";
+import { readCommands, readSkills } from "../../src/compiler/procedures.mjs";
 import { targetOutputs, targets } from "../../src/compiler/targets.mjs";
 
 const catalog = { commands: await readCommands(), skills: await readSkills() };

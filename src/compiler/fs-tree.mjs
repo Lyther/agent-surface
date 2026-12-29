@@ -12,7 +12,7 @@ export async function files(dir, extensions) {
   return filesUnder(base, extensions);
 }
 
-export const SKIPPED_TREE_DIRS = new Set([".git", "dist", "node_modules", ".agent-surface"]);
+const SKIPPED_TREE_DIRS = new Set([".git", "dist", "node_modules", ".agent-surface"]);
 
 export async function filesUnder(base, extensions) {
   const out = [];

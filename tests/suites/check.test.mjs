@@ -20,8 +20,7 @@ import { checkSkillMetadata, checkStoredNotices, validateGeneratedTarget } from 
 import { STORED_NOTICES } from "../../src/compiler/notices.mjs";
 import { gitIgnoredPaths } from "../../src/compiler/proc.mjs";
 import { grokBuildLayout, kiloConfigPath, traeRuleFolder, vsCodeUserRoot } from "../../src/compiler/roots.mjs";
-import { readRules } from "../../src/compiler/source-primitives.mjs";
-import { parseSkill } from "../../src/compiler/skills.mjs";
+import { parseSource, readRules } from "../../src/compiler/source-primitives.mjs";
 import { antigravityCliStaticOutputs, targets } from "../../src/compiler/targets.mjs";
 import {
   disposableCheckout,
@@ -47,19 +46,19 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
 // Antigravity CLI loads only the first 24,000 bytes of a skill body, so a canonical skill past it fails
 // the check. The limit counts UTF-8 bytes: 12,001 two-byte characters are over it.
 // SUBSTITUTE_JUSTIFICATION
-// - substitute: an in-memory skill text parsed by the real skill parser
+// - substitute: an in-memory skill text parsed by the real source parser
 // - replaces: an oversized SKILL.md in the checkout, which the check itself forbids
 // - necessity: boundary sizes need exact bodies that no canonical skill can hold
-// - real-option: the real parseSkill and checkSkillMetadata run unchanged; only the input is constructed
+// - real-option: the real parseSource and checkSkillMetadata run unchanged; only the input is constructed
 // - proof-limit: proves the check's arithmetic, not how much Antigravity CLI loads
 // - real-proof: Antigravity CLI 1.4.2 `plugin validate --json`, recorded in docs/targets.md
 {
-  const bodyErrors = (body) => {
+  const skillErrors = (text) => {
     const errors = [];
-    const skill = parseSkill(path.join(root, "skills", "big", "SKILL.md"), `---\nname: big\ndescription: "Big."\n---\n${body}`);
-    checkSkillMetadata([skill], errors);
+    checkSkillMetadata([parseSource(path.join(root, "skills", "big", "SKILL.md"), text)], errors);
     return errors;
   };
+  const bodyErrors = (body) => skillErrors(`---\nname: big\ndescription: "Big."\n---\n${body}`);
   assert.deepEqual(bodyErrors("a".repeat(24000)), [], "a body exactly at the limit passes");
   assert.deepEqual(bodyErrors("a".repeat(24001)), [
     `${path.join("skills", "big", "SKILL.md")}: body is 24001 bytes; Antigravity CLI loads only the first 24000, so move detail into references/`,
@@ -75,6 +74,8 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
     [],
     "valid four-backtick fence containing a single literal three-backtick line passes metadata validation",
   );
+  assert.match(skillErrors("# Big\n").join("\n"), /frontmatter missing or not closed/);
+  assert.match(skillErrors("---\nname: big\ndescription: Use when: always.\n---\n").join("\n"), /frontmatter is not valid YAML: /);
 
   // D12 + F025 + F016: kiloConfigPath accepts string or context; antigravity-cli README omits volatile skill counts;
   // validateGeneratedTarget normalizes Windows backslash provenance separators.

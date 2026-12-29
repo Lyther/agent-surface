@@ -9,6 +9,7 @@ import path from "node:path";
 import { directDirectories, filesUnder } from "./fs-tree.mjs";
 import { mcpLauncherInvocation, optionalServiceMcpServers, renderMcpConfig } from "./merge.mjs";
 import { normalizeExternalSkillFile } from "./postprocess.mjs";
+import { SKILL_RESOURCE_EXTENSIONS } from "./procedures.mjs";
 import { assetCategoryAllowed, assetCategoryFor, readAssetCategories, readOptionalServices, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { firstHeading, foldedBlockScalar, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderCodexSubagent, renderCursorSubagent, renderInstructionDocument, renderKiloRuleDocument, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderOpenCodeSubagent, renderVsCodeInstructionDocument } from "./render.mjs";
 import {
@@ -19,12 +20,11 @@ import {
   deepagentsSubagentOutputName, droidInstructionPath, gooseMcpPath, grokBuildLayout,
   installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode,
   installRootUserOrProject, installRootVsCode, kiloConfigPath, kiloLayout, kimiCodeLayout,
-  kiroLayout, opencodeLayout, piLayout, poolLayout, qoderLayout, qwenCodeLayout,
+  kiroLayout, opencodeLayout, outputRootFor, piLayout, poolLayout, qoderLayout, qwenCodeLayout,
   sharedAgentSkillRoot, traeCliConfigPath, traeCnLayout, traeMcpPath, traeRuleFolder,
   traeRuleRoot, vsCodeUserRoot, zedInstructionPath, zedMcpPath,
 } from "./roots.mjs";
-import { SKILL_RESOURCE_EXTENSIONS, parseSkill } from "./skills.mjs";
-import { ignoreOutputs, readRules, subagentOutputs } from "./source-primitives.mjs";
+import { ignoreOutputs, parseSource, readRules, subagentOutputs } from "./source-primitives.mjs";
 import { SYNAPSE_ROUTING_ENV } from "./synapse-hook.mjs";
 import { exists, expandHome, fail, isPathInside, isSafeRelativePath } from "./util.mjs";
 
@@ -663,7 +663,7 @@ export async function externalSkillOutputs(adapter, context) {
       const skillMdEntry = skillFiles.find(([, relativeFile]) => relativeFile.replaceAll("\\", "/") === "SKILL.md");
       if (skillMdEntry) {
         const raw = await readFile(skillMdEntry[0], "utf8");
-        const parsed = parseSkill(skillMdEntry[0], raw.startsWith("\uFEFF") ? raw.slice(1) : raw);
+        const parsed = parseSource(skillMdEntry[0], raw.startsWith("\uFEFF") ? raw.slice(1) : raw);
         const policyOut = codexOpenAiAgentPolicyOutput(
           { ...parsed, relativePath: relative(skillMdEntry[0]), name: skillName },
           outputRoot,
@@ -886,10 +886,6 @@ export async function expandSkillRoot(item) {
 export function safeExternalPath(item) {
   if (!isSafeRelativePath(item) || !item.startsWith("external/")) fail(`unsafe external skill root: ${item}`);
   return path.join(root, item);
-}
-
-export function outputRootFor(value, context) {
-  return typeof value === "function" ? value(context) : value;
 }
 
 // The directories a target writes skills, commands and subagents into. A prune removes emptied

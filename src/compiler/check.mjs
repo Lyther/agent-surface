@@ -6,33 +6,22 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { localCommandOverlays, readCommands } from "./commands.mjs";
 import { files } from "./fs-tree.mjs";
 import { STORED_NOTICES } from "./notices.mjs";
 import { gitStagedGitlinkMap, gitSubmoduleStatusMap } from "./proc.mjs";
+import { localOverlays, readCommands, readPackSkills, readSkills } from "./procedures.mjs";
 import { readAssetCategories, readOptionalServices, readSourceKinds, root } from "./registry.mjs";
 import { vsCodeUserRoot, zedInstructionPath } from "./roots.mjs";
-import { localSkillOverlays, readPackSkills, readSkills } from "./skills.mjs";
 import { ignoreValidationErrors, readRules, readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
 import { ruleFileName, sourceKindPolicy, targetOutputs, targets } from "./targets.mjs";
 import { argValue, exists, fail, isSafeTargetName, readFileIfExists } from "./util.mjs";
 
-export const commandMetadataFields = new Set(["name", "aliases", "phase", "description"]);
+export const commandMetadataFields = new Set(["name", "phase", "description"]);
 export const skillMetadataFields = new Set(["name", "description", "license", "compatibility", "metadata", "allowed-tools"]);
 
 export const commandPrefixes = new Set(["arch", "boot", "dev", "lint", "ops", "qa", "ship", "verify"]);
 
 export const commandPhases = new Set(["observe", "decide", "build", "verify", "review", "ship", "improve", "bootstrap", "misc"]);
-
-export { localCommandOverlays, localSkillOverlays };
-
-export function isLocalCommandOverlayName(id) {
-  return localCommandOverlays.has(`commands/${id}.md`) || localCommandOverlays.has(`commands/${id}/SKILL.md`);
-}
-
-export function isLocalSkillOverlayName(id) {
-  return localSkillOverlays.has(`skills/${id}/SKILL.md`);
-}
 
 export const outOfScopeTargets = new Set([
   "antigravity",
@@ -104,7 +93,7 @@ export async function check() {
   await checkExternalServicePins(errors);
   await checkServedBy(errors);
   errors.push(...await subagentValidationErrors());
-  errors.push(...await ignoreValidationErrors(targets));
+  errors.push(...await ignoreValidationErrors());
   const packSkills = await readPackSkills();
   const packOnlyNames = new Set(packSkills.map((skill) => skill.name));
   checkCommandMetadata(commands, errors);
@@ -158,10 +147,8 @@ async function checkAssetCategories(commands, skills, errors) {
         const previous = owners.get(key);
         if (previous) errors.push(`asset ${key} belongs to both ${previous} and ${categoryName}`);
         owners.set(key, categoryName);
-        const declaredLocalPrivate = categoryName === "private"
-          && ((kind === "commands" && isLocalCommandOverlayName(id))
-            || (kind === "skills" && isLocalSkillOverlayName(id)));
-        if (!known.has(id) && !declaredLocalPrivate) {
+        // A clone without the operator's private files still knows their names.
+        if (!known.has(id) && !(categoryName === "private" && localOverlays.has(`${kind}/${id}`))) {
           errors.push(`${categoryName} asset category references unknown ${kind.slice(0, -1)}: ${id}`);
         }
       }
@@ -215,7 +202,6 @@ export function checkCommandMetadata(commands, errors) {
   const names = new Set();
   for (const command of commands) {
     for (const error of command.frontmatterErrors) errors.push(`${command.relativePath}: ${error}`);
-    if (!command.hasFrontmatter) errors.push(`${command.relativePath}: command frontmatter missing`);
     if (names.has(command.metadata.name)) errors.push(`duplicate command metadata name: ${command.metadata.name}`);
     names.add(command.metadata.name);
     for (const field of Object.keys(command.metadata)) {
@@ -224,14 +210,8 @@ export function checkCommandMetadata(commands, errors) {
     if (typeof command.metadata.name !== "string") errors.push(`${command.relativePath}: name must be a string`);
     if (command.metadata.name !== command.name) errors.push(`${command.relativePath}: metadata name must match filename`);
     if (!isSafeTargetName(command.metadata.name)) errors.push(`${command.relativePath}: unsafe metadata name`);
-    if (!Array.isArray(command.metadata.aliases)) errors.push(`${command.relativePath}: aliases must be an array`);
     if (!commandPhases.has(command.metadata.phase)) errors.push(`${command.relativePath}: unsupported phase: ${command.metadata.phase}`);
-    if (command.metadata.description !== null && typeof command.metadata.description !== "string") {
-      errors.push(`${command.relativePath}: description must be a string`);
-    }
-    for (const alias of command.metadata.aliases ?? []) {
-      if (!isSafeTargetName(alias)) errors.push(`${command.relativePath}: unsafe alias: ${alias}`);
-    }
+    if (typeof command.metadata.description !== "string") errors.push(`${command.relativePath}: description must be a string`);
   }
 }
 
@@ -244,7 +224,6 @@ export function checkSkillMetadata(skills, errors) {
   const names = new Set();
   for (const skill of skills) {
     for (const error of skill.frontmatterErrors) errors.push(`${skill.relativePath}: ${error}`);
-    if (!skill.hasFrontmatter) errors.push(`${skill.relativePath}: skill frontmatter missing`);
     if (names.has(skill.metadata.name)) errors.push(`duplicate skill metadata name: ${skill.metadata.name}`);
     names.add(skill.metadata.name);
     for (const field of Object.keys(skill.metadata)) {
@@ -283,7 +262,6 @@ export async function checkCommands(_args) {
 
   console.log("commands:");
   console.log(`  files: ${commands.length}`);
-  console.log(`  explicit_metadata: ${commands.filter((command) => command.hasFrontmatter).length}`);
   console.log(`  metadata: ${metadataErrors.length > 0 ? "failed" : "ok"}`);
   console.log(`  references: ${referenceErrors.length > 0 ? "failed" : "ok"}`);
 
@@ -884,12 +862,11 @@ export function requireKnownSourceKind(output, sourceKindsConfig, errors) {
 
 export function collectCommandReferenceFindings(commands, errors, { packOnlyNames = new Set() } = {}) {
   const names = new Set(commands.map((command) => command.metadata.name));
-  const aliases = new Set(commands.flatMap((command) => command.metadata.aliases ?? []));
   const seen = new Set();
 
   for (const command of commands) {
     for (const reference of commandReferences(command.body)) {
-      if (!isCommandLikeReference(reference.name, names, aliases)) continue;
+      if (!isCommandLikeReference(reference.name, names)) continue;
       if (reference.raw.includes("/") && packOnlyNames.has(reference.name)) {
         const key = `${command.relativePath}:pack-slash:${reference.name}:${reference.line}`;
         if (seen.has(key)) continue;
@@ -897,24 +874,13 @@ export function collectCommandReferenceFindings(commands, errors, { packOnlyName
         errors.push(`${command.relativePath}:${reference.line}: Grimoire-only skill ${reference.name} must be retrieved via Grimoire, not invoked as ${reference.raw}`);
         continue;
       }
-      if (names.has(reference.name) || aliases.has(reference.name)) continue;
+      if (names.has(reference.name)) continue;
       const key = `${command.relativePath}:${reference.name}:${reference.line}`;
       if (seen.has(key)) continue;
       seen.add(key);
       errors.push(`${command.relativePath}:${reference.line}: unresolved command reference ${reference.raw}`);
     }
   }
-
-  const aliasOwners = new Map();
-  for (const command of commands) {
-    for (const alias of command.metadata.aliases ?? []) {
-      if (names.has(alias)) errors.push(`${command.relativePath}: alias collides with command name: ${alias}`);
-      const owner = aliasOwners.get(alias);
-      if (owner) errors.push(`${command.relativePath}: alias duplicates ${owner}: ${alias}`);
-      aliasOwners.set(alias, command.relativePath);
-    }
-  }
-
 }
 
 export function collectRuleReferenceFindings(rule, commandNames, errors, warnings, { packOnlyNames = new Set() } = {}) {
@@ -989,8 +955,8 @@ export function commandReferences(text) {
   return references;
 }
 
-export function isCommandLikeReference(name, names, aliases) {
-  if (names.has(name) || aliases.has(name)) return true;
+export function isCommandLikeReference(name, names) {
+  if (names.has(name)) return true;
   if (!name.includes("-")) return false;
   return commandPrefixes.has(name.split("-")[0]);
 }

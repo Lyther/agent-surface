@@ -1,9 +1,10 @@
 import Ajv2020 from "ajv/dist/2020.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { parseFrontmatterScalar } from "./commands.mjs";
+import { parse as parseYaml } from "yaml";
 import { files } from "./fs-tree.mjs";
 import { assetCategoryAllowed, assetCategoryFor, readAssetCategories, relative, root } from "./registry.mjs";
+import { outputRootFor } from "./roots.mjs";
 import { exists } from "./util.mjs";
 
 let ignoreSourceCache;
@@ -12,6 +13,32 @@ let subagentSchemaValidator;
 
 const subagentTargets = ["claude-code", "codex", "deepagents", "cline", "cursor", "droid", "kilo", "kimi-code", "qoder", "qwen-code", "kiro", "copilot", "trae", "antigravity-cli", "opencode", "grok-build"];
 const subagentNamePattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+// Splits a Markdown source into its YAML frontmatter and body: a skill, a command, a subagent or an
+// external pack's SKILL.md. A SKILL.md is named after its folder, any other file after itself.
+export function parseSource(file, text) {
+  const [head, frontmatter] = /^---\n([\s\S]*?)\n---\n\s*/.exec(text) ?? ["", null];
+  const frontmatterErrors = [];
+  let metadata = {};
+  if (frontmatter === null) {
+    frontmatterErrors.push("frontmatter missing or not closed");
+  } else {
+    try {
+      metadata = parseYaml(frontmatter) ?? {};
+    } catch (error) {
+      frontmatterErrors.push(`frontmatter is not valid YAML: ${error.message.split("\n", 1)[0]}`);
+    }
+  }
+  return {
+    file,
+    relativePath: relative(file),
+    name: path.basename(path.basename(file) === "SKILL.md" ? path.dirname(file) : file, ".md"),
+    text,
+    body: text.slice(head.length),
+    metadata,
+    frontmatterErrors,
+  };
+}
 
 // Rule sources: every rules/*.md file is plain Markdown that applies to every request, named by its
 // file name. Parsing only — reference validation + rendering live in the check/render layers.
@@ -25,7 +52,7 @@ export async function readRules() {
   return rules;
 }
 
-export async function ignoreValidationErrors(targets) {
+export async function ignoreValidationErrors() {
   const ignore = await readIgnores();
   const errors = [];
 
@@ -44,7 +71,7 @@ export async function checkIgnores(targets) {
     .filter(([, adapter]) => adapter.ignoreFilename)
     .map(([name]) => name)
     .sort();
-  const errors = await ignoreValidationErrors(targets);
+  const errors = await ignoreValidationErrors();
 
   console.log(`ignores: source ${ignore ? "ok" : "missing"}, emitters ${emitters.length} (${emitters.join(", ")})`);
   if (errors.length > 0) {
@@ -100,7 +127,7 @@ export async function subagentOutputs(adapter, context = {}) {
 
   const outputs = [];
   const categories = await readAssetCategories();
-  const outputRoot = resolveOutputRoot(adapter.subagentOutputRoot, context);
+  const outputRoot = outputRootFor(adapter.subagentOutputRoot, context);
   for (const subagent of subagents) {
     const assetCategory = assetCategoryFor(categories, "subagents", subagent.metadata.name);
     if (!assetCategoryAllowed(context, assetCategory)) continue;
@@ -117,10 +144,6 @@ export async function subagentOutputs(adapter, context = {}) {
   return outputs;
 }
 
-function resolveOutputRoot(outputRoot, context = {}) {
-  return typeof outputRoot === "function" ? outputRoot(context) : outputRoot;
-}
-
 async function readIgnores() {
   if (ignoreSourceCache !== undefined) return ignoreSourceCache;
   const file = path.join(root, "ignores", "default.ignore");
@@ -130,96 +153,9 @@ async function readIgnores() {
 
 export async function readSubagents() {
   if (subagentSourceCache !== undefined) return subagentSourceCache;
-  const sourceRoot = path.join(root, "subagents");
-  if (!(await exists(sourceRoot))) {
-    subagentSourceCache = [];
-    return subagentSourceCache;
-  }
-
   const sourceFiles = await files("subagents", [".md"]);
-  subagentSourceCache = await Promise.all(sourceFiles.map((file) => parseSubagent(file)));
+  subagentSourceCache = await Promise.all(sourceFiles.map(async (file) => parseSource(file, await readFile(file, "utf8"))));
   return subagentSourceCache;
-}
-
-async function parseSubagent(file) {
-  const text = await readFile(file, "utf8");
-  const relativePath = relative(file);
-  const metadata = {};
-  const errors = [];
-  let body = text;
-
-  if (!text.startsWith("---\n")) {
-    errors.push("frontmatter missing");
-  } else {
-    const end = text.indexOf("\n---\n", 4);
-    if (end === -1) {
-      errors.push("frontmatter not closed");
-    } else {
-      Object.assign(metadata, parseSubagentFrontmatter(text.slice(4, end), errors));
-      body = text.slice(end + 5).replace(/^\s+/, "");
-    }
-  }
-
-  return {
-    file,
-    relativePath,
-    name: path.basename(file, ".md"),
-    metadata,
-    body,
-    frontmatterErrors: errors.map((error) => `${relativePath}: ${error}`),
-  };
-}
-
-function parseSubagentFrontmatter(text, errors) {
-  const out = {};
-  const lines = text.split(/\r?\n/);
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (!line.trim() || line.trim().startsWith("#")) continue;
-
-    const scalar = line.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*?)\s*$/);
-    if (!scalar) {
-      errors.push(`unsupported frontmatter line: ${line}`);
-      continue;
-    }
-
-    const [, key, rawValue] = scalar;
-    if (rawValue === "[]") {
-      out[key] = [];
-      continue;
-    }
-    if (rawValue !== "") {
-      out[key] = parseFrontmatterScalar(rawValue);
-      continue;
-    }
-
-    const list = [];
-    let consumedListEntry = false;
-    for (let itemIndex = index + 1; itemIndex < lines.length; itemIndex += 1) {
-      const listItem = lines[itemIndex].match(/^\s+-\s*(.*?)\s*$/);
-      if (!listItem) break;
-      list.push(parseFrontmatterScalar(listItem[1]));
-      index = itemIndex;
-      consumedListEntry = true;
-    }
-    if (consumedListEntry) {
-      out[key] = list;
-      continue;
-    }
-
-    const map = {};
-    let consumedMapEntry = false;
-    for (let itemIndex = index + 1; itemIndex < lines.length; itemIndex += 1) {
-      const item = lines[itemIndex].match(/^\s{2}([A-Za-z_][A-Za-z0-9_-]*):\s*(.*?)\s*$/);
-      if (!item) break;
-      map[item[1]] = parseFrontmatterScalar(item[2]);
-      index = itemIndex;
-      consumedMapEntry = true;
-    }
-
-    out[key] = consumedMapEntry ? map : [];
-  }
-  return out;
 }
 
 async function validateSubagents(subagents) {
@@ -227,9 +163,9 @@ async function validateSubagents(subagents) {
   const names = new Map();
   const validateSchema = await readSubagentSchemaValidator();
   for (const subagent of subagents) {
-    errors.push(...subagent.frontmatterErrors);
     const metadata = subagent.metadata;
     const prefix = subagent.relativePath;
+    errors.push(...subagent.frontmatterErrors.map((error) => `${prefix}: ${error}`));
 
     if (!validateSchema(metadata)) {
       errors.push(...formatAjvErrors(prefix, validateSchema.errors));
