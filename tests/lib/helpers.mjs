@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -189,42 +189,6 @@ export function disposableCheckout({ linkSubmodules = false } = {}) {
   };
 }
 
-// SUBSTITUTE_JUSTIFICATION
-// - substitute: a demo service in an isolated registry, whose recipe writes a local launcher
-// - replaces: installing a third-party application to get a prerequisite that starts out missing
-// - necessity: every shipped recipe runs a package manager or an MCP build
-// - real-option: the CLI runs the recipe, resolves the launcher off PATH and wires it
-// - proof-limit: no third-party package manager is exercised
-// - real-proof: live-provision starts the built Grimoire server via the generated command
-export function demoServiceCheckout() {
-  const sandbox = disposableCheckout();
-  const file = path.join(sandbox.root, "src", "registry", "optional-services.json");
-  const registry = JSON.parse(readFileSync(file, "utf8"));
-  const recipe = {
-    run: [process.execPath, path.join(root, "tests", "fixtures", "install-demo.mjs")],
-    source: "local demo launcher",
-  };
-  registry.services.demo = {
-    status: "optional", kind: "mcp",
-    source_url: "https://github.com/Lyther/agent-surface",
-    notes: ["Test-only launcher for the checkout's Grimoire server."],
-    mcp: {
-      server: { type: "stdio", command: "surface-demo", args: [] },
-      validation_hint: "Start the generated command and verify Grimoire's tools/list response.",
-    },
-    provisioning: { prerequisites: [
-      {
-        id: "surface-demo", kind: "launch-binary",
-        detect: { paths: ["~/.local/bin/surface-demo", "~/.local/bin/surface-demo.cmd"] },
-        recipes: { darwin: [recipe], linux: [recipe], win32: [recipe] },
-      },
-      { id: "demo-extra", kind: "tool", optional: true, detect: { files: ["~/.demo-extra"] } },
-    ] },
-  };
-  writeFileSync(file, JSON.stringify(registry));
-  return sandbox;
-}
-
 // A suite keeps every fixture path under one temporary root that only this run owns. A fixed path
 // such as /tmp/agent-surface-evidence is shared by every checkout and every TMPDIR, so concurrent runs
 // deleted each other's fixtures. The root is removed when the run exits; the call returns a path maker.
@@ -234,58 +198,31 @@ export function ownTempRoot(suite) {
   return (...parts) => path.join(dir, ...parts);
 }
 
-// An install that wires a wrapped MCP server writes the launch wrapper into $HOME/.local/bin
-// and its launcher module into $HOME/.local/share/agent-surface. A suite that runs such installs calls this
-// first: HOME points at a disposable home with the operator's provisioned binaries
-// linked in, so prerequisite detection finds the real tools while the launcher lands
-// in the disposable home and the operator's is never rewritten.
+// An install writes its launch wrapper into HOME, and builds a first-party server whose launchers HOME
+// lacks. A suite that runs installs calls this first: HOME becomes a disposable home that holds them,
+// so neither the operator's home nor the checkout's builds change. The browser file is what
+// chrome-devtools finds on PATH on a machine without Chrome.
 export function useDisposableHome() {
-  const operatorHome = os.homedir();
   const home = mkdtempSync(path.join(os.tmpdir(), "agent-surface-home-"));
-  const links = [];
-  const link = (target, source) => {
-    mkdirSync(path.dirname(target), { recursive: true });
-    symlinkSync(source, target);
-    links.push(target);
-  };
-  const operatorBin = path.join(operatorHome, ".local", "bin");
-  for (const name of existsSync(operatorBin) ? readdirSync(operatorBin) : []) {
-    if (name !== "agent-surface-mcp-env") link(path.join(home, ".local", "bin", name), path.join(operatorBin, name));
-  }
-  // Grimoire requires its built index beside the launcher so failed/missing index builds are caught.
-  // Resolve from the operator's effective GRIMOIRE_DIR before stripping overrides in the disposable env.
-  const operatorGrimoireDir = process.env.GRIMOIRE_DIR ?? path.join(operatorHome, ".grimoire");
-  const grimoireIndex = path.resolve(operatorGrimoireDir, "index.sqlite");
-  if (existsSync(grimoireIndex)) link(path.join(home, ".grimoire", "index.sqlite"), grimoireIndex);
-  const saved = {
-    HOME: process.env.HOME,
-    USERPROFILE: process.env.USERPROFILE,
-    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
-    GRIMOIRE_DIR: process.env.GRIMOIRE_DIR,
-    SYNAPSE_DB_DIR: process.env.SYNAPSE_DB_DIR,
-  };
+  const bin = writeFirstPartyLaunchers(home);
+  writeExecutable(bin, "google-chrome");
+  const saved = Object.fromEntries(
+    ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "PATH", "GRIMOIRE_DIR", "SYNAPSE_DB_DIR"].map((key) => [key, process.env[key]]),
+  );
   // os.homedir() reads USERPROFILE on Windows and HOME elsewhere.
   process.env.HOME = home;
   process.env.USERPROFILE = home;
   process.env.XDG_CONFIG_HOME = path.join(home, ".config");
+  process.env.PATH = [bin, saved.PATH].filter(Boolean).join(path.delimiter);
   delete process.env.GRIMOIRE_DIR;
   delete process.env.SYNAPSE_DB_DIR;
-  let restored = false;
   const restore = () => {
-    if (restored) return;
     process.off("exit", restore);
-    restored = true;
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    try {
-      // Unlink first, so removing the home never descends into the operator's.
-      for (const target of links) rmSync(target, { force: true });
-      rmSync(home, { recursive: true, force: true });
-    } catch {
-      // best-effort cleanup during teardown
-    }
+    rmSync(home, { recursive: true, force: true });
   };
   process.once("exit", restore);
   return { home, restore };
@@ -323,18 +260,17 @@ export function assertCodexAgentTomlParses() {
   assertTomlParses(path.join(root, "dist", "codex", ".codex", "agents"));
 }
 
-// A home whose first-party launchers exist. Headless without -y an install wires no MCP entry while a
-// prerequisite is missing, and the dry run previews exactly that, so a test that reads planned MCP
-// routes needs a home where nothing is missing. Plain files, not substitutes: detection reads them
-// and nothing runs them.
-// Names follow the production shim naming (`.cmd` on Windows, where an extensionless file is not
-// executable); `platform` lets a test check the Windows fixture from any host.
-export function writeFirstPartyLaunchers(home, platform = process.platform) {
+// A file an install finds and wires, and no test runs. It is named like a production shim (`.cmd` on
+// Windows) and starts like one (`#!/bin/sh` elsewhere), so a host config gets it as a direct command.
+export function writeExecutable(dir, name) {
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, shimFileName(name));
+  writeFileSync(file, process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\n", { mode: 0o755 });
+  return file;
+}
+
+export function writeFirstPartyLaunchers(home) {
   const bin = path.join(home, ".local", "bin");
-  mkdirSync(bin, { recursive: true });
-  mkdirSync(path.join(home, ".grimoire"), { recursive: true });
-  writeFileSync(path.join(home, ".grimoire", "index.sqlite"), "");
-  for (const launcher of ["synapse-bridge", "synapse-hook", "grimoire-server"]) {
-    writeFileSync(path.join(bin, shimFileName(launcher, platform)), "#!/usr/bin/env node\n", { mode: 0o755 });
-  }
+  for (const launcher of ["synapse-bridge", "synapse-hook", "grimoire-server"]) writeExecutable(bin, launcher);
+  return bin;
 }

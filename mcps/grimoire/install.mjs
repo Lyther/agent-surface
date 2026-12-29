@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// grimoire — build the server, link the bins into ~/.local/bin, and build the read-only index from
-// the pinned skill pack(s). Idempotent: re-running rebuilds the index (one temp file, published
-// with one rename) and re-links. The index lives under ~/.grimoire.
-// If a required pack is absent the install FAILS; any existing index is left untouched until
-// publication, and a clean machine then reports INDEX_MISSING.
+// grimoire — build the server and the read-only index from the pinned skill pack(s), then link the
+// bins into ~/.local/bin. Idempotent: re-running rebuilds the index (one temp file, published with one
+// rename) and re-links. The index lives under ~/.grimoire.
+// If a required pack is absent the install FAILS: an existing index and launcher stay as they are, and
+// a clean machine gets neither.
 //
 // Runs under Node on every platform, which grimoire already requires, so this same script serves
 // Windows rather than a translated shell script that would drift.
@@ -21,9 +21,20 @@ const manifest = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8"
 assertNodeFloor("grimoire");
 installAndBuild(here);
 
+// Build the index from the pinned packs (served_by grimoire in src/registry/optional-services.json).
+// A required pack that is absent FAILS rather than silently succeeding without rebuilding. The
+// indexer builds one temp file and publishes it with a rename; an interrupted build leaves the
+// previous index in place.
+run(process.execPath, [
+  path.join(here, "dist", "src", "served-packs.js"),
+  "--repo", repo,
+  "--index",
+  "--indexer", path.join(here, "dist", "src", "indexer.js"),
+], { label: "grimoire index build" });
+
 // Wrapper targets come from package.json#bin so a launcher path can never drift from the declared
-// entry points (grimoire-index -> dist/src/indexer.js, not index.js). Linked BEFORE indexing so a
-// pack-less checkout still gets a working server that honestly reports INDEX_MISSING.
+// entry points (grimoire-index -> dist/src/indexer.js, not index.js). Linked last: `install` takes a
+// launcher that exists as proof of a finished build, so a failed index build is retried next time.
 const binDir = path.join(os.homedir(), ".local", "bin");
 for (const written of writeShims({
   binDir,
@@ -37,16 +48,5 @@ const onPath = process.platform === "win32"
   ? pathEntries.some((entry) => entry.toLowerCase() === binDir.toLowerCase())
   : pathEntries.includes(binDir);
 if (!onPath) console.log(`NOTE: add ${binDir} to your PATH`);
-
-// Build the index from the pinned packs (served_by grimoire in src/registry/optional-services.json).
-// A required pack that is absent FAILS rather than silently succeeding without rebuilding. The
-// indexer builds one temp file and publishes it with a rename; an interrupted build leaves the
-// previous index in place.
-run(process.execPath, [
-  path.join(here, "dist", "src", "served-packs.js"),
-  "--repo", repo,
-  "--index",
-  "--indexer", path.join(here, "dist", "src", "indexer.js"),
-], { label: "grimoire index build" });
 
 console.log("Point your MCP host at the stdio command: grimoire-server");

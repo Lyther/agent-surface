@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { launchSpec } from "./mcp-env-launch.mjs";
-import { whichSync } from "./provision.mjs";
+import { whichSync } from "./prerequisites.mjs";
 
 export const NODE_FLOOR = "22.17";
 

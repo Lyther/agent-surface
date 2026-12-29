@@ -119,6 +119,25 @@ test("a record this session wrote past the byte budget is still never handed bac
   } finally { t.cleanup(); }
 });
 
+test("routes like the server: an empty SYNAPSE_NAMESPACE leaves the project to the session's folder, SYNAPSE_PROJECT names it", () => {
+  const t = setup();
+  try {
+    t.write("seed");
+    const elsewhere = join(t.dir, "elsewhere");
+    mkdirSync(elsewhere);
+    for (const [session_id, routing, cwd] of [
+      ["cleared", { SYNAPSE_NAMESPACE: "" }, t.project],
+      ["pinned", { SYNAPSE_NAMESPACE: "team", SYNAPSE_PROJECT: t.project }, elsewhere],
+    ] as const) {
+      Object.assign(t.env, routing);
+      const event = t.event("claude-shell", { session_id, cwd });
+      assert.equal(contextOf(t.hook(event)), "", `${session_id}: the first run sets a baseline`);
+      t.write(`written for ${session_id}`);
+      assert.match(contextOf(t.hook(event)), new RegExp(`written for ${session_id}$`, "m"));
+    }
+  } finally { t.cleanup(); }
+});
+
 test("a subagent is its own receiver: Claude Code by agent_id, Droid by its own session_id", () => {
   const t = setup();
   try {

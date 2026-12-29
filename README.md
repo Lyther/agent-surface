@@ -13,9 +13,9 @@ node src/cli.mjs install --target claude-code --scope user --dry-run
 node src/cli.mjs install --target claude-code --scope user --allow-scope-root
 ```
 
-`install` compiles and links missing first-party MCP launchers (`~/.local/bin/synapse-bridge`, `synapse-hook`, `grimoire-server`) before merging host configs. Run `npm run install:mcps` manually after pulling changes under `mcps/`.
+`install` compiles and links missing first-party MCP launchers (`~/.local/bin/synapse-bridge`, `synapse-hook`, `grimoire-server`) before merging host configs. It installs no other program: a server that needs a missing one (npx, a browser, a CLI) is left out, and the run prints how to get it, installs everything else, and exits 1. Run `npm run install:mcps` manually after pulling changes under `mcps/`.
 
-Pass `--no-mcps` for render-only installs into `--dest` (for example in CI). It skips MCP configs, hooks, launchers, and provisioning, and rejects `--service` and `--category mcps`.
+Pass `--no-mcps` for render-only installs into `--dest` (for example in CI). It skips MCP configs, hooks, launchers, and server builds, and rejects `--service` and `--category mcps`.
 
 ## Four-layer model
 

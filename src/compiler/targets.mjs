@@ -744,6 +744,7 @@ export function withMcpServerOverrides(entries, mcpConfig, context) {
 }
 
 export async function selectedMcpServiceEntries(context) {
+  if (context.noMcps) return [];
   const selectedCategories = selectedAssetCategories(context.categoryFilter);
   const fullProfile = context.fullProfile === true;
   const registry = await readOptionalServices();
@@ -765,51 +766,38 @@ export async function selectedMcpServiceEntries(context) {
       return service.first_party === true && assetCategoryFor(categories, "services", id) === null;
     });
   // Validate the requested set against the full selection before excluding anything, so a service the
-  // user explicitly asked for is never reported "missing" merely because its prerequisites failed.
+  // user explicitly asked for is never reported as unknown merely because it cannot be wired here.
   if (context.optionalServices) {
     const known = new Set(entries.map(([id]) => id));
     for (const id of context.optionalServices) {
       if (!known.has(id)) fail(`missing optional MCP service: ${id}`);
     }
   }
-  // A service whose prerequisites could not be provisioned this run is dropped from every config
-  // merge at once (this is the single chokepoint), so it is never wired against a missing binary.
+  // A service with a missing prerequisite is dropped from every config merge at once (this is the
+  // single chokepoint), so it is never wired against a missing binary.
   const included = context.excludeServices
     ? entries.filter(([id]) => !context.excludeServices.has(id))
     : entries;
   const sorted = included.sort(([left], [right]) => left.localeCompare(right));
   // dist/ keeps the registry's commands, so generated output stays machine-agnostic and reproducible.
   if (context.mode !== "install") return sorted;
-  // A host starts the stdio command directly (no shell), so a bare name or a leading "~/" has to become
-  // the absolute path detection resolved. A binary that still finds its interpreter through PATH runs
-  // through the wrapper, because a host's minimal PATH breaks that whole chain (an absolute npx is not
-  // enough: it spawns the server's own `#!/usr/bin/env node` bin).
-  const launcher = mcpLauncherInvocation({ platform: context.platform ?? process.platform });
+  // A host starts the stdio command directly (no shell), so a bare name or a leading "~/" becomes the
+  // absolute path the prerequisite check found (`launchWiring`), whose file name can differ from the
+  // registry's, as synapse-bridge.cmd does on Windows. A binary that still finds its interpreter
+  // through PATH runs through the wrapper, because a host's minimal PATH breaks that whole chain (an
+  // absolute npx is not enough: it spawns the server's own `#!/usr/bin/env node` bin).
+  const platform = context.platform ?? process.platform;
+  const launcher = mcpLauncherInvocation({ platform });
   return sorted.map(([id, service]) => {
-    const server = service.mcp?.server;
-    if (!server || typeof server.command !== "string") return [id, service];
-    const command = expandHome(launchCommandFor(id, server.command, context));
-    const args = [...(server.args ?? []), ...launchArgsFor(id, context)];
-    const launch = launchNeedsRuntimePath(id, context)
+    const { server } = service.mcp;
+    const wiring = context.launchWiring?.[id];
+    const command = expandHome(wiring?.command ?? server.command);
+    const args = [...server.args, ...(wiring?.args ?? [])];
+    const launch = launchNeedsRuntimePath(command, platform)
       ? { command: launcher.command, args: [...launcher.argsPrefix, "--", command, ...args] }
       : { command, args };
     return [id, { ...service, mcp: { ...service.mcp, server: { ...server, ...launch } } }];
   });
-}
-
-// Replace bare and ~/… registry commands with provisioning's resolved absolute path (needed on Windows
-// where installed filenames like synapse-bridge.cmd differ from the registry spelling); leave explicit paths alone.
-function launchCommandFor(id, command, context) {
-  if (typeof command !== "string") return command;
-  const homeRelative = command.startsWith("~/");
-  if (!homeRelative && (command.includes("/") || command.includes("\\") || command.startsWith("~"))) return command;
-  return context.launchWiring?.[id]?.command ?? command;
-}
-
-// Launch args a prerequisite contributed (e.g. --executablePath <resolved browser>), appended to the
-// real command's args so the server is told which provisioned binary to drive.
-function launchArgsFor(id, context) {
-  return context.launchWiring?.[id]?.args ?? [];
 }
 
 // True when a file begins with a `#!/usr/bin/env <interp>` shebang — it can only start when <interp>
@@ -828,15 +816,11 @@ function usesEnvShebang(file) {
   }
 }
 
-// Install-time only: wrap resolved POSIX #!/usr/bin/env scripts (for minimal-PATH hosts) and
-// Windows .cmd/.bat shims (which Node-based hosts cannot spawn directly without a shell).
-function launchNeedsRuntimePath(id, context) {
-  const resolved = context.launchWiring?.[id]?.command;
-  if (typeof resolved !== "string") return false;
-  const platform = context.platform ?? process.platform;
-  const isAbsolute = platform === "win32" ? path.win32.isAbsolute : path.isAbsolute;
-  if (!isAbsolute(resolved)) return false;
-  return platform === "win32" ? /\.(cmd|bat)$/i.test(resolved) : usesEnvShebang(resolved);
+// Install-time only: wrap POSIX #!/usr/bin/env scripts (for minimal-PATH hosts) and Windows .cmd/.bat
+// shims (which Node-based hosts cannot spawn directly without a shell).
+function launchNeedsRuntimePath(command, platform) {
+  if (platform === "win32") return /\.(cmd|bat)$/i.test(command);
+  return path.isAbsolute(command) && usesEnvShebang(command);
 }
 
 async function externalSkillRoots({ includeOptional, context }) {

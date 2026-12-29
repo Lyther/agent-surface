@@ -22,7 +22,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { whichSync } from "../../../src/compiler/provision.mjs";
+import { whichSync } from "../../../src/compiler/prerequisites.mjs";
 import { mergeSynapseHook, synapseHookRoute } from "../../../src/compiler/synapse-hook.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

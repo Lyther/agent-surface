@@ -153,101 +153,49 @@
               "minLength": 1
             }
           },
-          "provisioning": {
-            "type": "object",
-            "additionalProperties": false,
-            "description": "Executable prerequisites + per-platform install recipes. `install` detects existing setup (read-only) and provisions only what is missing.",
-            "required": [
-              "prerequisites"
-            ],
-            "properties": {
-              "prerequisites": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
+          "prerequisites": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Executables the service needs. `install` looks in `paths`, then for `command` on PATH, and gives the launch command the absolute path it finds. A first-party server that lacks one is built; any other server is skipped and reported; a pack only gets a warning.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id"
+              ],
+              "anyOf": [
+                {
                   "required": [
-                    "id",
-                    "kind",
-                    "detect"
-                  ],
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[a-z0-9][a-z0-9-]*$"
-                    },
-                    "kind": {
-                      "enum": [
-                        "launch-binary",
-                        "tool",
-                        "runtime",
-                        "browser"
-                      ]
-                    },
-                    "optional": {
-                      "type": "boolean",
-                      "description": "A missing optional prerequisite is reported but does not fail the install."
-                    },
-                    "launch_arg": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "When set, the service's launch command receives this flag followed by this prerequisite's resolved absolute path (e.g. \"--executablePath\" for a browser), so the server is told which provisioned binary to drive."
-                    },
-                    "detect": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "description": "Read-only presence check. `paths` resolves executables for launch commands; `files` checks regular non-executable data artifacts (such as SQLite indexes), with optional `dir_env` overriding the artifact's directory exclusively; `command` is looked up on PATH; `node` asserts a version floor.",
-                      "properties": {
-                        "paths": {
-                          "type": "array",
-                          "minItems": 1,
-                          "items": {
-                            "type": "string",
-                            "minLength": 1
-                          }
-                        },
-                        "files": {
-                          "type": "array",
-                          "minItems": 1,
-                          "items": {
-                            "type": "string",
-                            "minLength": 1
-                          }
-                        },
-                        "dir_env": {
-                          "type": "string",
-                          "pattern": "^[A-Z][A-Z0-9_]*$",
-                          "description": "Environment variable overriding the directory for `files` checks; when defined in env, `<env[dir_env]>/<basename>` is checked exclusively."
-                        },
-                        "command": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "node": {
-                          "type": "string",
-                          "pattern": "^>=\\d+\\.\\d+\\.\\d+$"
-                        }
-                      }
-                    },
-                    "recipes": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "minProperties": 1,
-                      "description": "Per-platform install recipes (node os.platform() keys). Each platform is an ordered list of ALTERNATIVES; the planner runs the first whose `requires` command is present (or that declares none), so Linux selects the real package manager instead of assuming apt. OPTIONAL: a prerequisite may omit recipes to declare detection-only — its resolved path still wires the launch command, but a missing binary is reported rather than installed (used where automatic installation is deliberately deferred).",
-                      "properties": {
-                        "darwin": {
-                          "$ref": "#/$defs/recipeSteps"
-                        },
-                        "linux": {
-                          "$ref": "#/$defs/recipeSteps"
-                        },
-                        "win32": {
-                          "$ref": "#/$defs/recipeSteps"
-                        }
-                      }
-                    }
+                    "command"
+                  ]
+                },
+                {
+                  "required": [
+                    "paths"
+                  ]
+                }
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$"
+                },
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "paths": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
                   }
+                },
+                "launch_arg": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A flag the service's launch command receives, followed by this prerequisite's absolute path (for example `--executablePath` for a browser)."
                 }
               }
             }
@@ -267,7 +215,8 @@
             },
             "then": {
               "required": [
-                "mcp"
+                "mcp",
+                "prerequisites"
               ]
             }
           },
@@ -346,47 +295,6 @@
           }
         ],
         "additionalProperties": false
-      }
-    }
-  },
-  "$defs": {
-    "recipeSteps": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "run",
-          "source"
-        ],
-        "properties": {
-          "requires": {
-            "type": "string",
-            "minLength": 1,
-            "description": "This alternative is only used when this command resolves on PATH (typically the platform's package manager). The planner selects the first applicable alternative in order."
-          },
-          "run": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "cwd": {
-            "enum": [
-              "repo"
-            ]
-          },
-          "elevation": {
-            "type": "boolean"
-          },
-          "source": {
-            "type": "string",
-            "minLength": 1
-          }
-        }
       }
     }
   },

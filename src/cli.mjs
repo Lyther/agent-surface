@@ -28,7 +28,7 @@ const COMMAND_FLAGS = {
   install: {
     values: ["--target", "--runtime", "--category", "--categories", "--service", "--scope", "--dest", "--agent"],
     lists: ["--target", "--runtime", "--category", "--categories", "--service"],
-    switches: ["--allow-scope-root", "--dry-run", "--no-mcps", "-y"],
+    switches: ["--allow-scope-root", "--dry-run", "--no-mcps"],
   },
 };
 
@@ -112,7 +112,7 @@ Usage:
   agent-surface check ignores
   agent-surface check subagents
   agent-surface build --target <target|all> [--dry-run]
-  agent-surface install --target <target>[,<target>...] [--runtime <runtime>[,<runtime>...]] [--category <category>[,<category>...]] [--categories <category>[,<category>...]] [--service <id>[,<id>...]] [--scope project|user] [--dest <path>] [--agent <name>] [--allow-scope-root] [--dry-run] [--no-mcps] [-y]
+  agent-surface install --target <target>[,<target>...] [--runtime <runtime>[,<runtime>...]] [--category <category>[,<category>...]] [--categories <category>[,<category>...]] [--service <id>[,<id>...]] [--scope project|user] [--dest <path>] [--agent <name>] [--allow-scope-root] [--dry-run] [--no-mcps]
 `);
 }
 

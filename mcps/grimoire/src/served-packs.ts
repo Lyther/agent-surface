@@ -116,7 +116,7 @@ function main(argv: string[]): void {
         process.stderr.write(`       Run: git submodule update --init -- ${pack.path}, then re-run npm run install:grimoire.\n`);
       }
     }
-    process.stderr.write("       Index was NOT rebuilt; install is incomplete. Any existing index is left untouched; a clean machine reports INDEX_MISSING.\n");
+    process.stderr.write("       Index was NOT rebuilt; install is incomplete. Any existing index is left untouched.\n");
     process.exit(1);
   }
   if (!args.length) {

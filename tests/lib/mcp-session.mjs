@@ -1,7 +1,6 @@
 // A minimal MCP stdio client for the LIVE acceptances: launch a command, complete the initialize
-// handshake, then drive requests over the same pipes a host would. Shared so live-launch and
-// live-provision make the same claim in the same way — a chain that fails to start is an error
-// carrying the server's stderr, never a quiet skip.
+// handshake, then drive requests over the same pipes a host would. A chain that fails to start is an
+// error carrying the server's stderr, never a quiet skip.
 import { spawn } from "node:child_process";
 import os from "node:os";
 

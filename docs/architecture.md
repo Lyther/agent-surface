@@ -29,7 +29,7 @@ All 24 targets support both `build` and `install`. Seven are home-only at projec
 
 ## Install ownership and write safety
 
-Each install writes `<installRoot>/.agent-surface/<target>-manifest.json` recording managed files, merged MCP server IDs, and Synapse hook entries. Before touching disk or provisioning dependencies, the planner loads every `<id>-manifest.json` in `<installRoot>/.agent-surface/` (including targets not in the current command) and stops if an existing file at a planned path has no manifest claim (`UNOWNED_DESTINATION`, even if byte-identical), if a manifest cannot be parsed (`MANIFEST_UNREADABLE`), or if an output exceeds a host byte cap (`OUTPUT_LIMIT_EXCEEDED`).
+Each install writes `<installRoot>/.agent-surface/<target>-manifest.json` recording managed files, merged MCP server IDs, and Synapse hook entries. An install first builds each selected first-party MCP server whose launcher is missing (`mcps/<id>/install.mjs`) and leaves out a server whose prerequisites cannot be found, then plans every target once. Before it writes to the install root, the planner loads every `<id>-manifest.json` in `<installRoot>/.agent-surface/` (including targets not in the current command) and stops if an existing file at a planned path has no manifest claim (`UNOWNED_DESTINATION`, even if byte-identical), if a manifest cannot be parsed (`MANIFEST_UNREADABLE`), or if an output exceeds a host byte cap (`OUTPUT_LIMIT_EXCEEDED`).
 
 Shared files (such as `.agents/skills/*` and root `AGENTS.md`) stay on disk until the last owning manifest drops them. Adapters with `movedRoutes` retire owned legacy paths only after writing the replacement. Before the first mutation, every participating target atomically writes a pending manifest containing the union of its old and new claims. There is no multi-file rollback; if an apply stops partway through, every touched path stays claimed so rerunning the same install finishes cleanly.
 
@@ -39,6 +39,6 @@ Live writes to a scope root require `--allow-scope-root` (or `--dest`). `src/com
 
 ## Verification and companion subsystems
 
-`npm run check` validates schemas, target/doc parity, submodule `commit` pins, Grimoire `served_by` rules, rules/ignores, companion links, duplicate procedure names, and the 24,000-byte skill body cap. `npm run check:generated` checks all 24 targets' rendered output and shared `.agents/skills` parity. `npm test` runs install, merge, ownership, provisioning, and limits suites inside disposable homes.
+`npm run check` validates schemas, target/doc parity, submodule `commit` pins, Grimoire `served_by` rules, rules/ignores, companion links, duplicate procedure names, and the 24,000-byte skill body cap. `npm run check:generated` checks all 24 targets' rendered output and shared `.agents/skills` parity. `npm test` runs install, merge, ownership, prerequisite, and limits suites inside disposable homes.
 
 First-party MCP packages [Synapse](../mcps/synapse/README.md) and [Grimoire](../mcps/grimoire/README.md) auto-merge into all 23 MCP-capable targets.

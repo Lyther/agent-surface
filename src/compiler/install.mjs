@@ -7,17 +7,16 @@ import { chmod, lstat, mkdir, readdir, readFile, rename, rmdir, rm, stat, writeF
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { createInterface } from "node:readline";
 
 import { exportableCatalog, outputSourceKindError, requireKnownSourceKind } from "./check.mjs";
 import { osDocumentsDir } from "./documents.mjs";
 import { mergeKiloInstructionJsonc, parseJsoncResult, setJsoncRootProperty } from "./jsonc.mjs";
-import { provisioningDecision, runProvisioning } from "./provision-exec.mjs";
-import { formatProvisioningPlan, launchNameOf, PLATFORM, provisioningActions, provisioningStatus, unrecipedRequired } from "./provision.mjs";
+import { run } from "./mcp-build.mjs";
 import { assertJsonPropertyType, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLauncherStub, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
 import { pinnedNodePath } from "./mcp-shims.mjs";
 import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
+import { checkPrerequisites } from "./prerequisites.mjs";
 import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin } from "./roots.mjs";
 import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
@@ -108,56 +107,20 @@ export async function install(args) {
   }
   const noMcps = hasSwitch(args, "--no-mcps");
   if (noMcps && categoryFilter?.has("mcps") && categoryFilter.size === 1) fail("--no-mcps conflicts with --category mcps: that selection is only MCP servers, which --no-mcps excludes");
-  // Render-only: every MCP service is excluded, so no config merge adds or prunes one (an entry the
-  // operator already wired stays), no prerequisite is detected or provisioned, no hook follows, and
-  // no launcher is written. What the operator's HOME holds is never read or written.
-  const mcpServiceIds = noMcps ? Object.entries((await readOptionalServices()).services).filter(([, service]) => service.kind === "mcp").map(([id]) => id) : [];
-  // --service also names skill-packs and source-packs, which a render-only install still writes.
-  const requestedMcps = mcpServiceIds.filter((id) => optionalServices?.has(id));
-  if (requestedMcps.length > 0) fail(`--no-mcps conflicts with --service ${requestedMcps.join(",")}: those are MCP servers, which --no-mcps excludes`);
-  const excludeServices = noMcps ? new Set(mcpServiceIds) : undefined;
-  const catalog = await exportableCatalog();
+  if (noMcps && optionalServices) fail("--no-mcps conflicts with --service: a service is an MCP server, which --no-mcps excludes");
 
-  const planContext = { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, excludeServices, noMcps, catalog };
-  let plans = await buildInstallPlans(planContext);
+  // Render-only (--no-mcps): no config merge adds or prunes an MCP server (one the operator already
+  // wired stays), no prerequisite is looked up or built, no hook follows and no launcher is written.
+  // What the operator's HOME holds is never read or written.
+  const selection = { scope, agentName, categoryFilter, fullProfile, optionalServices, noMcps };
+  const { launchWiring, unmet } = resolveServers(await serversToWire(selectedTargets, selection), dryRun);
+  const plans = await buildInstallPlans({ ...selection, selectedTargets, dest, launchWiring, excludeServices: new Set(unmet.keys()) });
 
-  const allSelectedServices = await selectedMcpServiceEntries({
-    mode: "install", scope, categoryFilter, fullProfile, optionalServices, agentName, excludeServices,
-  });
-  // Only check prerequisites for MCP services this install actually wires into at least one
-  // selected host config (e.g. --target dsh or --category skills wires zero MCPs).
-  const provisioning = resolveProvisioning({ serviceEntries: wiredServiceEntries(plans, allSelectedServices), args });
-  const packProvisioning = await selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps });
-
-  // Re-plan from read-only prerequisite detection when no recipe will run so --dry-run matches apply.
-  // The apply judges "nothing installable" on the plans before provisioning drops any service.
-  const initialPlans = plans;
-  const applyDecision = provisioningDecision({
-    actions: provisioning.actions,
-    blockers: provisioning.blockers,
-    interactive: provisioning.interactive,
-    authorized: provisioning.authorized,
-    dryRun: false,
-  });
-  if (applyDecision.kind === "proceed" || applyDecision.kind === "block") {
-    const { failed, launchWiring } = wiringFromStatus(provisioning.status, provisioning.serviceEntries);
-    const excluded = new Set([...(planContext.excludeServices ?? []), ...failed]);
-    plans = await buildInstallPlans({ ...planContext, excludeServices: excluded.size > 0 ? excluded : undefined, launchWiring });
-  }
-
-  const blocked = [...plans.flatMap((plan) => plan.blocked.map((item) => `${plan.target}: ${item}`)), ...rootBlocks(plans)];
-  // A category-filtered install must do real work across the selection: if no selected target
-  // has any writes or config merges, the whole run is a no-op and fails (individual
-  // non-applicable targets are informational, but "nothing installable anywhere" is an error).
-  const runBlocker = categoryFilter && initialPlans.every((plan) => plan.writes.length === 0 && plan.configMerges.length === 0)
+  // A category-filtered install must do real work across the selection: one target without outputs
+  // is informational, but a run with nothing installable anywhere is an error. When a server that
+  // cannot be wired is the reason, that error stands alone.
+  const runBlocker = categoryFilter && unmet.size === 0 && plans.every((plan) => plan.writes.length === 0 && plan.configMerges.length === 0)
     ? `no selected targets have installable outputs for categories: ${[...categoryFilter].sort().join(", ")}`
-    : null;
-  // A required prerequisite with no recipe for this platform can never be provisioned here. That
-  // drops the affected SERVICE from wiring and makes the run report non-zero — it does not stop the install,
-  // which would let one unavailable MCP server block a user's skills and rules. Optional gaps never
-  // affect anything.
-  const unprovisionable = provisioning.blockers.length > 0
-    ? `missing required prerequisites with no ${PLATFORM} recipe: ${provisioning.blockers.map((item) => `${item.service}/${item.id}`).join(", ")}`
     : null;
   for (const target of homeOnlyExcluded) {
     console.log(`${target}: excluded from --target all at project scope (no project layout); use --scope user or --dest, or name --target ${target}`);
@@ -167,95 +130,45 @@ export async function install(args) {
   }
   if (plans.length > 1) console.log(`plan total: ${formatPlanCounts(sumPlanCounts(plans.map(planCounts)))}`);
   for (const item of rootBlocks(plans)) console.log(`install blocked: ${item}`);
-  printProvisioningPlan(provisioning);
-  printOptionalPackWarnings(packProvisioning);
+  for (const [id, reason] of unmet) console.log(`mcp prerequisites unmet: ${id} is not wired (an entry it already has stays): ${reason}`);
+  for (const line of await packWarnings(selection)) console.log(line);
   if (runBlocker) console.log(`install blocked: ${runBlocker}`);
-  if (dryRun && applyDecision.kind === "block") {
-    // Shown, not failed: a dry run over a machine with missing prerequisites has always exited 0, and
-    // many callers preview on bare machines. The apply exits 1 on this message and drops the services
-    // whose prerequisites are missing (their config is kept); the plan above already omits them.
-    console.log(`mcp prerequisites unmet: ${prerequisitesRefusal(provisioning.status)}`);
-  }
-  if (unprovisionable) {
-    console.log(`mcp prerequisites unmet: ${unprovisionable}`);
-    process.exitCode = 1; // reported here; the apply phase drops those services and continues
-  }
-  if (blocked.length > 0 || runBlocker) {
+  // One missing server never stops the rest of the install, but the run is not a full success either.
+  if (unmet.size > 0) process.exitCode = 1;
+  if (runBlocker || plans.some((plan) => plan.blocked.length > 0 || plan.rootClaims.blocked.length > 0)) {
     process.exitCode = 1;
     return;
   }
+  if (dryRun) return;
 
-  if (!dryRun) {
-    // Establish prerequisites BEFORE writing any config, so a host config is never wired against a
-    // missing binary. A service whose required prerequisite cannot be established is excluded from
-    // wiring (its existing config is preserved); the run then reports non-zero.
-    const established = await establishPrerequisites({ provisioning, planContext });
-    // A service whose prerequisites could not be established is dropped from wiring, not fatal to
-    // the run: the rest of the install still applies and the run reports non-zero.
-    if (established.error) {
-      console.log(`mcp prerequisites unmet: ${established.error}`);
-      process.exitCode = 1;
-    }
-    const applyPlans = established.plans;
-    // The rebuild after provisioning goes through the same planner, so its blocks still apply.
-    const reblocked = [...applyPlans.flatMap((plan) => plan.blocked.map((item) => `${plan.target}: ${item}`)), ...rootBlocks(applyPlans)];
-    if (reblocked.length > 0) {
-      for (const item of reblocked) console.log(`install blocked: ${item}`);
+  // Materialize the launch wrapper BEFORE writing any config that launches through it, so a wrapped
+  // server is never switched onto a launcher that does not exist yet. An install that wraps no server
+  // skips this entirely, preserving existing direct launch paths untouched. On Windows, where the
+  // first-party .cmd launchers are wrapped too, the wrapper is the pinned node.exe itself, so only
+  // the launcher copy is written.
+  if (installUsesEnvLauncher(plans)) {
+    try {
+      const written = await materializeMcpLauncher();
+      console.log(`mcp launcher: materialized ${written.join(" and ")} (install Node pinned)`);
+    } catch (error) {
+      console.log(`install blocked: could not materialize the MCP launcher (${error.message}); existing config left unchanged`);
       process.exitCode = 1;
       return;
     }
-    // Materialize the launch wrapper BEFORE writing any config that launches through it, so a
-    // wrapped server is never switched onto a launcher that does not exist yet. An install that
-    // wraps no server skips this entirely, preserving existing direct launch paths untouched. On
-    // Windows, where the first-party .cmd launchers are wrapped too, the wrapper is the pinned
-    // node.exe itself, so only the launcher copy is written.
-    if (installUsesEnvLauncher(applyPlans)) {
-      try {
-        const written = await materializeMcpLauncher();
-        console.log(`mcp launcher: materialized ${written.join(" and ")} (install Node pinned)`);
-      } catch (error) {
-        console.log(`install blocked: could not materialize the MCP launcher (${error.message}); existing config left unchanged`);
-        process.exitCode = 1;
-        return;
-      }
-    }
-    if (!(await applyInstallPlans(applyPlans))) {
-      process.exitCode = 1;
-      return;
-    }
-    // The compiler wires MCP *config* and can now provision the *binaries* those configs launch
-    // (the prerequisites established above). Report the wired servers so a freshly wired host config
-    // is never silently pointing at something the user did not expect.
-    const wiredServers = uniqueStrings(
-      applyPlans.flatMap((plan) => plan.configMerges.flatMap((merge) => merge.addMcpServers ?? [])),
-    );
-    if (wiredServers.length > 0) {
-      console.log(`MCP servers wired into host configs: ${wiredServers.join(", ")}`);
-      // Wired servers WITHOUT a provisioning recipe are not auto-installed — name them explicitly so a
-      // freshly wired config never silently points at a stdio binary the user still has to install.
-      const provisionedIds = new Set(provisioning.status.map((service) => service.id));
-      const manualServers = wiredServers.filter((id) => !provisionedIds.has(id));
-      if (manualServers.length > 0) {
-        console.log(`  Install these stdio binaries onto PATH yourself (no provisioning recipe): ${manualServers.join(", ")}`);
-      }
-    }
-    // A partial provisioning failure preserves the successful services' wiring but signals non-zero
-    // so callers (CI, scripts) notice the requested services were not all completed.
-    if (established.failed && established.failed.size > 0) process.exitCode = 1;
   }
+  if (!(await applyInstallPlans(plans))) {
+    process.exitCode = 1;
+    return;
+  }
+  const wiredServers = uniqueStrings(plans.flatMap((plan) => plan.configMerges.flatMap((merge) => merge.addMcpServers ?? [])));
+  if (wiredServers.length > 0) console.log(`MCP servers wired into host configs: ${wiredServers.join(", ")}`);
 }
 
 // Build every selected target's plan, then apply cross-plan conflict + live-output protection.
-// `excludeServices` drops the given MCP service ids from all config merges — used to skip wiring a
-// service whose prerequisites could not be provisioned, without disturbing any other service or the
-// failed service's existing config.
-async function buildInstallPlans(context) {
-  const { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices } = context;
-  const excludeServices = context.excludeServices ?? null;
-  const launchWiring = context.launchWiring ?? null;
-  const noMcps = context.noMcps === true;
-  const catalog = context.catalog ?? await exportableCatalog();
-  const options = { agentName, categoryFilter, fullProfile, optionalServices, excludeServices, launchWiring, noMcps, catalog };
+// `excludeServices` drops the given MCP service ids from all config merges: a server with a missing
+// prerequisite is not wired, which disturbs neither the other servers nor the entry it already has.
+async function buildInstallPlans({ selectedTargets, scope, dest, ...filters }) {
+  const options = { ...filters, catalog: await exportableCatalog() };
   const selection = [];
   for (const target of selectedTargets) {
     const adapter = targets[target];
@@ -500,200 +413,55 @@ function optionalServiceFilter(args) {
   return values.length > 0 ? new Set(values) : null;
 }
 
-// The MCP services this install will write into at least one host config — the plans are the
-// authority, since category/scope filtering happens while they are built. Returns the matching
-// [id, service] entries in selection order; empty when the run wires no MCP at all.
-export function wiredServiceEntries(plans, serviceEntries) {
-  const wired = new Set();
-  for (const plan of plans) {
-    for (const merge of plan.configMerges ?? []) {
-      const entries = merge.kind === "kilo" ? merge.mcpEntries : merge.entries;
-      for (const [id] of entries ?? []) wired.add(id);
-    }
-  }
-  return serviceEntries.filter(([id]) => wired.has(id));
+// The registry entries of the MCP servers this install writes into at least one host config. A host
+// without an MCP config, or a selection such as `--category skills`, needs no server on this machine.
+async function serversToWire(selectedTargets, selection) {
+  const { scope, categoryFilter } = selection;
+  const entries = await selectedMcpServiceEntries(selection);
+  const selectsMcps = !categoryFilter || categoryFilter.has("mcps") || selectedAssetCategories(categoryFilter).size > 0;
+  const takesMcps = (target) => adapterMcpConfigs(targets[target]).some((config) => config.includeServices !== false && mcpConfigScopeAllows(config, scope));
+  return selectsMcps && selectedTargets.some(takesMcps) ? entries : [];
 }
 
-// Read-only prerequisite detection for the wired MCP services. `blockers` are missing REQUIRED
-// prerequisites with no recipe for this platform; the rest are surfaced as an install plan the
-// apply phase can act on. Never runs anything.
-function resolveProvisioning({ serviceEntries, args }) {
-  const status = provisioningStatus(serviceEntries);
-  return {
-    serviceEntries,
-    status,
-    blockers: unrecipedRequired(status),
-    actions: provisioningActions(status),
-    interactive: process.stdin.isTTY === true && !hasSwitch(args, "-y"),
-    authorized: hasSwitch(args, "-y"),
-  };
-}
-
-function printProvisioningPlan(provisioning) {
-  if (provisioning.status.length === 0) return; // no provisioned MCP service selected
-  console.log("mcp prerequisites:");
-  for (const line of formatProvisioningPlan(provisioning.status)) console.log(line);
-}
-
-async function selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps }) {
-  if (categoryFilter && !fullProfile && !categoryFilter.has("external") && selectedAssetCategories(categoryFilter).size === 0) {
-    return [];
-  }
-  const registry = await readOptionalServices();
-  const categories = await readAssetCategories();
-  const selection = { mode: "install", categoryFilter, fullProfile };
-  const includeOptionalSkillPacks = fullProfile
-    || Boolean(categoryFilter?.has("external"))
-    || selectedAssetCategories(categoryFilter).size > 0;
-  return Object.entries(registry.services)
-    .filter(([, service]) => {
-      if (!service.provisioning) return false;
-      if (service.kind === "source-pack") return !noMcps;
-      return service.kind === "skill-pack" && (service.status === "required" || includeOptionalSkillPacks);
-    })
-    .filter(([id]) => assetCategoryAllowed(selection, assetCategoryFor(categories, "services", id)));
-}
-
-export function optionalPackWarningLines(packEntries, detectOptions = {}) {
-  if (packEntries.length === 0) return [];
-  const lines = [];
-  const status = provisioningStatus(packEntries, detectOptions);
-  for (const service of status) {
-    const entry = packEntries.find(([id]) => id === service.id)?.[1];
-    const declared = entry?.provisioning?.prerequisites ?? [];
-    for (const prereq of service.prerequisites) {
-      if (prereq.satisfied) continue;
-      const spec = declared.find((item) => item.id === prereq.id);
-      const cli = spec?.detect?.command ?? prereq.id;
-      const where = entry?.path ? ` (build from ${entry.path})` : "";
-      if (prereq.kind === "browser") {
-        lines.push(`warning: ${service.id}: optional browser \`${prereq.id}\` not found (install Chrome or Chromium for browser/visual checks)`);
-      } else if (prereq.kind === "runtime") {
-        const floor = spec?.detect?.node ? ` (${spec.detect.node})` : "";
-        lines.push(`warning: ${service.id}: optional runtime \`${cli}\`${floor} not found or below version floor`);
-      } else {
-        lines.push(`warning: ${service.id}: optional CLI \`${cli}\` not found on PATH${where}`);
+// Finds what each server launches. A first-party server that is missing is built by its own script;
+// a dry run only says so. Any other missing prerequisite is the operator's to install: `unmet` names
+// it, and the caller leaves that one server out.
+function resolveServers(entries, dryRun) {
+  const launchWiring = {};
+  const unmet = new Map();
+  for (const [id, service] of entries) {
+    let launch = checkPrerequisites(service);
+    if (service.first_party && launch.missing.length > 0) {
+      const script = path.join(root, "mcps", id, "install.mjs");
+      if (dryRun) {
+        console.log(`mcp server ${id}: not built yet; the install runs ${relative(script)} first`);
+        continue;
       }
+      console.log(`mcp server ${id}: building it with ${relative(script)}`);
+      try {
+        run(process.execPath, [script], { label: relative(script) });
+      } catch (error) {
+        unmet.set(id, error.message);
+        continue;
+      }
+      launch = checkPrerequisites(service);
     }
+    if (launch.missing.length > 0) unmet.set(id, `${launch.missing.map((item) => item.id).join(", ")} not found. ${service.mcp.validation_hint}`);
+    else launchWiring[id] = launch;
   }
-  return lines;
+  return { launchWiring, unmet };
 }
 
-function printOptionalPackWarnings(packEntries) {
-  for (const line of optionalPackWarningLines(packEntries)) console.log(line);
-}
-
-// Ask once (interactive only) before running any recipe. Names sources + elevation; never a secret.
-// Ctrl+C is treated as "no" so an unattended abort never authorizes installs.
-function confirmProvisioning(actions) {
-  const sources = uniqueStrings(actions.map((action) => action.source));
-  const elevated = actions.some((action) => action.elevation);
-  console.log(`provisioning: ${actions.length} prerequisite step(s) to install: ${sources.join(", ")}${elevated ? " (requires elevation/sudo)" : ""}`);
-  return new Promise((resolve) => {
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const finish = (value) => { rl.close(); resolve(value); };
-    rl.question("proceed with prerequisite installation? [y/N] ", (answer) => finish(/^y(es)?$/i.test(answer.trim())));
-    rl.on("SIGINT", () => finish(false));
-  });
-}
-
-// Build launch wiring from provisioning results: map each wired service's launch command to its
-// matching resolved prerequisite binary, and collect any prerequisite launch_arg flags (such as
-// --executablePath for a browser). Returns null when there is nothing to wire.
-function resolveLaunchWiring(status, serviceEntries) {
-  const byId = new Map(serviceEntries);
-  const wiring = {};
-  for (const service of status) {
-    const server = byId.get(service.id)?.mcp?.server;
-    if (!server || typeof server.command !== "string") continue;
-    const commandBase = launchNameOf(server.command);
-    const entry = {};
-    // Match on the launch name so a Windows binary (npx.cmd, uv.exe) still matches its registry
-    // command; on POSIX this is a plain basename comparison.
-    const cmdMatch = service.prerequisites.find(
-      (prereq) => prereq.resolvedPath && launchNameOf(prereq.resolvedPath) === commandBase,
-    );
-    if (cmdMatch) entry.command = cmdMatch.resolvedPath;
-    const args = [];
-    for (const prereq of service.prerequisites) {
-      if (prereq.launchArg && prereq.resolvedPath) args.push(prereq.launchArg, prereq.resolvedPath);
-    }
-    if (args.length > 0) entry.args = args;
-    if (entry.command || entry.args) wiring[service.id] = entry;
-  }
-  return Object.keys(wiring).length > 0 ? wiring : null;
-}
-
-// Establish missing prerequisites before any config is written, then rebuild the plans so the wired
-// config carries the resolved absolute launch paths. Returns { plans, failed, error }.
-//
-// An unestablished prerequisite drops that service's wiring (its existing config is preserved) and
-// reports a non-zero run — it never fails the whole install. One MCP server whose binary is absent
-// must not stop a user's skills and rules from installing, and on a platform with no recipe at all
-// (e.g. manual-install services such as rea or ida-pro-mcp) the opposite policy would make the tool refuse to run.
-async function establishPrerequisites({ provisioning, planContext }) {
-  // A service that cannot be provisioned here at all is dropped, and its recipes are not run — but
-  // it never decides anything for its siblings: under -y, a runnable recipe still runs.
-  const unprovisionable = new Set(provisioning.blockers.map((item) => item.service));
-  const decision = provisioningDecision({
-    actions: provisioning.actions,
-    blockers: provisioning.blockers,
-    interactive: provisioning.interactive,
-    authorized: provisioning.authorized,
-    dryRun: false,
-  });
-
-  // finalStatus is the detection the wiring is proven against: the post-recipe re-detection when
-  // recipes run, else the initial (already-satisfied) detection. Its resolved absolute paths are what
-  // the launch config carries, so a freshly installed binary is launched by path, not by bare name.
-  let finalStatus = provisioning.status;
-  let recipeFailed = new Set();
-  let error = null;
-  const runRecipes = () => {
-    const result = runProvisioning(provisioning.serviceEntries, {
-      repoRoot: root, skipServices: unprovisionable, onLog: (line) => console.log(line),
-    });
-    finalStatus = result.after;
-    recipeFailed = result.failed;
-  };
-  if (decision.kind === "confirm") {
-    const authorized = await confirmProvisioning(decision.actions);
-    if (authorized) runRecipes(); // declining when only OPTIONAL gaps remain simply wires as-is
-    else if (decision.mustAuthorize) error = "prerequisite installation refused; required prerequisites remain missing";
-  } else if (decision.kind === "install") {
-    runRecipes();
-  } else if (decision.kind === "block") {
-    error = prerequisitesRefusal(provisioning.status);
-  }
-  // decision.kind === "proceed": nothing to run; finalStatus stays the initial detection.
-
-  // ONE wiring path for everything that survives, whatever happened above: every service still
-  // missing a required prerequisite (or whose required recipe failed partway through) is dropped,
-  // and every other service is wired from the SAME detection — so a partial install never rewrites
-  // a working sibling's config with an unresolved command (which would leave it launching a bare
-  // name with no wrapper and no browser path).
-  const { failed: statusFailed, launchWiring } = wiringFromStatus(finalStatus, provisioning.serviceEntries);
-  const failed = new Set([...statusFailed, ...recipeFailed]);
-  if (failed.size > 0) {
-    console.log(`provisioning: skipping config for ${[...failed].sort().join(", ")} (existing config preserved)`);
-  }
-  // The caller's own exclusions (--no-mcps) stay in force beside the services that failed here.
-  const excluded = new Set([...(planContext.excludeServices ?? []), ...failed]);
-  const plans = await buildInstallPlans({ ...planContext, excludeServices: excluded.size > 0 ? excluded : undefined, launchWiring });
-  return { plans, failed, error };
-}
-
-function prerequisitesRefusal(status) {
-  return `prerequisites missing; re-run with -y to install them, or install manually: ${formatProvisioningPlan(status).join("; ").trim()}`;
-}
-
-function wiringFromStatus(status, serviceEntries) {
-  const failed = new Set(
-    status
-      .filter((service) => service.prerequisites.some((prereq) => !prereq.satisfied && !prereq.optional))
-      .map((service) => service.id),
-  );
-  return { failed, launchWiring: resolveLaunchWiring(status, serviceEntries) };
+// A pack whose companion CLI or browser is missing still installs; the warning names what to add.
+async function packWarnings({ categoryFilter, fullProfile, noMcps }) {
+  if (!fullProfile && !categoryFilter?.has("external") && selectedAssetCategories(categoryFilter).size === 0) return [];
+  const { services } = await readOptionalServices();
+  const categories = await readAssetCategories();
+  return Object.entries(services)
+    // Grimoire serves the source packs, and --no-mcps leaves Grimoire out.
+    .filter(([, service]) => service.kind === "skill-pack" || (service.kind === "source-pack" && !noMcps))
+    .filter(([id]) => assetCategoryAllowed({ mode: "install", categoryFilter, fullProfile }, assetCategoryFor(categories, "services", id)))
+    .flatMap(([id, service]) => checkPrerequisites(service).missing.map((item) => `warning: ${id}: ${item.id} not found (see ${service.path})`));
 }
 
 // Detect whether any wired server launches through the wrapper, so it is materialized only when it is
@@ -783,19 +551,12 @@ export function outputLimitError({ relativeOutput, content, byteLimit }) {
   return `OUTPUT_LIMIT_EXCEEDED: ${relativeOutput} is ${bytes} bytes and its host reads at most ${byteLimit} bytes; narrow the selection until this file fits or is left out, for example with --category skills`;
 }
 
-async function installPlan(target, adapter, installRoot, scope, rootSource, options = {}) {
-  const categoryFilter = options.categoryFilter ?? null;
-  const fullProfile = options.fullProfile === true;
-  const optionalServices = options.optionalServices ?? null;
-  const excludeServices = options.excludeServices ?? null;
-  const launchWiring = options.launchWiring ?? null;
-  const noMcps = options.noMcps === true;
-  const catalog = options.catalog ?? await exportableCatalog();
+async function installPlan(target, adapter, installRoot, scope, rootSource, options) {
+  const { agentName, categoryFilter, fullProfile, optionalServices, excludeServices, launchWiring, noMcps, catalog, rootClaims, heldConfigIds } = options;
   const sourceKindsConfig = await readSourceKinds();
   const version = await packageVersion();
   const generatedAt = new Date().toISOString();
   const manifestPath = path.join(installRoot, ".agent-surface", `${target}-manifest.json`);
-  const rootClaims = options.rootClaims;
   // Blocks on the install root itself (an unreadable manifest) are reported once for the run, not per plan.
   const blocked = [];
   const manifestRouteError = await installPathError(installRoot, manifestPath, "manifest path");
@@ -811,7 +572,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     target,
     scope,
     mode: "install",
-    agentName: options.agentName ?? "agent",
+    agentName,
     categoryFilter,
     fullProfile,
     optionalServices,
@@ -951,7 +712,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const staleManagedOutputs = new Set(staleManaged.map((item) => item.output));
   const staleRemovalActions = [];
   const configMerges = [];
-  const heldConfigIds = options.heldConfigIds ?? new Map();
   const previousConfigEntries = manifestConfigEntries(previousManifest);
   const previousHookEntries = manifestHookEntries(previousManifest);
   const categoryRegistry = await readAssetCategories();
@@ -962,7 +722,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     target,
     scope,
     mode: "install",
-    agentName: options.agentName ?? "agent",
+    agentName,
     relocateExternalRoutes: rootSource === "explicit --dest",
     categoryFilter,
     fullProfile,
@@ -995,7 +755,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     const merge = await kiloConfigMerge(installRoot, scope, {
       ...configRouteContext,
       includeInstructions: selectsRules,
-      includeMcp: !noMcps && (!categoryFilter || categoryFilter.has("mcps") || categorySelectsMcp),
+      includeMcp: !categoryFilter || categoryFilter.has("mcps") || categorySelectsMcp,
       includeRootProperties: !categoryFilter,
     });
     liveConfigRoutes.add(configEntryKey(merge.relativeOutput, merge.format));
@@ -1981,8 +1741,8 @@ async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
 async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategories, categories, heldConfigIds) {
   const currentIds = merge.entries.map(([id]) => id).sort();
   const previousIds = previousConfigIds(previousConfigEntries, merge.relativeOutput, merge.format, pruneCategories, categories);
-  // A service excluded because its prerequisites failed this run, or any server under --no-mcps,
-  // is a pure no-op: not added and never pruned, so existing config survives untouched.
+  // A service excluded for a missing prerequisite, or any server under --no-mcps, is a pure no-op:
+  // not added and never pruned, so existing config survives untouched.
   const removeIds = merge.noMcps ? [] : previousIds.filter((id) => !currentIds.includes(id) && !merge.excludeServices?.has(id));
   const { deleteIds, kept: keptMcpServers } = splitHeldConfigIds(heldConfigIds, merge.relativeOutput, merge.format, removeIds);
   if (merge.entries.length === 0 && deleteIds.length === 0 && Object.keys(merge.rootProperties ?? {}).length === 0) {
@@ -2158,16 +1918,7 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
       ...replacedAlwaysOnRules.map((name) => `${ruleRoot}/${name}.md`),
     ]
     : retiredRuleNames.map((name) => `${ruleRoot}/${name}.md`);
-  const mcpEntries = includeMcp
-    ? await selectedMcpServiceEntries({
-      mode: "install",
-      categoryFilter: options.categoryFilter ?? null,
-      fullProfile: options.fullProfile === true,
-      optionalServices: options.optionalServices ?? null,
-      excludeServices: options.excludeServices ?? null,
-      launchWiring: options.launchWiring ?? null,
-    })
-    : [];
+  const mcpEntries = includeMcp ? await selectedMcpServiceEntries(options) : [];
   return {
     kind: "kilo",
     output: path.join(installRoot, relativeOutput),
@@ -2201,7 +1952,7 @@ async function applyConfigMerge(merge) {
 async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategories, categories, heldConfigIds) {
   const currentMcpIds = merge.mcpEntries.map(([id]) => id).sort();
   const previousMcpIds = previousConfigIds(previousConfigEntries, merge.relativeOutput, merge.format, pruneCategories, categories);
-  // Never prune a service excluded for failed provisioning or under --no-mcps.
+  // Never prune a service excluded for a missing prerequisite or under --no-mcps.
   const removeMcpIds = merge.noMcps ? [] : previousMcpIds.filter((id) => !currentMcpIds.includes(id) && !merge.excludeServices?.has(id));
   const { deleteIds, kept: keptMcpServers } = splitHeldConfigIds(heldConfigIds, merge.relativeOutput, merge.format, removeMcpIds);
   if (merge.instructions.length === 0

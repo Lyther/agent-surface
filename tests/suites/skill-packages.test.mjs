@@ -50,7 +50,7 @@ try {
   assert.ok(existsSync(companion), "the pilot directory command companion exists in the disposable checkout");
 
   const install = (target) => {
-    const result = spawnSync(process.execPath, [cli, "install", "--target", target, "--dest", dest], { cwd: checkout, encoding: "utf8" });
+    const result = spawnSync(process.execPath, [cli, "install", "--target", target, "--dest", dest, "--no-mcps"], { cwd: checkout, encoding: "utf8" });
     assert.equal(result.status, 0, `${target} install failed: ${result.stderr || result.stdout}`);
     return result.stdout;
   };

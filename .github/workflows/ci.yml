@@ -26,11 +26,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm audit --omit=dev
-      # Ensure wired MCPs are present in env
-      - run: npm run install:mcps
-      # Provision external MCP prerequisites via agent-surface
-      - name: establish external MCP prerequisites
-        run: node src/cli.mjs install --target droid --dest "$RUNNER_TEMP/prep" --category mcps --service chrome-devtools -y
       # Validate full install/startup/lifecycle for first-party MCPs
       - name: first-party MCP acceptance
         env:
@@ -61,7 +56,7 @@ jobs:
       - run: npm run check:generated
       - run: npm run build -- --target all
 
-  # Native Windows tests: prove real install/launch/provision paths and Windows specifics
+  # Native Windows tests: prove real install/build/launch paths and Windows specifics
   windows:
     runs-on: windows-2025
     steps:
@@ -87,19 +82,12 @@ jobs:
         env:
           AGENT_SURFACE_LIVE_FIRST_PARTY: "1"
         run: node tests/suites/live-first-party.test.mjs
-      # Exercise local provisioning with the just-built server.
-      - name: native provisioning acceptance
-        env:
-          AGENT_SURFACE_LIVE_PROVISION: "1"
-        run: node tests/suites/live-provision.test.mjs
       # Cross-platform suites, ensure each test's exit code is respected
       - run: node tests/suites/mcp-env-launch.test.mjs
       - run: node tests/suites/mcp-shims.test.mjs
       - run: node tests/suites/mcp-build.test.mjs
-      - run: node tests/suites/mcp-wrapper-launch.test.mjs
-      - run: node tests/suites/provision.test.mjs
-      - run: node tests/suites/provision-exec.test.mjs
-      - run: node tests/suites/provision-install.test.mjs
+      - run: node tests/suites/prerequisites.test.mjs
+      - run: node tests/suites/prerequisites-install.test.mjs
       # Native per-OS install routes, cleanup, and editor paths
       - run: node tests/suites/os-routes.test.mjs
 

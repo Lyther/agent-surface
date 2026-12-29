@@ -8,17 +8,15 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { parseJsonc, removeJsoncValue } from "../../src/compiler/jsonc.mjs";
-import { detectPrerequisite, provisioningStatus, unrecipedRequired, whichSync } from "../../src/compiler/provision.mjs";
 import { reconcileExecuteBits } from "../../src/compiler/install.mjs";
 import { clineWindsurfExtensionMcpPath } from "../../src/compiler/roots.mjs";
 import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
 import { writeShims } from "../../src/compiler/mcp-shims.mjs";
 import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher } from "../../src/compiler/synapse-hook.mjs";
-import { selectedMcpServiceEntries, targets } from "../../src/compiler/targets.mjs";
+import { targets } from "../../src/compiler/targets.mjs";
 import {
   clineIdeUserDataRoot,
   clineUserMcpRoutes,
-  demoServiceCheckout,
   files,
   hasLocalOpsServerSkill,
   hasLocalPentestInitCommand,
@@ -74,107 +72,8 @@ const ownTmp = ownTempRoot("install");
   assert.deepEqual(goose, { type: "stdio", description: "keep", name: "synapse", cmd: "synapse-bridge", args: [], enabled: true, timeout: 300 });
 }
 
-// Capture the caller's pre-suite Chrome discovery state before mutating HOME or PATH so suite
-// teardown can prove no synthetic browser marker leaks into subsequent suites in `tests/run.mjs`.
-const suiteOptionalRegistry = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services;
-const suiteChromePrereq = suiteOptionalRegistry["chrome-devtools"].provisioning.prerequisites.find((p) => p.id === "google-chrome");
-const savedSuitePath = process.env.PATH;
-const preSuiteChromeProbe = detectPrerequisite(suiteChromePrereq, { homedir: ownTmp("f008-pre-home") });
-const suiteChromeMarkerDir = ownTmp("chrome-fixture-bin");
-let chromeFixtureRestored = false;
-function restoreSuiteChromeFixture() {
-  process.off("exit", restoreSuiteChromeFixture);
-  if (chromeFixtureRestored) return;
-  chromeFixtureRestored = true;
-  if (savedSuitePath === undefined) delete process.env.PATH;
-  else process.env.PATH = savedSuitePath;
-  rmSync(suiteChromeMarkerDir, { recursive: true, force: true });
-}
-
-// Wrapped MCP commands write their shared launcher into HOME.
+// Launchers and the launch wrapper are looked up in and written to HOME.
 const disposableHome = useDisposableHome();
-
-// Ensure chrome-devtools prerequisite detection has an explicit, deterministic state in this suite
-// even on headless machines without system Chrome/Chromium (CI provisions Chrome via install -y;
-// real browser execution belongs to dedicated acceptance). Synthetic markers stay in a suite-owned
-// temp directory so they never write through `useDisposableHome()` symlinks into the caller's HOME.
-function ensureChromePlanningFixture({ chromePrereq, homedir, markerDir, env = process.env }) {
-  const chromeDetected = detectPrerequisite(chromePrereq, { homedir, env });
-  const localBin = chromeDetected.satisfied
-    ? path.join(homedir, ".local", "bin")
-    : markerDir;
-  if (!chromeDetected.satisfied) {
-    // Plain detection marker only; install.test.mjs verifies planning and excludes live browser runs.
-    mkdirSync(localBin, { recursive: true });
-    const markerName = process.platform === "win32" ? "google-chrome.cmd" : "google-chrome";
-    writeFileSync(
-      path.join(localBin, markerName),
-      process.platform === "win32" ? "@echo off\r\nexit /b 0\r\n" : "#!/bin/sh\nexit 0\n",
-      { mode: 0o755 },
-    );
-  }
-  const prependPath = !chromeDetected.satisfied || Boolean(chromeDetected.resolvedPath?.startsWith(homedir));
-  return { chromeDetected, localBin, prependPath };
-}
-
-{
-  const { localBin, prependPath } = ensureChromePlanningFixture({
-    chromePrereq: suiteChromePrereq,
-    homedir: disposableHome.home,
-    markerDir: suiteChromeMarkerDir,
-  });
-  if (prependPath) {
-    process.env.PATH = [localBin, savedSuitePath].filter(Boolean).join(path.delimiter);
-    process.once("exit", restoreSuiteChromeFixture);
-  }
-}
-
-// Regression (F001): a headless Chrome fixture must never follow `useDisposableHome()` symlinks and
-// overwrite an existing caller `~/.local/bin/google-chrome` file (0644 or 0755).
-{
-  const markerName = process.platform === "win32" ? "google-chrome.cmd" : "google-chrome";
-  const callerBody = "#!/bin/sh\n# caller local chrome wrapper script\n\n";
-  assert.equal(Buffer.byteLength(callerBody, "utf8"), 48);
-  const syntheticPrereq = {
-    id: "google-chrome",
-    kind: "browser",
-    detect: { command: "google-chrome", paths: [`~/.local/bin/${markerName}`] },
-  };
-  for (const mode of [0o644, 0o755]) {
-    const tag = mode.toString(8).padStart(4, "0");
-    const callerHome = ownTmp(`f001-caller-${tag}`);
-    const fakeDispHome = ownTmp(`f001-disp-${tag}`);
-    const markerDir = ownTmp(`f001-marker-${tag}`);
-    const callerBin = path.join(callerHome, ".local", "bin");
-    const dispBin = path.join(fakeDispHome, ".local", "bin");
-    mkdirSync(callerBin, { recursive: true });
-    mkdirSync(dispBin, { recursive: true });
-    const callerFile = path.join(callerBin, markerName);
-    writeFileSync(callerFile, callerBody, { mode });
-    if (process.platform !== "win32") chmodSync(callerFile, mode);
-    symlinkSync(callerFile, path.join(dispBin, markerName));
-
-    const env = { PATH: "" };
-    const { localBin, prependPath } = ensureChromePlanningFixture({
-      chromePrereq: syntheticPrereq,
-      homedir: fakeDispHome,
-      markerDir,
-      env,
-    });
-    assert.equal(readFileSync(callerFile, "utf8"), callerBody, `F001 (${tag}): caller bytes must stay untouched`);
-    if (process.platform !== "win32") {
-      assert.equal(statSync(callerFile).mode & 0o777, mode, `F001 (${tag}): caller permissions must stay untouched`);
-    }
-    const updatedEnv = prependPath
-      ? { PATH: [localBin, env.PATH].filter(Boolean).join(path.delimiter) }
-      : env;
-    const after = detectPrerequisite(syntheticPrereq, { homedir: fakeDispHome, env: updatedEnv });
-    assert.equal(after.satisfied, true, `F001 (${tag}): Chrome planning fixture must satisfy detection`);
-    if (process.platform !== "win32" && mode === 0o644) {
-      assert.equal(after.resolvedPath, path.join(markerDir, markerName), "F001 (0644): resolves isolated marker");
-    }
-  }
-}
 
 function dryRun(target, extra = []) {
   return run(["install", "--target", target, "--dest", ownTmp(target), ...extra, "--dry-run"]);
@@ -361,18 +260,13 @@ const qwenCodeCybersecurityPlan = dryRun("qwen-code", ["--category", "cybersecur
 planHas(qwenCodeCybersecurityPlan, [/^categories: cybersecurity$/m, /config merges 0, blocked 0/], "qwen-code cybersecurity assets");
 planLacks(qwenCodeCybersecurityPlan, [/MCP \+=/, /fenjing|openosint/i], "catalogs are not direct installs");
 for (const id of ["fenjing", "openosint"]) {
-  assert.equal(Object.hasOwn(suiteOptionalRegistry, id), false, id);
   const dest = ownTmp("retired-" + id);
   const retired = status(["install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", id]);
   assert.equal(retired.status, 1);
   assert.match(retired.stderr, new RegExp("missing optional MCP service: " + id));
-  assert.doesNotMatch(retired.stdout, /provisioning:/);
   assert.equal(existsSync(dest), false);
 }
 planLacks(qwenCodeCybersecurityPlan, [/skills\/dev-feature\//, /skills\/ctf-ai-ml\//, /pentest-ai/, /pentest-init/, /pentest-report/, /pentest-vuln-ctf/, /ida-pro-mcp/], "qwen-code cybersecurity isolation");
-
-const qwenCodePentestAiPlan = dryRun("qwen-code", ["--category", "mcps", "--service", "pentest-ai"]);
-planHas(qwenCodePentestAiPlan, [/\.qwen\/settings\.json MCP \+= pentest-ai/], "qwen-code explicit pentest-ai MCP");
 
 const qwenCodeChromePlan = dryRun("qwen-code", ["--category", "mcps", "--service", "chrome-devtools"]);
 planHas(qwenCodeChromePlan, [/\.qwen\/settings\.json MCP \+= chrome-devtools/], "qwen-code explicit Chrome DevTools MCP");
@@ -510,42 +404,17 @@ planHas(dryRun("grok-build"), [/\.grok\/config\.toml MCP \+= grimoire, synapse/]
 planHas(dryRun("grok-build", ["--category", "development"]), [/\.grok\/agents\/explorer\.md <- subagents\/explorer\.md/, /\.grok\/agents\/worker\.md <- subagents\/worker\.md/], "grok-build development");
 
 // Goose user-scope: commands and skills share Agent Skills; recipes are not emitted.
-// SUBSTITUTE_JUSTIFICATION
-// - substitute: gooseHome temporary HOME
-// - replaces: the operator's real user-scope Goose and Agent Skills directories
-// - necessity: the assertion requires a user-scope install and must not write hundreds of files into the operator profile
-// - real-option: the production installer and filesystem are exercised against a disposable real directory; using the operator HOME is destructive
-// - proof-limit: proves path selection and install behavior, not Goose runtime discovery
-// - real-proof: tests/suites/install-live.test.mjs plus a credentialed Goose task-shaped run
-const gooseHome = mkdtempSync(path.join(os.tmpdir(), "agent-surface-goose-home-"));
-writeFirstPartyLaunchers(gooseHome);
-try {
-  const gooseUserPlan = run(
-    ["install", "--target", "goose", "--scope", "user", "--allow-scope-root", "--dry-run"],
-    { env: { ...process.env, HOME: gooseHome } },
-  );
-  assert.match(gooseUserPlan, /\.config\/goose\/config\.yaml MCP/);
-  assert.doesNotMatch(gooseUserPlan, /recipes\//);
-  assert.doesNotMatch(gooseUserPlan, /\.agents\/skills\/ops-server\/SKILL\.md/);
-} finally {
-  rmSync(gooseHome, { recursive: true, force: true });
-}
+const gooseUserPlan = run(["install", "--target", "goose", "--scope", "user", "--allow-scope-root", "--dry-run"]);
+assert.match(gooseUserPlan, /\.config\/goose\/config\.yaml MCP/);
+assert.doesNotMatch(gooseUserPlan, /recipes\//);
+assert.doesNotMatch(gooseUserPlan, /\.agents\/skills\/ops-server\/SKILL\.md/);
 
 // --category mcps across all targets must succeed; non-MCP hosts report non-applicable.
-{
-  const mcpsAllHome = ownTmp("mcps-all-home");
-  writeFirstPartyLaunchers(mcpsAllHome);
-  const mcpsAllPlan = run(["install", "--target", "all", "--scope", "user", "--allow-scope-root", "--category", "mcps", "--dry-run"], {
-    env: { ...process.env, HOME: mcpsAllHome },
-  });
-  assert.match(mcpsAllPlan, /MCP \+= grimoire, synapse/);
-}
+assert.match(run(["install", "--target", "all", "--scope", "user", "--allow-scope-root", "--category", "mcps", "--dry-run"]), /MCP \+= grimoire, synapse/);
 // A category no selected target can apply fails: DSH wires no MCP. Pi does.
 const dshStatus = status(["install", "--target", "dsh", "--scope", "user", "--allow-scope-root", "--category", "mcps", "--dry-run"]);
 assert.notEqual(dshStatus.status, 0);
-const piMcpPlan = run(["install", "--target", "pi", "--scope", "user", "--allow-scope-root", "--category", "mcps", "--dry-run"], {
-  env: { ...process.env, HOME: ownTmp("mcps-all-home") },
-});
+const piMcpPlan = run(["install", "--target", "pi", "--scope", "user", "--allow-scope-root", "--category", "mcps", "--dry-run"]);
 assert.match(piMcpPlan, /\.pi\/agent\/mcp\.json MCP \+= grimoire, synapse/);
 
 // Codex keeps manual workflows non-implicit in the shared Agent Skills root.
@@ -1186,193 +1055,21 @@ if (process.platform !== "win32") {
   }
 }
 
-// The repeat preview must match apply: env-shebang launchers are resolved in dry-run planning
-// too, so an unchanged profile reports zero config merges.
+// The repeat preview must match apply: a dry run also wires a `#!/usr/bin/env node` script, such as npx,
+// through the launch wrapper, so an unchanged profile reports zero config merges.
 {
-  const launcherHome = ownTmp("repeat-preview-home");
-  rmSync(launcherHome, { recursive: true, force: true });
-  mkdirSync(path.join(launcherHome, ".local", "bin"), { recursive: true });
-  mkdirSync(path.join(launcherHome, ".grimoire"), { recursive: true });
-  writeFileSync(path.join(launcherHome, ".grimoire", "index.sqlite"), "");
-  for (const launcher of ["synapse-bridge", "synapse-hook", "grimoire-server"]) {
-    writeFileSync(path.join(launcherHome, ".local", "bin", launcher), "#!/usr/bin/env node\n", { mode: 0o755 });
-  }
-  const env = { ...process.env, HOME: launcherHome, USERPROFILE: launcherHome };
-  const dest = path.join(launcherHome, "dest");
-  const args = ["install", "--target", "codex", "--scope", "user", "--dest", dest];
-  try {
-    assert.match(run(args, { env }), /^ {2}config merges: 2$/m);
-    const preview = run([...args, "--dry-run"], { env });
-    assert.match(preview, /^counts: .*config merges 0, blocked 0$/m);
-    assert.doesNotMatch(preview, /MCP \+=/);
-    assert.match(run(args, { env }), /^ {2}config merges: 0$/m);
-  } finally {
-    rmSync(launcherHome, { recursive: true, force: true });
-  }
-}
-
-// Headless without -y, the apply never runs a recipe: it wires from the current detection, and a
-// REQUIRED gap makes it refuse (exit 1) and keep that service's config. The repeat preview must say
-// the same. Keep every generated launcher under a scratch HOME.
-if (process.platform !== "win32") {
-  const launcherHome = (name) => {
-    const home = ownTmp(name);
-    rmSync(home, { recursive: true, force: true });
-    const bin = path.join(home, ".local", "bin");
-    mkdirSync(bin, { recursive: true });
-    mkdirSync(path.join(home, ".grimoire"), { recursive: true });
-    writeFileSync(path.join(home, ".grimoire", "index.sqlite"), "");
-    for (const launcher of ["synapse-bridge", "synapse-hook", "grimoire-server"]) {
-      writeFileSync(path.join(bin, launcher), "#!/usr/bin/env node\n", { mode: 0o755 });
-    }
-    return { home, bin };
-  };
-  const nodeDir = path.dirname(process.execPath);
-  const fixture = demoServiceCheckout();
-  const installArgs = (home) => ["install", "--target", "codex", "--scope", "user", "--dest", path.join(home, "dest"), "--category", "mcps", "--service", "demo"];
-  const cleanPath = (...dirs) => [...dirs, nodeDir, "/usr/bin", "/bin"].join(path.delimiter);
-
-  // REQUIRED gap: the local launcher has not been installed.
-  const required = launcherHome("required-gap-home");
-  try {
-    const env = { ...process.env, HOME: required.home, USERPROFILE: required.home, PATH: cleanPath(required.bin) };
-    const args = installArgs(required.home);
-    const first = fixture.status(args, { env });
-    assert.equal(first.status, 1, first.stdout);
-    const preview = fixture.status([...args, "--dry-run"], { env });
-    assert.equal(preview.status, 0, "a dry run reports the refusal without failing, as every dry run with missing prerequisites does");
-    assert.match(preview.stdout, /surface-demo MISSING/);
-    assert.match(preview.stdout, /^counts: .*config merges 0, blocked 0$/m, "the refused service's merge is not previewed");
-    assert.doesNotMatch(preview.stdout, /MCP \+=.*demo/);
-    assert.match(preview.stdout, /^mcp prerequisites unmet: prerequisites missing; re-run with -y to install them/m);
-    const apply = fixture.status(args, { env });
-    assert.equal(apply.status, 1);
-    assert.match(apply.stdout, /^mcp prerequisites unmet: prerequisites missing; re-run with -y to install them/m);
-    assert.match(apply.stdout, /^ {2}config merges: 0$/m);
-  } finally {
-    rmSync(required.home, { recursive: true, force: true });
-  }
-
-  // REQUIRED gap (google-chrome): absent browser is reported unsatisfied by provisioningStatus
-  // everywhere (both with a supported package manager and without one) and, when no global system
-  // Chrome exists on the host, blocks chrome-devtools wiring while non-MCP development skills
-  // still install. Dry-run exits 0 when a recipe exists and 1 when no platform recipe exists.
-  {
-    const registry = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services;
-    const chromePrereq = registry["chrome-devtools"].provisioning.prerequisites.find((p) => p.id === "google-chrome");
-    const missing = launcherHome("missing-chrome-home");
-    try {
-      const realGit = whichSync("git");
-      const noMgrBin = path.join(missing.home, "no-mgr-bin");
-      mkdirSync(noMgrBin, { recursive: true });
-      symlinkSync(process.execPath, path.join(noMgrBin, "node"));
-      writeFileSync(path.join(noMgrBin, "npx"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-      if (realGit) symlinkSync(realGit, path.join(noMgrBin, "git"));
-      const noRecipePath = [missing.bin, noMgrBin].join(path.delimiter);
-      const noRecipeEnv = { ...process.env, HOME: missing.home, USERPROFILE: missing.home, PATH: noRecipePath };
-
-      const mgrCmd = chromePrereq.recipes?.[process.platform]?.[0]?.requires;
-      assert.ok(mgrCmd, `expected a declared ${process.platform} package manager for google-chrome`);
-      const withMgrBin = path.join(missing.home, "with-mgr-bin");
-      mkdirSync(withMgrBin, { recursive: true });
-      writeFileSync(path.join(withMgrBin, mgrCmd), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-      const withRecipeEnv = {
-        ...noRecipeEnv,
-        PATH: [missing.bin, withMgrBin, noRecipePath].join(path.delimiter),
-      };
-
-      const [, chromeService] = (await selectedMcpServiceEntries({
-        mode: "install", scope: "project", optionalServices: new Set(["chrome-devtools"]),
-      })).find(([id]) => id === "chrome-devtools");
-      const syntheticUnavailable = {
-        ...chromeService,
-        provisioning: {
-          ...chromeService.provisioning,
-          prerequisites: chromeService.provisioning.prerequisites.map((p) => (
-            p.id === "google-chrome" ? { ...p, detect: { command: "google-chrome", paths: [path.join(missing.home, "no-such-chrome")] } } : p
-          )),
-        },
-      };
-      const noRecipeStatus = provisioningStatus([["chrome-devtools", syntheticUnavailable]], { homedir: missing.home, env: noRecipeEnv });
-      const noRecipeChrome = noRecipeStatus[0].prerequisites.find((p) => p.id === "google-chrome");
-      assert.equal(noRecipeChrome.satisfied, false, "unavailable google-chrome without package manager is reported unsatisfied");
-      assert.equal(noRecipeChrome.recipe, null, "no package manager yields null recipe");
-      assert.deepEqual(
-        unrecipedRequired(noRecipeStatus, process.platform),
-        [{ service: "chrome-devtools", id: "google-chrome", platform: process.platform }],
-        "missing required prerequisite without package manager is an unreciped blocker",
-      );
-
-      const withRecipeStatus = provisioningStatus([["chrome-devtools", syntheticUnavailable]], { homedir: missing.home, env: withRecipeEnv });
-      const withRecipeChrome = withRecipeStatus[0].prerequisites.find((p) => p.id === "google-chrome");
-      assert.equal(withRecipeChrome.satisfied, false, "unavailable google-chrome with package manager is reported unsatisfied");
-      assert.ok(withRecipeChrome.recipe, "available package manager selects a recipe");
-      assert.deepEqual(unrecipedRequired(withRecipeStatus, process.platform), [], "available package manager has zero unreciped blockers");
-
-      const hasSystemChrome = chromePrereq.detect.paths
-        .filter((candidate) => !candidate.startsWith("~"))
-        .some((candidate) => existsSync(candidate));
-      if (!hasSystemChrome) {
-        // Case 1: package manager available -> dry-run exits 0, apply exits 1 while keeping dev skills.
-        const withRecipeDest = path.join(missing.home, "proj-with-recipe");
-        const withRecipeArgs = ["install", "--target", "qwen-code", "--dest", withRecipeDest, "--category", "development"];
-        const previewWithRecipe = status([...withRecipeArgs, "--dry-run"], { env: withRecipeEnv });
-        assert.equal(previewWithRecipe.status, 0, previewWithRecipe.stdout + previewWithRecipe.stderr);
-        assert.match(previewWithRecipe.stdout, /google-chrome MISSING →/);
-        assert.doesNotMatch(previewWithRecipe.stdout, /no supported package manager found/);
-        assert.doesNotMatch(previewWithRecipe.stdout, /MCP \+=.*chrome-devtools/);
-        assert.match(previewWithRecipe.stdout, /^mcp prerequisites unmet: prerequisites missing; re-run with -y to install them/m);
-
-        const applyWithRecipe = status(withRecipeArgs, { env: withRecipeEnv });
-        assert.equal(applyWithRecipe.status, 1, applyWithRecipe.stdout + applyWithRecipe.stderr);
-        assert.match(applyWithRecipe.stdout, /^mcp prerequisites unmet: prerequisites missing; re-run with -y to install them/m);
-        assert.ok(existsSync(path.join(withRecipeDest, ".qwen", "skills", "dev-feature", "SKILL.md")), "development skills still install when Chrome is missing (recipe available)");
-        const settingsWithRecipe = path.join(withRecipeDest, ".qwen", "settings.json");
-        if (existsSync(settingsWithRecipe)) {
-          assert.equal(Object.hasOwn(JSON.parse(readFileSync(settingsWithRecipe, "utf8")).mcpServers ?? {}, "chrome-devtools"), false);
-        }
-
-        // Case 2: no package manager available -> both dry-run and apply exit 1 while keeping dev skills.
-        const noRecipeDest = path.join(missing.home, "proj-no-recipe");
-        const noRecipeArgs = ["install", "--target", "qwen-code", "--dest", noRecipeDest, "--category", "development"];
-        const noRecipeRe = new RegExp(`^mcp prerequisites unmet: missing required prerequisites with no ${process.platform} recipe: chrome-devtools/google-chrome`, "m");
-        const previewNoRecipe = status([...noRecipeArgs, "--dry-run"], { env: noRecipeEnv });
-        assert.equal(previewNoRecipe.status, 1, previewNoRecipe.stdout + previewNoRecipe.stderr);
-        assert.match(previewNoRecipe.stdout, /google-chrome MISSING → no supported package manager found/);
-        assert.doesNotMatch(previewNoRecipe.stdout, /MCP \+=.*chrome-devtools/);
-        assert.match(previewNoRecipe.stdout, noRecipeRe);
-
-        const applyNoRecipe = status(noRecipeArgs, { env: noRecipeEnv });
-        assert.equal(applyNoRecipe.status, 1, applyNoRecipe.stdout + applyNoRecipe.stderr);
-        assert.match(applyNoRecipe.stdout, noRecipeRe);
-        assert.ok(existsSync(path.join(noRecipeDest, ".qwen", "skills", "dev-feature", "SKILL.md")), "development skills still install when Chrome is missing (no recipe)");
-        const settingsNoRecipe = path.join(noRecipeDest, ".qwen", "settings.json");
-        if (existsSync(settingsNoRecipe)) {
-          assert.equal(Object.hasOwn(JSON.parse(readFileSync(settingsNoRecipe, "utf8")).mcpServers ?? {}, "chrome-devtools"), false);
-        }
-      }
-    } finally {
-      rmSync(missing.home, { recursive: true, force: true });
-    }
-  }
-
-  // OPTIONAL gap only. Install the required launcher using the local recipe,
-  // leave the optional file absent, then compare the repeat preview and apply.
-  const optional = launcherHome("optional-gap-home");
-  try {
-    const env = { ...process.env, HOME: optional.home, USERPROFILE: optional.home, PATH: cleanPath(optional.bin) };
-    const args = installArgs(optional.home);
-    fixture.run([...args, "-y"], { env });
-    const preview = fixture.run([...args, "--dry-run"], { env });
-    assert.match(preview, /demo-extra MISSING .*\(optional\)/);
-    assert.match(preview, /surface-demo ok/);
-    assert.match(preview, /^counts: .*config merges 0, blocked 0$/m);
-    assert.doesNotMatch(preview, /MCP \+=/);
-    assert.match(fixture.run(args, { env }), /^ {2}config merges: 0$/m);
-  } finally {
-    fixture.remove();
-    rmSync(optional.home, { recursive: true, force: true });
-  }
+  const bin = ownTmp("repeat-preview-bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, "npx"), "#!/usr/bin/env node\n", { mode: 0o755 });
+  const env = { ...process.env, PATH: [bin, process.env.PATH].join(path.delimiter) };
+  const dest = ownTmp("repeat-preview");
+  const args = ["install", "--target", "codex", "--scope", "user", "--dest", dest, "--category", "mcps", "--service", "chrome-devtools,synapse"];
+  assert.match(run(args, { env }), /^ {2}config merges: 2$/m);
+  assert.match(readFileSync(path.join(dest, ".codex", "config.toml"), "utf8"), /agent-surface-mcp-env/);
+  const preview = run([...args, "--dry-run"], { env });
+  assert.match(preview, /^counts: .*config merges 0, blocked 0$/m);
+  assert.doesNotMatch(preview, /MCP \+=/);
+  assert.match(run(args, { env }), /^ {2}config merges: 0$/m);
 }
 
 const scopeRootDest = ownTmp("scope-root");
@@ -1396,7 +1093,6 @@ const userScopeHome = ownTmp("user-scope-home");
 rmSync(userScopeHome, { recursive: true, force: true });
 mkdirSync(userScopeHome, { recursive: true });
 installClineExtension(userScopeHome);
-writeFirstPartyLaunchers(userScopeHome);
 // A desktop profile's Documents entry, which xdg-user-dir reads on Linux, so Cline's user paths below
 // stay under ~/Documents on any host; os-routes covers a redirected folder.
 mkdirSync(path.join(userScopeHome, ".config"), { recursive: true });
@@ -2115,64 +1811,49 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
   rmSync(codexRoot, { recursive: true, force: true });
 }
 
-// The installed hook command runs in the host's shell and routes like the user's synapse entry, so the
-// hook reads the store the server writes, even where the entry overrides the host's environment: one
-// entry pins a project, the other clears the namespace the host sets. Every path holds a space. The
-// launchers, hook and store are the real ones from mcps/synapse; the suite runs after
-// `npm run install:mcps` has built them.
+// The installed hook command runs in the host's shell and hands the hook the routing of the user's
+// synapse entry, even where the entry overrides the host's environment: one entry pins a project, the
+// other clears the namespace the host sets. Every path holds a space.
+/*
+SUBSTITUTE_JUSTIFICATION
+- substitute: a hook script that prints the routing variables it was started with
+- replaces: the built mcps/synapse/dist/src/hook.js
+- necessity: a clean clone has no build, and what the installer owns ends at the command it writes
+- real-option: the real hook needs `npm ci` and a compile in mcps/synapse first
+- proof-limit: the store the hook opens with these variables is not covered here
+- real-proof: mcps/synapse/test/hook.test.ts runs the compiled hook against a real store
+*/
 {
-  const synapseDist = path.join(root, "mcps", "synapse", "dist", "src");
-  assert.ok(existsSync(path.join(synapseDist, "hook.js")), "build mcps/synapse first: npm run install:synapse");
-  const { Store } = await import(pathToFileURL(path.join(synapseDist, "store.js")).href);
-  const { SystemClock } = await import(pathToFileURL(path.join(synapseDist, "clock.js")).href);
-  const { canonicalRoot, hashKey } = await import(pathToFileURL(path.join(synapseDist, "namespace.js")).href);
   const base = mkdtempSync(path.join(os.tmpdir(), "synapse hook "));
   const home = path.join(base, "user home");
   const dbDir = path.join(base, "pinned store");
-  const pinned = path.join(base, "pinned project");
-  mkdirSync(pinned, { recursive: true });
+  const hookScript = path.join(base, "print routing.mjs");
+  writeFileSync(hookScript, 'console.log(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith("SYNAPSE_")))));\n');
   writeShims({
     binDir: path.join(home, ".local", "bin"),
     nodeBin: process.execPath,
     override: "SYNAPSE_NODE",
-    entries: { "synapse-bridge": path.join(synapseDist, "server.js"), "synapse-hook": path.join(synapseDist, "hook.js") },
+    entries: { "synapse-bridge": hookScript, "synapse-hook": hookScript },
   });
-  const installEnv = { ...process.env, HOME: home, USERPROFILE: home };
-  const store = new Store({ clock: new SystemClock(), dbDir, globalDbPath: path.join(dbDir, "global.sqlite") });
-  const routes = [
-    { name: "pinned", entryEnv: { SYNAPSE_DB_DIR: dbDir, SYNAPSE_PROJECT: pinned }, key: canonicalRoot(pinned) },
-    { name: "cleared", entryEnv: { SYNAPSE_DB_DIR: dbDir, SYNAPSE_NAMESPACE: "" }, key: canonicalRoot(base) },
-  ];
   try {
-    for (const { name, entryEnv, key } of routes) {
+    for (const [name, entryEnv] of Object.entries({
+      pinned: { SYNAPSE_DB_DIR: dbDir, SYNAPSE_PROJECT: path.join(base, "pinned project") },
+      cleared: { SYNAPSE_DB_DIR: dbDir, SYNAPSE_NAMESPACE: "" },
+    })) {
       const dest = path.join(base, `${name} dest`);
       mkdirSync(dest, { recursive: true });
       const mcpConfig = path.join(dest, ".mcp.json");
       writeFileSync(mcpConfig, `${JSON.stringify({ mcpServers: { synapse: { type: "stdio", command: "synapse-bridge", args: [], env: entryEnv } } }, null, 2)}\n`);
-      run(["install", "--target", "claude-code", "--dest", dest, "--category", "mcps", "--service", "synapse"], { env: installEnv });
+      run(["install", "--target", "claude-code", "--dest", dest, "--category", "mcps", "--service", "synapse"], { env: { ...process.env, HOME: home, USERPROFILE: home } });
       assert.deepEqual(parseJsonc(readFileSync(mcpConfig, "utf8"), ".mcp.json").mcpServers.synapse.env, entryEnv, "the install keeps the entry's routing");
       const settings = parseJsonc(readFileSync(path.join(dest, ".claude", "settings.json"), "utf8"), "settings.json");
       assert.equal(settings.hooks.PostToolUse.length, 1);
       const command = settings.hooks.PostToolUse[0].hooks[0].command;
-      const projectDbPath = path.join(dbDir, `${hashKey(key)}.sqlite`);
-      store.remember({ projectDbPath, agentId: "peer", content: "seed" });
-      // The host runs the command through its shell, from wherever the session works, in an
-      // environment that names another namespace.
-      const hook = () => spawnSync("/bin/sh", ["-c", command], {
-        cwd: base,
-        encoding: "utf8",
-        env: { PATH: process.env.PATH ?? "", HOME: home, SYNAPSE_NAMESPACE: "ambient-team" },
-        input: JSON.stringify({ session_id: name, cwd: base, hook_event_name: "PostToolUse", tool_name: "Bash" }),
-      });
-      const baseline = hook();
-      assert.deepEqual([baseline.status, baseline.stdout], [0, ""], `${command} -> ${baseline.stderr}`);
-      store.remember({ projectDbPath, agentId: "peer", content: `${name} marker` });
-      const delivered = hook();
-      assert.equal(delivered.status, 0, delivered.stderr);
-      assert.match(delivered.stdout, new RegExp(`${name} marker`), `${command} read the store the synapse entry routes to`);
+      const hook = spawnSync("/bin/sh", ["-c", command], { cwd: base, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: home, SYNAPSE_NAMESPACE: "ambient-team" } });
+      assert.equal(hook.status, 0, `${command} -> ${hook.stderr}`);
+      assert.deepEqual(JSON.parse(hook.stdout), { SYNAPSE_NAMESPACE: "ambient-team", ...entryEnv }, command);
     }
   } finally {
-    store.close();
     rmSync(base, { recursive: true, force: true });
   }
 }
@@ -2845,9 +2526,9 @@ try {
   rmSync(allTargetsDest, { recursive: true, force: true });
 }
 
-// --no-mcps renders host files without provisioning the machine: no MCP wiring, no recipes, no
-// launcher, no hook, and nothing written outside --dest. The run gets an empty HOME and a PATH holding
-// only node and git, so a stray recipe or launcher write has nowhere to succeed silently.
+// --no-mcps renders host files alone: no MCP wiring, server build, launcher or hook, and nothing
+// written outside --dest. The run gets an empty HOME and a PATH holding only node and git, so a stray
+// build or launcher write has nowhere to succeed silently.
 {
   const noMcpsRoot = ownTmp("no-mcps");
   const toolBin = path.join(noMcpsRoot, "bin");
@@ -2904,7 +2585,7 @@ try {
     const label = `${target} ${extra.join(" ")}`.trim();
     const withMcps = path.join(noMcpsRoot, `with-${target}-${extra.length}`);
     const without = path.join(noMcpsRoot, `without-${target}-${extra.length}`);
-    // The reference install runs in the suite's provisioned home, as every other install here does.
+    // The reference install runs in the suite's home, as every other install here does.
     const reference = status(["install", "--target", target, "--scope", "user", "--dest", withMcps, ...extra]);
     assert.equal(reference.status, 0, `${label}: reference install\n${reference.stdout}${reference.stderr}`);
 
@@ -2914,7 +2595,7 @@ try {
     assert.equal(result.status, 0, `${label}: --no-mcps exits 0\n${result.stdout}${result.stderr}`);
     assert.deepEqual(readdirSync(home), [], `${label}: --no-mcps leaves HOME empty`);
     assert.deepEqual(checkoutState(), before, `${label}: --no-mcps leaves the repository checkout untouched`);
-    assert.doesNotMatch(result.stdout, /MCP servers wired|mcp launcher|provisioning|mcp prerequisites/, `${label}: no MCP or provisioning step runs`);
+    assert.doesNotMatch(result.stdout, /MCP servers wired|mcp launcher|mcp server |mcp prerequisites/, `${label}: no MCP step runs`);
 
     const referenceFiles = rel(withMcps);
     const renderedFiles = rel(without);
@@ -2950,24 +2631,6 @@ try {
     assert.equal(again.status, 0, `render-only reinstall\n${again.stdout}${again.stderr}`);
     for (const [file, text] of wired) assert.equal(readFileSync(path.join(dest, file), "utf8"), text, `${file} keeps its wired Synapse entry`);
     assert.deepEqual(readdirSync(home), [], "the reinstall leaves HOME empty");
-  }
-
-  // install's --service only ever names MCP servers: a skill-pack id fails the same way with and
-  // without the switch, so --no-mcps adds no conflict claim of its own for it. An MCP server named
-  // beside it is refused by naming that server.
-  {
-    const args = ["install", "--target", "opencode", "--scope", "user", "--category", "development", "--service", "open-code-review", "--dry-run"];
-    const home = emptyHome("pack");
-    const plain = status([...args, "--dest", path.join(noMcpsRoot, "pack")], { env: renderOnlyEnv(home) });
-    const switched = status([...args, "--no-mcps", "--dest", path.join(noMcpsRoot, "pack")], { env: renderOnlyEnv(home) });
-    assert.equal(switched.status, plain.status, "the switch leaves a skill-pack --service outcome as it was");
-    assert.equal(switched.stderr, plain.stderr, "and its message");
-    assert.doesNotMatch(switched.stderr, /--no-mcps/, "the switch is not blamed for it");
-    const mixed = status(["install", "--target", "opencode", "--scope", "user", "--dest", path.join(noMcpsRoot, "pack-mixed"), "--category", "development", "--service", "open-code-review,chrome-devtools", "--no-mcps"], { env: renderOnlyEnv(emptyHome("pack-mixed")) });
-    assert.equal(mixed.status, 1, "a named MCP server is refused");
-    assert.match(mixed.stderr, /--no-mcps conflicts with --service chrome-devtools:/, "the error names the MCP server");
-    assert.doesNotMatch(mixed.stderr, /open-code-review/, "the skill-pack is not blamed");
-    assert.ok(!existsSync(path.join(noMcpsRoot, "pack-mixed")), "a refused install writes nothing");
   }
 
   // The switch contradicts a selection that is only MCPs.
@@ -3543,10 +3206,5 @@ try {
   assert.equal(d2SingleRes.status, 0, `F015: Windows-separator single-target reinstall must not hit UNOWNED_DESTINATION:\n${d2SingleRes.stdout}${d2SingleRes.stderr}`);
 }
 
-restoreSuiteChromeFixture();
 disposableHome.restore();
-assert.equal(process.env.PATH, savedSuitePath, "F008: install.test.mjs must restore process.env.PATH before returning");
-const postSuiteChromeProbe = detectPrerequisite(suiteChromePrereq, { homedir: ownTmp("f008-post-home") });
-assert.equal(postSuiteChromeProbe.satisfied, preSuiteChromeProbe.satisfied, "F008: post-suite browser discovery must match pre-suite state");
-assert.equal(postSuiteChromeProbe.resolvedPath, preSuiteChromeProbe.resolvedPath, "F008: post-suite browser path must match pre-suite state");
 console.log("install: ok");

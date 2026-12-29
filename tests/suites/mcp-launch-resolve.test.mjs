@@ -5,8 +5,8 @@
 // absolute path — not assume one directory.
 //
 // The opt-in present-binary cases (AGENT_SURFACE_LIVE_PENTEST_AI=1) symlink the genuinely installed
-// `pentest-ai` executable into alternate locations and fail if it is missing. The offline absent case
-// verifies registration fallback behavior only.
+// `pentest-ai` executable into alternate locations and fail if it is missing. The offline case verifies
+// that a tool found nowhere is not wired.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
@@ -32,10 +32,10 @@ if (process.platform === "win32") {
 } else {
   const dir = mkdtempSync(path.join(os.tmpdir(), "as-launch-resolve-"));
   const realExecutable = live ? installedPentestAi() : null;
-  // Run the real installer with a controlled HOME and PATH, and return the pentest-ai command it
-  // wired. `link` places the real executable at a location inside the disposable tree; `onPath` puts
-  // a directory of that tree on the PATH detection searches.
-  const wiredCommand = (label, { link = null, onPath = null } = {}) => {
+  // Run the real installer with a controlled HOME and PATH. `link` places the real executable at a
+  // location inside the disposable tree; `onPath` puts a directory of that tree on the PATH detection
+  // searches.
+  const install = (label, { link = null, onPath = null } = {}) => {
     const home = path.join(dir, `${label}-home`);
     const dest = path.join(dir, `${label}-dest`);
     mkdirSync(home, { recursive: true });
@@ -51,22 +51,24 @@ if (process.platform === "win32") {
       [cli, "install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "pentest-ai", "--allow-scope-root"],
       { encoding: "utf8", env: { HOME: home, USERPROFILE: home, PATH: searchPath } },
     );
-    // Selecting an opt-in service must never fail an install, present or absent.
+    return { dest, result };
+  };
+  const wiredCommand = (label, layout) => {
+    const { dest, result } = install(label, layout);
     assert.equal(result.status, 0, `${label}: install exited ${result.status}: ${result.stderr || result.stdout}`);
-    const configPath = path.join(dest, ".factory", "mcp.json");
-    if (!existsSync(configPath)) return null;
-    return JSON.parse(readFileSync(configPath, "utf8")).mcpServers?.["pentest-ai"]?.command ?? null;
+    return JSON.parse(readFileSync(path.join(dest, ".factory", "mcp.json"), "utf8")).mcpServers["pentest-ai"].command;
   };
 
   try {
     // ---- offline: nothing is detectable ---------------------------------------------------
-    // No file is planted, so no stand-in exists. There is no absolute path to wire, and the bare
-    // command is the honest fallback — it launches if the runtime later has the tool on its PATH.
-    const absent = wiredCommand("absent");
-    assert.equal(absent, "pentest-ai", `an undetectable tool falls back to the bare command, got: ${absent}`);
+    // No file is planted, so no stand-in exists. There is no absolute path to wire, so nothing is.
+    const { dest, result: absent } = install("absent");
+    assert.equal(absent.status, 1, absent.stdout + absent.stderr);
+    assert.match(absent.stdout, /^mcp prerequisites unmet: pentest-ai is not wired .*: pentest-ai not found\. /m);
+    assert.ok(!existsSync(path.join(dest, ".factory")), "no config names a command that may not resolve");
 
     if (!live) {
-      console.log("mcp-launch-resolve: registration case ok; resolved-path acceptance skipped (set AGENT_SURFACE_LIVE_PENTEST_AI=1 with pentest-ai installed)");
+      console.log("mcp-launch-resolve: absent case ok; resolved-path acceptance skipped (set AGENT_SURFACE_LIVE_PENTEST_AI=1 with pentest-ai installed)");
     } else {
       // Explicitly requested and unable to proceed is a failure, not a pass.
       assert.ok(realExecutable, "AGENT_SURFACE_LIVE_PENTEST_AI=1 requires an installed pentest-ai; none was found in ~/.local/bin or on PATH. Install the pinned ptai application and re-run; this acceptance is not emulated");

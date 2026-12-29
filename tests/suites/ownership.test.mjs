@@ -4,13 +4,12 @@
 // job runs the platform suites instead.
 //
 // SUBSTITUTE_JUSTIFICATION
-// - substitute: a scratch HOME and XDG_CONFIG_HOME for every install, with the operator's real
-//   first-party MCP binaries linked into its ~/.local/bin
+// - substitute: a scratch HOME and XDG_CONFIG_HOME for every install, holding first-party MCP launchers
+//   that an install finds and wires but never runs
 // - replaces: the operator's real home directory
 // - necessity: installs materialize launchers and read config under HOME; the operator's home must
 //   stay untouched and the result must not depend on its contents
-// - real-option: the real CLI, planner, filesystem and MCP binaries run unchanged; only the home
-//   location differs
+// - real-option: the real CLI, planner and filesystem run unchanged; only the home differs
 // - proof-limit: proves ownership inside install roots, not anything about the operator's own profile
 // - real-proof: a read-only `install --target all --scope user --dry-run` against the real HOME
 //   plans no unowned destination and no unreadable manifest
@@ -21,7 +20,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
-import { status } from "../lib/helpers.mjs";
+import { status, writeFirstPartyLaunchers } from "../lib/helpers.mjs";
 
 if (process.platform === "win32") {
   console.log("ownership: skipped on Windows (POSIX suite)");
@@ -31,24 +30,11 @@ if (process.platform === "win32") {
 const scratch = mkdtempSync(path.join(os.tmpdir(), "agent-surface-ownership-"));
 const home = path.join(scratch, "home");
 mkdirSync(home);
+writeFirstPartyLaunchers(home);
 const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
 delete env.GRIMOIRE_DIR;
 delete env.SYNAPSE_DB_DIR;
 
-// These installs wire the first-party MCP servers, whose binaries `npm run install:mcps` links into
-// ~/.local/bin (CI runs it before the suite). Link those real binaries into the scratch HOME so the
-// prerequisite check finds them; nothing stands in for them.
-const operatorBin = path.join(os.homedir(), ".local", "bin");
-mkdirSync(path.join(home, ".local", "bin"), { recursive: true });
-for (const name of ["grimoire-server", "synapse-bridge", "synapse-hook"]) {
-  assert.ok(existsSync(path.join(operatorBin, name)), `${name} is missing; run npm run install:mcps first`);
-  symlinkSync(path.join(operatorBin, name), path.join(home, ".local", "bin", name));
-}
-const operatorGrimoireDir = process.env.GRIMOIRE_DIR ?? path.join(os.homedir(), ".grimoire");
-const operatorGrimoireIndex = path.resolve(operatorGrimoireDir, "index.sqlite");
-assert.ok(existsSync(operatorGrimoireIndex), "grimoire index is missing; run npm run install:mcps first");
-mkdirSync(path.join(home, ".grimoire"), { recursive: true });
-symlinkSync(operatorGrimoireIndex, path.join(home, ".grimoire", "index.sqlite"));
 const devFeature = path.join(".agents", "skills", "dev-feature", "SKILL.md");
 
 function install(args, extraEnv = {}) {
