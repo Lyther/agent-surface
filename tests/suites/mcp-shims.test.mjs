@@ -37,6 +37,7 @@ assert.equal(windows.includes("\n") && !/[^\r]\n/.test(windows), true, "batch fi
 // assigned unconditionally — otherwise NODE becomes the text "%SYNAPSE_NODE%".
 assert.match(windows, /set "NODE=C:\\Program Files\\nodejs\\node\.exe"/, "the pinned Node is baked in");
 assert.match(windows, /if defined SYNAPSE_NODE set "NODE=%SYNAPSE_NODE%"/, "the override is guarded by `if defined`");
+assert.match(windows, /if not defined SYNAPSE_NODE if exist "%NODE%" goto run\r\n/, "the pinned Node skips the floor check");
 assert.match(windows, /"%NODE%" "C:\\repo\\mcps\\synapse\\dist\\src\\server\.js" %\*/, "every token that can contain a space is quoted, and arguments are forwarded");
 assert.match(windows, /exit \/b %ERRORLEVEL%/, "the server's exit status is propagated");
 assert.doesNotMatch(windows, /needs .*>=/, "the message avoids characters cmd would treat as redirection");
@@ -61,6 +62,8 @@ try {
   const ran = spawnSync(invocation.file, invocation.args, { encoding: "utf8", ...invocation.options });
   assert.equal(ran.status, 0, `the generated shim runs: ${ran.stderr || ran.stdout}`);
   assert.equal(ran.stdout.trim(), "entry:one,two words", "arguments survive the shim, including one containing a space");
+  const repointed = spawnSync(invocation.file, invocation.args, { encoding: "utf8", ...invocation.options, env: { ...process.env, PROBE_NODE: process.execPath } });
+  assert.equal(repointed.stdout.trim(), "entry:one,two words", `an override that passes the floor check runs the entry: ${repointed.stderr}`);
 
   if (process.platform === "win32") {
     console.log("mcp-shims: the floor-refusal case runs on POSIX — a Windows stand-in runtime would have to be a batch file, which transfers control instead of returning");
@@ -72,6 +75,23 @@ try {
     const refused = spawnSync(written[0], [], { encoding: "utf8", env: { ...process.env, PROBE_NODE: fake } });
     assert.equal(refused.status, 1, "an old runtime is refused");
     assert.match(refused.stderr, /probe-tool: needs Node 22\.17 or newer/, "and says so by name");
+
+    // The pinned Node starts once, for the entry itself. Without it the Node on PATH has to pass the check.
+    const pinned = path.join(dir, "pinned-node");
+    const starts = path.join(dir, "starts");
+    writeFileSync(pinned, `#!/bin/sh\necho "$1" >> "${starts}"\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
+    const [shim] = writeShims({ binDir, nodeBin: pinned, entries: { "pinned-tool": entry }, override: "PROBE_NODE" });
+    const onPath = path.join(dir, "on-path");
+    mkdirSync(onPath);
+    const launch = () => spawnSync(shim, ["one"], { encoding: "utf8", env: { PATH: onPath } });
+    assert.equal(launch().stdout, "entry:one");
+    assert.equal(readFileSync(starts, "utf8"), `${entry}\n`, "a hook run costs one Node start");
+    rmSync(pinned);
+    symlinkSync(process.execPath, path.join(onPath, "node"));
+    assert.equal(launch().stdout, "entry:one", "a removed pin falls back to PATH's node");
+    rmSync(path.join(onPath, "node"));
+    symlinkSync(fake, path.join(onPath, "node"));
+    assert.match(launch().stderr, /pinned-tool: needs Node 22\.17 or newer/, "and refuses one below the floor");
   }
   assert.match(readFileSync(written[0], "utf8"), /probe-tool/, "the shim names the tool it launches");
 } finally {
