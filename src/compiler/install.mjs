@@ -3,30 +3,24 @@
 // and MCP/Kilo config merges) into a host root. Both drive the shared producer
 // engine in targets.mjs; neither owns rendering or validation.
 import { randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, readdir, readFile, rename, rmdir, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, readFile, realpath, rename, rmdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { createInterface } from "node:readline";
 
 import { exportableCatalog, outputSourceKindError, requireKnownSourceKind } from "./check.mjs";
-import {
-  collectMissingRequired, CredentialPromptCancelled, credentialStatus, ensureSecretIgnored,
-  formatCredentialPlan, formatEnvOnlyWarning, formatMissingCredentialError, missingRequiredKeys,
-  readEnvFile, resolveEnvFilePath, secretIgnorePatterns, serviceCredentialKeys, writeEnvExample, writeEnvValues,
-} from "./credentials.mjs";
 import { osDocumentsDir } from "./documents.mjs";
 import { mergeKiloInstructionJsonc, parseJsoncResult, setJsoncRootProperty } from "./jsonc.mjs";
-import { provisioningDecision, runProvisioning } from "./provision-exec.mjs";
-import { formatProvisioningPlan, launchNameOf, PLATFORM, provisioningActions, provisioningStatus, unrecipedRequired } from "./provision.mjs";
-import { assertJsonPropertyType, isMcpLauncherCommand, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
+import { isBuildOutdated, run } from "./mcp-build.mjs";
+import { assertJsonPropertyType, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLauncherStub, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
 import { pinnedNodePath } from "./mcp-shims.mjs";
 import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
+import { checkPrerequisites } from "./prerequisites.mjs";
 import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
-import { antigravityCliStagedPlugin } from "./roots.mjs";
-import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
-import { argValue, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, readFileIfExists, removeTree, splitArgValues, uniqueStrings } from "./util.mjs";
+import { antigravityCliStagedPlugin, outputRootFor } from "./roots.mjs";
+import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
+import { argValue, exists, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, readFileIfExists, removeTree, splitArgValues, uniqueStrings } from "./util.mjs";
 
 export async function build(args) {
   const target = argValue(args, "--target") ?? "all";
@@ -76,8 +70,7 @@ export async function build(args) {
 
       await mkdir(path.dirname(targetPath), { recursive: true });
       await writeFile(targetPath, output.content);
-      // Preserve declared file modes in dist/ so executable companion scripts stay runnable.
-      if (output.mode !== undefined) await applyOutputMode(targetPath, output.mode);
+      if (output.executable) await grantExecute(targetPath);
     }
 
     console.log(`${item}: ${outputs.length} outputs rendered${dryRun ? " (dry-run)" : ""}`);
@@ -102,18 +95,6 @@ export async function install(args) {
   const optionalServices = optionalServiceFilter(args);
   if (fullProfile && optionalServices) fail("--category everything cannot be combined with --service; run the service install separately");
   const agentName = argValue(args, "--agent") ?? "agent";
-  // Resolve the credential env-file once so the installer validates and the launcher loads exactly
-  // the same file, independent of the launch working directory. Project scope keeps it beside the
-  // target (dest or cwd); user scope uses the per-user config path; --credentials-file overrides
-  // (not --env-file: Node claims that flag during bootstrap before the CLI can parse it). This
-  // absolute path is both classified against (below) and baked into each wrapped server's launch
-  // args, so install-validated credentials are the credentials the MCP process actually receives.
-  const credentialEnvRoot = dest ? path.resolve(dest) : process.cwd();
-  const envFilePath = resolveEnvFilePath({
-    scope,
-    installRoot: credentialEnvRoot,
-    envFileArg: argValue(args, "--credentials-file"),
-  });
 
   if (!["project", "user"].includes(scope)) fail(`unsupported install scope: ${scope}`);
   if (!isSafeTargetName(agentName)) fail(`unsafe --agent: ${agentName}`);
@@ -125,61 +106,20 @@ export async function install(args) {
   }
   const noMcps = hasSwitch(args, "--no-mcps");
   if (noMcps && categoryFilter?.has("mcps") && categoryFilter.size === 1) fail("--no-mcps conflicts with --category mcps: that selection is only MCP servers, which --no-mcps excludes");
-  // Render-only: every MCP service is excluded, so no config merge adds or prunes one (an entry the
-  // operator already wired stays), no prerequisite is detected or provisioned, no hook follows, and
-  // no launcher is written. What the operator's HOME holds is never read or written.
-  const mcpServiceIds = noMcps ? Object.entries((await readOptionalServices()).services).filter(([, service]) => service.kind === "mcp").map(([id]) => id) : [];
-  // --service also names skill-packs and source-packs, which a render-only install still writes.
-  const requestedMcps = mcpServiceIds.filter((id) => optionalServices?.has(id));
-  if (requestedMcps.length > 0) fail(`--no-mcps conflicts with --service ${requestedMcps.join(",")}: those are MCP servers, which --no-mcps excludes`);
-  const excludeServices = noMcps ? new Set(mcpServiceIds) : undefined;
-  const catalog = await exportableCatalog();
+  if (noMcps && optionalServices) fail("--no-mcps conflicts with --service: a service is an MCP server, which --no-mcps excludes");
 
-  const planContext = { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, noMcps, catalog };
-  let plans = await buildInstallPlans(planContext);
+  // Render-only (--no-mcps): no config merge adds or prunes an MCP server (one the operator already
+  // wired stays), no prerequisite is looked up or built, no hook follows and no launcher is written.
+  // What the operator's HOME holds is never read or written.
+  const selection = { scope, agentName, categoryFilter, fullProfile, optionalServices, noMcps };
+  const { launchWiring, unmet } = await resolveServers(await serversToWire(selectedTargets, selection), dryRun);
+  const plans = await buildInstallPlans({ ...selection, selectedTargets, dest, launchWiring, excludeServices: new Set(unmet.keys()) });
 
-  const allSelectedServices = await selectedMcpServiceEntries(true, {
-    mode: "install", scope, categoryFilter, fullProfile, optionalServices, agentName, excludeServices,
-  });
-  // Only check credentials and prerequisites for MCP services this install actually wires into
-  // at least one selected host config (e.g. --target dsh or --category skills wires zero MCPs).
-  const initialWiredServices = wiredServiceEntries(plans, allSelectedServices);
-  const credentials = await resolveInstallCredentials({ args, serviceEntries: initialWiredServices, envFilePath, installRoot: credentialEnvRoot });
-  const provisioning = resolveProvisioning({ serviceEntries: initialWiredServices, args });
-  const packProvisioning = await selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps });
-
-  // Re-plan from read-only prerequisite detection when no recipe will run so --dry-run matches apply.
-  // The apply judges "nothing installable" on the plans before provisioning drops any service.
-  const initialPlans = plans;
-  const applyDecision = provisioningDecision({
-    actions: provisioning.actions,
-    blockers: provisioning.blockers,
-    interactive: provisioning.interactive,
-    authorized: provisioning.authorized,
-    dryRun: false,
-  });
-  if (applyDecision.kind === "proceed" || applyDecision.kind === "block") {
-    const { failed, launchWiring } = wiringFromStatus(provisioning.status, provisioning.serviceEntries);
-    const excluded = new Set([...(planContext.excludeServices ?? []), ...failed]);
-    plans = await buildInstallPlans({ ...planContext, excludeServices: excluded.size > 0 ? excluded : undefined, launchWiring });
-  }
-
-  const blocked = [...plans.flatMap((plan) => plan.blocked.map((item) => `${plan.target}: ${item}`)), ...rootBlocks(plans)];
-  // A category-filtered install must do real work across the selection: if no selected target
-  // has any writes or config merges, the whole run is a no-op and fails (individual
-  // non-applicable targets are informational, but "nothing installable anywhere" is an error).
-  const runBlocker = categoryFilter && initialPlans.every((plan) => plan.writes.length === 0 && plan.configMerges.length === 0)
+  // A category-filtered install must do real work across the selection: one target without outputs
+  // is informational, but a run with nothing installable anywhere is an error. When a server that
+  // cannot be wired is the reason, that error stands alone.
+  const runBlocker = categoryFilter && unmet.size === 0 && plans.every((plan) => plan.writes.length === 0 && plan.configMerges.length === 0)
     ? `no selected targets have installable outputs for categories: ${[...categoryFilter].sort().join(", ")}`
-    : null;
-  // Headless installs never prompt: a missing REQUIRED credential is an explicit failure that
-  // names the variables and the expected file. Interactive installs prompt instead (below).
-  const credentialBlocker = credentials.interactive ? null : formatMissingCredentialError(credentials.status, credentials.envFilePath);
-  // A required prerequisite with no recipe for this platform can never be provisioned here. That
-  // drops the affected SERVICE from wiring and makes the run report non-zero — it does not stop the install,
-  // which would let one unavailable MCP server block a user's skills and rules. Optional gaps never
-  // affect anything.
-  const unprovisionable = provisioning.blockers.length > 0
-    ? `missing required prerequisites with no ${PLATFORM} recipe: ${provisioning.blockers.map((item) => `${item.service}/${item.id}`).join(", ")}`
     : null;
   for (const target of homeOnlyExcluded) {
     console.log(`${target}: excluded from --target all at project scope (no project layout); use --scope user or --dest, or name --target ${target}`);
@@ -189,103 +129,45 @@ export async function install(args) {
   }
   if (plans.length > 1) console.log(`plan total: ${formatPlanCounts(sumPlanCounts(plans.map(planCounts)))}`);
   for (const item of rootBlocks(plans)) console.log(`install blocked: ${item}`);
-  printCredentialPlan(credentials);
-  printProvisioningPlan(provisioning);
-  printOptionalPackWarnings(packProvisioning);
+  for (const [id, reason] of unmet) console.log(`mcp prerequisites unmet: ${id} is not wired (an entry it already has stays): ${reason}`);
+  for (const line of await packWarnings(selection)) console.log(line);
   if (runBlocker) console.log(`install blocked: ${runBlocker}`);
-  if (credentialBlocker) console.log(`install blocked: ${credentialBlocker}`);
-  if (dryRun && applyDecision.kind === "block") {
-    // Shown, not failed: a dry run over a machine with missing prerequisites has always exited 0, and
-    // many callers preview on bare machines. The apply exits 1 on this message and drops the services
-    // whose prerequisites are missing (their config is kept); the plan above already omits them.
-    console.log(`mcp prerequisites unmet: ${prerequisitesRefusal(provisioning.status)}`);
-  }
-  if (unprovisionable) {
-    console.log(`mcp prerequisites unmet: ${unprovisionable}`);
-    process.exitCode = 1; // reported here; the apply phase drops those services and continues
-  }
-  if (blocked.length > 0 || runBlocker || credentialBlocker) {
+  // One missing server never stops the rest of the install, but the run is not a full success either.
+  if (unmet.size > 0) process.exitCode = 1;
+  if (runBlocker || plans.some((plan) => plan.blocked.length > 0 || plan.rootClaims.blocked.length > 0)) {
     process.exitCode = 1;
     return;
   }
+  if (dryRun) return;
 
-  if (!dryRun) {
-    const credentialResult = await applyInteractiveCredentials(credentials, { scope });
-    if (!credentialResult.ok) {
-      console.log(`install blocked: ${credentialResult.error}`);
+  // Materialize the launch wrapper BEFORE writing any config that launches through it, so a wrapped
+  // server is never switched onto a launcher that does not exist yet. An install that wraps no server
+  // skips this entirely, preserving existing direct launch paths untouched. On Windows, where the
+  // first-party .cmd launchers are wrapped too, the wrapper is the pinned node.exe itself, so only
+  // the launcher copy is written.
+  if (installUsesEnvLauncher(plans)) {
+    try {
+      const written = await materializeMcpLauncher();
+      console.log(`mcp launcher: materialized ${written.join(" and ")} (install Node pinned)`);
+    } catch (error) {
+      console.log(`install blocked: could not materialize the MCP launcher (${error.message}); existing config left unchanged`);
       process.exitCode = 1;
       return;
     }
-    // Establish prerequisites BEFORE writing any config, so a host config is never wired against a
-    // missing binary. A service whose required prerequisite cannot be established is excluded from
-    // wiring (its existing config is preserved); the run then reports non-zero.
-    const established = await establishPrerequisites({ provisioning, planContext });
-    // A service whose prerequisites could not be established is dropped from wiring, not fatal to
-    // the run: the rest of the install still applies and the run reports non-zero.
-    if (established.error) {
-      console.log(`mcp prerequisites unmet: ${established.error}`);
-      process.exitCode = 1;
-    }
-    const applyPlans = established.plans;
-    // The rebuild after provisioning goes through the same planner, so its blocks still apply.
-    const reblocked = [...applyPlans.flatMap((plan) => plan.blocked.map((item) => `${plan.target}: ${item}`)), ...rootBlocks(applyPlans)];
-    if (reblocked.length > 0) {
-      for (const item of reblocked) console.log(`install blocked: ${item}`);
-      process.exitCode = 1;
-      return;
-    }
-    // Materialize the shared env wrapper BEFORE writing any config that launches through it, so a
-    // wrapped server is never switched onto a launcher that does not exist yet. An install that
-    // wraps no server skips this entirely, preserving existing direct launch paths untouched. On
-    // Windows, where the first-party .cmd launchers are wrapped too, the wrapper is the pinned
-    // node.exe itself, so only the launcher copy is written.
-    if (installUsesEnvLauncher(applyPlans)) {
-      try {
-        const written = await materializeMcpLauncher();
-        console.log(`mcp launcher: materialized ${written.join(" and ")} (install Node pinned)`);
-      } catch (error) {
-        console.log(`install blocked: could not materialize the MCP env launcher (${error.message}); existing config left unchanged`);
-        process.exitCode = 1;
-        return;
-      }
-    }
-    if (!(await applyInstallPlans(applyPlans))) {
-      process.exitCode = 1;
-      return;
-    }
-    // The compiler wires MCP *config* and can now provision the *binaries* those configs launch
-    // (the prerequisites established above). Report the wired servers so a freshly wired host config
-    // is never silently pointing at something the user did not expect.
-    const wiredServers = uniqueStrings(
-      applyPlans.flatMap((plan) => plan.configMerges.flatMap((merge) => merge.addMcpServers ?? [])),
-    );
-    if (wiredServers.length > 0) {
-      console.log(`MCP servers wired into host configs: ${wiredServers.join(", ")}`);
-      // Wired servers WITHOUT a provisioning recipe are not auto-installed — name them explicitly so a
-      // freshly wired config never silently points at a stdio binary the user still has to install.
-      const provisionedIds = new Set(provisioning.status.map((service) => service.id));
-      const manualServers = wiredServers.filter((id) => !provisionedIds.has(id));
-      if (manualServers.length > 0) {
-        console.log(`  Install these stdio binaries onto PATH yourself (no provisioning recipe): ${manualServers.join(", ")}`);
-      }
-    }
-    // A partial provisioning failure preserves the successful services' wiring but signals non-zero
-    // so callers (CI, scripts) notice the requested services were not all completed.
-    if (established.failed && established.failed.size > 0) process.exitCode = 1;
   }
+  if (!(await applyInstallPlans(plans))) {
+    process.exitCode = 1;
+    return;
+  }
+  const wiredServers = uniqueStrings(plans.flatMap((plan) => plan.configMerges.flatMap((merge) => merge.addMcpServers ?? [])));
+  if (wiredServers.length > 0) console.log(`MCP servers wired into host configs: ${wiredServers.join(", ")}`);
 }
 
 // Build every selected target's plan, then apply cross-plan conflict + live-output protection.
-// `excludeServices` drops the given MCP service ids from all config merges — used to skip wiring a
-// service whose prerequisites could not be provisioned, without disturbing any other service or the
-// failed service's existing config.
-async function buildInstallPlans(context) {
-  const { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath } = context;
-  const excludeServices = context.excludeServices ?? null;
-  const launchWiring = context.launchWiring ?? null;
-  const noMcps = context.noMcps === true;
-  const catalog = context.catalog ?? await exportableCatalog();
-  const options = { agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, launchWiring, noMcps, catalog };
+// `excludeServices` drops the given MCP service ids from all config merges: a server with a missing
+// prerequisite is not wired, which disturbs neither the other servers nor the entry it already has.
+async function buildInstallPlans({ selectedTargets, scope, dest, ...filters }) {
+  const options = { ...filters, catalog: await exportableCatalog() };
   const selection = [];
   for (const target of selectedTargets) {
     const adapter = targets[target];
@@ -475,15 +357,11 @@ function exclusiveAll(values, flag) {
 function selectedInstallTargets(args) {
   const values = splitArgValues(args, "--target", "--runtime");
   if (values.length === 0) fail("missing required --target or --runtime");
-  // An export format has no install destination of its own: its package is handed to the host's own
-  // plugin manager, which decides where it lives. `--target all` therefore skips these rather than
-  // inventing a location, and naming one explicitly says so instead of failing obscurely later.
-  if (exclusiveAll(values, "--target")) return Object.keys(targets).filter((target) => !targets[target].buildOnly);
+  if (exclusiveAll(values, "--target")) return Object.keys(targets);
   const selected = uniqueStrings(values);
   for (const target of selected) {
     if (!isSafeTargetName(target)) fail(`unsafe install target: ${target}`);
     if (!Object.hasOwn(targets, target)) fail(`unsupported install target: ${target}`);
-    if (targets[target].buildOnly) fail(`${target} is an export format, not an install target: build it, then register the package with the host's own plugin manager`);
   }
   return selected;
 }
@@ -511,7 +389,6 @@ function installCategoryFilter(args) {
     "skills",
     "rules",
     "instructions",
-    "subagents",
     "ignores",
     "plugins",
     "external",
@@ -534,283 +411,78 @@ function optionalServiceFilter(args) {
   return values.length > 0 ? new Set(values) : null;
 }
 
-async function resolveInstallCredentials({ args, serviceEntries, envFilePath, installRoot }) {
-  // Classify against the SAME env-file the wrapper will load at launch (resolved once by the
-  // caller), so install-validated credentials are exactly the ones the MCP process receives.
-  const needsCredentials = serviceEntries.some(([, service]) => {
-    const keys = serviceCredentialKeys(service);
-    return keys.required.length > 0 || keys.optional.length > 0;
-  });
-  const fileValues = needsCredentials ? await readEnvFile(envFilePath) : {};
-  const status = credentialStatus(serviceEntries, { fileValues, processEnv: process.env });
-  // Interactive only when a real TTY is attached and the caller did not pass -y.
-  const interactive = process.stdin.isTTY === true && !hasSwitch(args, "-y");
-  return { status, serviceEntries, envFilePath, installRoot, interactive };
+// The registry entries of the MCP servers this install writes into at least one host config. A host
+// without an MCP config, or a selection such as `--category skills`, needs no server on this machine.
+async function serversToWire(selectedTargets, selection) {
+  const { scope, categoryFilter } = selection;
+  const entries = await selectedMcpServiceEntries(selection);
+  const selectsMcps = !categoryFilter || categoryFilter.has("mcps") || selectedAssetCategories(categoryFilter).size > 0;
+  const takesMcps = (target) => adapterMcpConfigs(targets[target]).some((config) => config.includeServices !== false && mcpConfigScopeAllows(config, scope));
+  return selectsMcps && selectedTargets.some(takesMcps) ? entries : [];
 }
 
-function printCredentialPlan(credentials) {
-  if (credentials.status.length === 0) return; // no credentialed MCP service selected
-  console.log("mcp credentials:");
-  console.log(`  file: ${credentials.envFilePath}`);
-  for (const line of formatCredentialPlan(credentials.status)) console.log(line);
-  const envOnly = formatEnvOnlyWarning(credentials.status, credentials.envFilePath);
-  if (envOnly) console.log(`  warning: ${envOnly}`);
+// What the build of a first-party server reads outside its package: the launchers' template and, for
+// Grimoire's index, the external packs that the registry lists for it.
+function sourcesOutsidePackage(id, services) {
+  const packs = Object.values(services).filter((service) => service.served_by?.includes(id) && !service.first_party);
+  const indexed = packs.length > 0 ? ["src/registry/optional-services.json", ...packs.map((pack) => pack.path)] : [];
+  return ["src/compiler/mcp-shims.mjs", ...indexed].map((source) => path.join(root, source));
 }
 
-// Read-only prerequisite detection for the selected MCP services (shares the credential service
-// selection). `blockers` are missing REQUIRED prerequisites with no recipe for this platform; the
-// rest are surfaced as an install plan the apply phase can act on. Never runs anything.
-// The MCP services this install will write into at least one host config — the plans are the
-// authority, since category/scope filtering happens while they are built. Returns the matching
-// [id, service] entries in selection order; empty when the run wires no MCP at all.
-export function wiredServiceEntries(plans, serviceEntries) {
-  const wired = new Set();
-  for (const plan of plans) {
-    for (const merge of plan.configMerges ?? []) {
-      const entries = merge.kind === "kilo" ? merge.mcpEntries : merge.entries;
-      for (const [id] of entries ?? []) wired.add(id);
+// Finds what each server launches. A first-party server that is missing or outdated is built by its own
+// script; a dry run only says so. Any other missing prerequisite is the operator's to install. `unmet`
+// names each server without what it needs, and the caller leaves that one out: a server that could not be
+// rebuilt keeps the entries and hooks its old build understands.
+async function resolveServers(entries, dryRun) {
+  const { services } = await readOptionalServices();
+  const launchWiring = {};
+  const unmet = new Map();
+  for (const [id, service] of entries) {
+    let launch = checkPrerequisites(service);
+    const missing = launch.missing.length > 0;
+    if (service.first_party && (missing || isBuildOutdated(path.join(root, "mcps", id), launch.command, sourcesOutsidePackage(id, services)))) {
+      const script = path.join(root, "mcps", id, "install.mjs");
+      if (dryRun) {
+        console.log(`mcp server ${id}: ${missing ? "not built yet" : "not built from the current sources"}; the install runs ${relative(script)} first`);
+        if (!missing) launchWiring[id] = launch;
+        continue;
+      }
+      console.log(`mcp server ${id}: building it with ${relative(script)}`);
+      try {
+        run(process.execPath, [script], { label: relative(script) });
+      } catch (error) {
+        unmet.set(id, error.message);
+        continue;
+      }
+      launch = checkPrerequisites(service);
     }
+    if (launch.missing.length > 0) unmet.set(id, `${launch.missing.map((item) => item.id).join(", ")} not found. ${service.mcp.validation_hint}`);
+    else launchWiring[id] = launch;
   }
-  return serviceEntries.filter(([id]) => wired.has(id));
+  return { launchWiring, unmet };
 }
 
-function resolveProvisioning({ serviceEntries, args }) {
-  const status = provisioningStatus(serviceEntries);
-  return {
-    serviceEntries,
-    status,
-    blockers: unrecipedRequired(status),
-    actions: provisioningActions(status),
-    interactive: process.stdin.isTTY === true && !hasSwitch(args, "-y"),
-    authorized: hasSwitch(args, "-y"),
-  };
-}
-
-function printProvisioningPlan(provisioning) {
-  if (provisioning.status.length === 0) return; // no provisioned MCP service selected
-  console.log("mcp prerequisites:");
-  for (const line of formatProvisioningPlan(provisioning.status)) console.log(line);
-}
-
-async function selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps }) {
-  if (categoryFilter && !fullProfile && !categoryFilter.has("external") && selectedAssetCategories(categoryFilter).size === 0) {
-    return [];
-  }
-  const registry = await readOptionalServices();
+// A pack whose companion CLI or browser is missing still installs; the warning names what to add.
+async function packWarnings({ categoryFilter, fullProfile, noMcps }) {
+  if (!fullProfile && !categoryFilter?.has("external") && selectedAssetCategories(categoryFilter).size === 0) return [];
+  const { services } = await readOptionalServices();
   const categories = await readAssetCategories();
-  const selection = { mode: "install", categoryFilter, fullProfile };
-  const includeOptionalSkillPacks = fullProfile
-    || Boolean(categoryFilter?.has("external"))
-    || selectedAssetCategories(categoryFilter).size > 0;
-  return Object.entries(registry.services)
-    .filter(([, service]) => {
-      if (!service.provisioning) return false;
-      if (service.kind === "source-pack") return !noMcps;
-      if (["skill-pack", "behavior-pack"].includes(service.kind)) {
-        const required = service.optional === false || service.status === "required";
-        return required || includeOptionalSkillPacks;
-      }
-      return false;
-    })
-    .filter(([id]) => assetCategoryAllowed(selection, assetCategoryFor(categories, "services", id)));
+  return Object.entries(services)
+    // Grimoire serves the source packs, and --no-mcps leaves Grimoire out.
+    .filter(([, service]) => service.kind === "skill-pack" || (service.kind === "source-pack" && !noMcps))
+    .filter(([id]) => assetCategoryAllowed({ mode: "install", categoryFilter, fullProfile }, assetCategoryFor(categories, "services", id)))
+    .flatMap(([id, service]) => checkPrerequisites(service).missing.map((item) => `warning: ${id}: ${item.id} not found (see ${service.path})`));
 }
 
-export function optionalPackWarningLines(packEntries, detectOptions = {}) {
-  if (packEntries.length === 0) return [];
-  const lines = [];
-  const status = provisioningStatus(packEntries, detectOptions);
-  for (const service of status) {
-    const entry = packEntries.find(([id]) => id === service.id)?.[1];
-    const declared = entry?.provisioning?.prerequisites ?? [];
-    for (const prereq of service.prerequisites) {
-      if (prereq.satisfied) continue;
-      const spec = declared.find((item) => item.id === prereq.id);
-      const cli = spec?.detect?.command ?? prereq.id;
-      const where = entry?.path ? ` (build from ${entry.path})` : "";
-      if (prereq.kind === "browser") {
-        lines.push(`warning: ${service.id}: optional browser \`${prereq.id}\` not found (install Chrome or Chromium for browser/visual checks)`);
-      } else if (prereq.kind === "runtime") {
-        const floor = spec?.detect?.node ? ` (${spec.detect.node})` : "";
-        lines.push(`warning: ${service.id}: optional runtime \`${cli}\`${floor} not found or below version floor`);
-      } else {
-        lines.push(`warning: ${service.id}: optional CLI \`${cli}\` not found on PATH${where}`);
-      }
-    }
-  }
-  return lines;
-}
-
-function printOptionalPackWarnings(packEntries) {
-  for (const line of optionalPackWarningLines(packEntries)) console.log(line);
-}
-
-// Ask once (interactive only) before running any recipe. Names sources + elevation; never a secret.
-// Ctrl+C is treated as "no" so an unattended abort never authorizes installs.
-function confirmProvisioning(actions) {
-  const sources = uniqueStrings(actions.map((action) => action.source));
-  const elevated = actions.some((action) => action.elevation);
-  console.log(`provisioning: ${actions.length} prerequisite step(s) to install: ${sources.join(", ")}${elevated ? " (requires elevation/sudo)" : ""}`);
-  return new Promise((resolve) => {
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const finish = (value) => { rl.close(); resolve(value); };
-    rl.question("proceed with prerequisite installation? [y/N] ", (answer) => finish(/^y(es)?$/i.test(answer.trim())));
-    rl.on("SIGINT", () => finish(false));
-  });
-}
-
-// Build launch wiring from provisioning results: map each wired service's launch command to its
-// matching resolved prerequisite binary, and collect any prerequisite launch_arg flags (such as
-// --executablePath for a browser). Returns null when there is nothing to wire.
-function resolveLaunchWiring(status, serviceEntries) {
-  const byId = new Map(serviceEntries);
-  const invocation = mcpLauncherInvocation();
-  const wiring = {};
-  for (const service of status) {
-    const server = byId.get(service.id)?.mcp?.server;
-    if (!server || typeof server.command !== "string") continue;
-    const original = isMcpLauncherCommand(server.command, invocation) && Array.isArray(server.args)
-      ? server.args[server.args.indexOf("--") + 1]
-      : server.command;
-    if (typeof original !== "string") continue;
-    const commandBase = launchNameOf(original);
-    const entry = {};
-    // Match on the launch name so a Windows binary (npx.cmd, uv.exe) still matches its registry
-    // command; on POSIX this is a plain basename comparison.
-    const cmdMatch = service.prerequisites.find(
-      (prereq) => prereq.resolvedPath && launchNameOf(prereq.resolvedPath) === commandBase,
-    );
-    if (cmdMatch) entry.command = cmdMatch.resolvedPath;
-    const args = [];
-    for (const prereq of service.prerequisites) {
-      if (prereq.launchArg && prereq.resolvedPath) args.push(prereq.launchArg, prereq.resolvedPath);
-    }
-    if (args.length > 0) entry.args = args;
-    if (entry.command || entry.args) wiring[service.id] = entry;
-  }
-  return Object.keys(wiring).length > 0 ? wiring : null;
-}
-
-// Establish missing prerequisites before any config is written, then rebuild the plans so the wired
-// config carries the resolved absolute launch paths. Returns { plans, failed, error }.
-//
-// An unestablished prerequisite drops that service's wiring (its existing config is preserved) and
-// reports a non-zero run — it never fails the whole install. One MCP server whose binary is absent
-// must not stop a user's skills and rules from installing, and on a platform with no recipe at all
-// (e.g. manual-install services such as rea or ida-pro-mcp) the opposite policy would make the tool refuse to run.
-async function establishPrerequisites({ provisioning, planContext }) {
-  // A service that cannot be provisioned here at all is dropped, and its recipes are not run — but
-  // it never decides anything for its siblings: under -y, a runnable recipe still runs.
-  const unprovisionable = new Set(provisioning.blockers.map((item) => item.service));
-  const decision = provisioningDecision({
-    actions: provisioning.actions,
-    blockers: provisioning.blockers,
-    interactive: provisioning.interactive,
-    authorized: provisioning.authorized,
-    dryRun: false,
-  });
-
-  // finalStatus is the detection the wiring is proven against: the post-recipe re-detection when
-  // recipes run, else the initial (already-satisfied) detection. Its resolved absolute paths are what
-  // the launch config carries, so a freshly installed binary is launched by path, not by bare name.
-  let finalStatus = provisioning.status;
-  let recipeFailed = new Set();
-  let error = null;
-  const runRecipes = () => {
-    const result = runProvisioning(provisioning.serviceEntries, {
-      repoRoot: root, skipServices: unprovisionable, onLog: (line) => console.log(line),
-    });
-    finalStatus = result.after;
-    recipeFailed = result.failed;
-  };
-  if (decision.kind === "confirm") {
-    const authorized = await confirmProvisioning(decision.actions);
-    if (authorized) runRecipes(); // declining when only OPTIONAL gaps remain simply wires as-is
-    else if (decision.mustAuthorize) error = "prerequisite installation refused; required prerequisites remain missing";
-  } else if (decision.kind === "install") {
-    runRecipes();
-  } else if (decision.kind === "block") {
-    error = prerequisitesRefusal(provisioning.status);
-  }
-  // decision.kind === "proceed": nothing to run; finalStatus stays the initial detection.
-
-  // ONE wiring path for everything that survives, whatever happened above: every service still
-  // missing a required prerequisite (or whose required recipe failed partway through) is dropped,
-  // and every other service is wired from the SAME detection — so a partial install never rewrites
-  // a working sibling's config with an unresolved command (which would leave it launching a bare
-  // name with no wrapper and no browser path).
-  const { failed: statusFailed, launchWiring } = wiringFromStatus(finalStatus, provisioning.serviceEntries);
-  const failed = new Set([...statusFailed, ...recipeFailed]);
-  if (failed.size > 0) {
-    console.log(`provisioning: skipping config for ${[...failed].sort().join(", ")} (existing config preserved)`);
-  }
-  // The caller's own exclusions (--no-mcps) stay in force beside the services that failed here.
-  const excluded = new Set([...(planContext.excludeServices ?? []), ...failed]);
-  const plans = await buildInstallPlans({ ...planContext, excludeServices: excluded.size > 0 ? excluded : undefined, launchWiring });
-  return { plans, failed, error };
-}
-
-function prerequisitesRefusal(status) {
-  return `prerequisites missing; re-run with -y to install them, or install manually: ${formatProvisioningPlan(status).join("; ").trim()}`;
-}
-
-function wiringFromStatus(status, serviceEntries) {
-  const failed = new Set(
-    status
-      .filter((service) => service.prerequisites.some((prereq) => !prereq.satisfied && !prereq.optional))
-      .map((service) => service.id),
-  );
-  return { failed, launchWiring: resolveLaunchWiring(status, serviceEntries) };
-}
-
-async function applyInteractiveCredentials(credentials, { scope }) {
-  if (!credentials.interactive || missingRequiredKeys(credentials.status).length === 0) return { ok: true };
-  let collected = {};
-  try {
-    collected = await collectMissingRequired(credentials.status);
-  } catch (err) {
-    if (!(err instanceof CredentialPromptCancelled)) throw err;
-    // Ctrl+C during entry: collect nothing and fall through to the missing-required gate below,
-    // which blocks the install consistently (rather than wiring a service without its secrets).
-    console.log("credentials: entry cancelled");
-  }
-  if (Object.keys(collected).length > 0) {
-    const written = await writeEnvValues(credentials.envFilePath, collected);
-    // Project secrets live inside the checkout, so keep the ACTUAL secret file (default .env or a
-    // custom --credentials-file) out of Git and the package.
-    if (scope === "project") {
-      const patterns = secretIgnorePatterns(credentials.envFilePath, credentials.installRoot);
-      if (patterns.length > 0) await ensureSecretIgnored(credentials.installRoot, patterns);
-    }
-    const saved = [...written.appended, ...written.filled];
-    if (saved.length > 0) console.log(`credentials: saved ${saved.join(", ")} to ${credentials.envFilePath}`);
-    if (written.unencodable.length > 0) {
-      console.log(`credentials: could not encode ${written.unencodable.join(", ")}; set them in the environment or edit ${credentials.envFilePath}`);
-    }
-    credentials.status = credentialStatus(credentials.serviceEntries, {
-      fileValues: await readEnvFile(credentials.envFilePath),
-      processEnv: process.env,
-    });
-  }
-  const stillMissing = formatMissingCredentialError(credentials.status, credentials.envFilePath);
-  if (stillMissing) {
-    // Leave a fillable template, then fail rather than wire a service missing its required keys.
-    const template = `${credentials.envFilePath}.example`;
-    const wroteTemplate = await writeEnvExample(template, credentials.status).catch(() => false);
-    if (!wroteTemplate) console.log(`credentials: left ${template} unchanged; it was not generated by agent-surface or could not be written`);
-    return { ok: false, error: stillMissing };
-  }
-  return { ok: true };
-}
-
-// A wrapped server's config launches through the shared env wrapper. Detect whether any wired
-// server actually uses it, so the launcher is materialized only when it is genuinely needed
-// (on POSIX, keyless synapse/grimoire installs never touch it).
-function installUsesEnvLauncher(plans, invocation = mcpLauncherInvocation()) {
+// Detect whether any wired server launches through the wrapper, so it is materialized only when it is
+// needed (on POSIX, synapse and grimoire never touch it).
+function installUsesEnvLauncher(plans) {
+  const { command } = mcpLauncherInvocation();
   for (const plan of plans) {
     for (const merge of plan.configMerges ?? []) {
       const entries = merge.kind === "kilo" ? merge.mcpEntries : merge.entries;
       for (const [, service] of entries ?? []) {
-        if (isMcpLauncherCommand(service?.mcp?.server?.command, invocation)) return true;
+        if (service?.mcp?.server?.command === command) return true;
       }
     }
   }
@@ -819,29 +491,21 @@ function installUsesEnvLauncher(plans, invocation = mcpLauncherInvocation()) {
 
 const shQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 
-// The package's engines floor, which the launcher needs for parseEnv from node:util. Written without
-// quote characters so it embeds in a single-quoted sh argument, as in mcp-shims.mjs.
-const LAUNCHER_FLOOR_CHECK = "const v=process.versions.node.split(/\\./).map(Number);process.exit(v[0]>20||(v[0]===20&&v[1]>=12)?0:1)";
-
-// Materialize the shared MCP launcher wrapper: copy mcp-env-launch.mjs into ~/.local/share/agent-surface,
-// and on POSIX write ~/.local/bin/agent-surface-mcp-env pinning the validated Node binary (falling back
-// to PATH's node above 20.12 if removed). Both files are replaced atomically on every install.
+// Materialize the MCP launch wrapper: copy mcp-env-launch.mjs into ~/.local/share/agent-surface, and on
+// POSIX write ~/.local/bin/agent-surface-mcp-env pinning the validated Node binary (falling back to
+// PATH's node if removed). Both files are replaced atomically on every install.
 async function materializeMcpLauncher() {
   const copy = mcpLaunchScriptCopy();
   await replaceLauncherFile(copy, await readFile(MCP_ENV_LAUNCH_SCRIPT), 0o644);
   if (process.platform === "win32") return [copy];
-  const target = path.join(os.homedir(), ".local", "bin", "agent-surface-mcp-env");
+  const target = mcpLauncherStub();
   const content = [
     "#!/bin/sh",
-    "# agent-surface MCP env-loader wrapper — pins the Node validated at install so an IDE-launched",
+    "# agent-surface MCP launch wrapper — pins the Node validated at install so an IDE-launched",
     "# MCP (minimal PATH) still resolves it; PATH's node once an upgrade removes it. Regenerated on each install.",
     "# A lowercase name: npm exports NODE, and the launched server must not inherit a changed one.",
     `node_bin=${shQuote(pinnedNodePath())}`,
     'if ! command -v "$node_bin" >/dev/null 2>&1; then',
-    `  if ! node -e '${LAUNCHER_FLOOR_CHECK}' 2>/dev/null; then`,
-    '    echo "agent-surface-mcp-env: $node_bin is gone and node on PATH is $(node -v 2>/dev/null || echo missing); needs Node 20.12 or newer (rerun agent-surface install)" >&2',
-    "    exit 1",
-    "  fi",
     '  echo "agent-surface-mcp-env: $node_bin is gone; using node from PATH (rerun agent-surface install)" >&2',
     "  node_bin=node",
     "fi",
@@ -857,9 +521,17 @@ async function replaceLauncherFile(target, content, mode) {
   await replaceFile(target, content, mode);
 }
 
-async function replaceFilePreservingMode(target, content) {
-  const existing = await lstatIfExists(target);
-  await replaceFile(target, content, existing ? existing.mode & 0o777 : undefined);
+// Every file an install writes under its root. It keeps its mode, so a private ~/.claude.json stays
+// private, and a linked one stays a link, as dotfile managers keep settings: what it points to is replaced.
+async function writeInstalled(target, content) {
+  await mkdir(path.dirname(target), { recursive: true });
+  if (!(await exists(target))) {
+    // A rename would replace a link whose file is missing; a plain write creates the file it leads to.
+    const link = await lstat(target).catch(() => null);
+    return link ? writeFile(target, content) : replaceFile(target, content);
+  }
+  const file = await realpath(target);
+  await replaceFile(file, content, (await stat(file)).mode & 0o777);
 }
 
 // Replaced whole through a temporary file beside it, so a crash or a full disk leaves the previous or
@@ -875,20 +547,6 @@ async function replaceFile(target, content, mode) {
   }
 }
 
-// Reconcile only the execute bits of an installed file with a declared mode. Read and write bits are
-// the operator's (a 0600 document stays private under their umask), so a declared executable gets
-// execute wherever read is granted and a declared non-executable loses execute, nothing more. Owner-only
-// loss (0655) is repaired too, since the owner then cannot run the helper.
-export function reconcileExecuteBits(existing, declared) {
-  const current = existing & 0o777;
-  if ((declared & 0o111) !== 0) return current | ((current & 0o444) >> 2);
-  return current & ~0o111;
-}
-
-async function applyOutputMode(target, mode) {
-  await chmod(target, mode).catch(() => { /* best effort on platforms without POSIX modes */ });
-}
-
 // Checked on the effective selection only, so an unselected oversized document never blocks.
 export function outputLimitError({ relativeOutput, content, byteLimit }) {
   if (byteLimit === undefined) return null;
@@ -897,24 +555,14 @@ export function outputLimitError({ relativeOutput, content, byteLimit }) {
   return `OUTPUT_LIMIT_EXCEEDED: ${relativeOutput} is ${bytes} bytes and its host reads at most ${byteLimit} bytes; narrow the selection until this file fits or is left out, for example with --category skills`;
 }
 
-async function installPlan(target, adapter, installRoot, scope, rootSource, options = {}) {
-  const categoryFilter = options.categoryFilter ?? null;
-  const fullProfile = options.fullProfile === true;
-  const optionalServices = options.optionalServices ?? null;
-  const excludeServices = options.excludeServices ?? null;
-  const launchWiring = options.launchWiring ?? null;
-  const noMcps = options.noMcps === true;
-  const catalog = options.catalog ?? await exportableCatalog();
+async function installPlan(target, adapter, installRoot, scope, rootSource, options) {
+  const { agentName, categoryFilter, fullProfile, optionalServices, excludeServices, launchWiring, noMcps, catalog, rootClaims, heldConfigIds } = options;
   const sourceKindsConfig = await readSourceKinds();
   const version = await packageVersion();
-  const generatedAt = new Date().toISOString();
   const manifestPath = path.join(installRoot, ".agent-surface", `${target}-manifest.json`);
-  const rootClaims = options.rootClaims;
   // Blocks on the install root itself (an unreadable manifest) are reported once for the run, not per plan.
   const blocked = [];
-  const manifestRouteError = await installPathError(installRoot, manifestPath, "manifest path");
-  if (manifestRouteError) blocked.push(manifestRouteError);
-  const previousManifest = manifestRouteError ? null : rootClaims.manifests.get(target) ?? null;
+  const previousManifest = rootClaims.manifests.get(target) ?? null;
   const documentsDir = adapter.userDocumentsOutputs && scope === "user" ? osDocumentsDir() : null;
   const warnings = [];
   const relativeDocuments = documentsDir ? path.relative(os.homedir(), documentsDir) : "";
@@ -925,14 +573,13 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     target,
     scope,
     mode: "install",
-    agentName: options.agentName ?? "agent",
+    agentName,
     categoryFilter,
     fullProfile,
     optionalServices,
     excludeServices,
     launchWiring,
     noMcps,
-    envFilePath: options.envFilePath ?? null,
     documentsDir,
   };
   const outputs = (await targetOutputs(adapter, catalog, outputContext)).filter((output) => outputAppliesToCategory(output, categoryFilter));
@@ -954,12 +601,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     }
     const output = path.join(installRoot, item.relativeOutput);
     const relativeOutput = path.relative(installRoot, output);
-    if (!isSafeRelativePath(relativeOutput)) {
-      blocked.push(`unsafe output path: ${relativeOutput}`);
-      continue;
-    }
-
-    writes.push({ source: item.source, output, relativeOutput, content: item.content, mode: item.mode, byteLimit: item.byteLimit });
+    writes.push({ source: item.source, output, relativeOutput, content: item.content, executable: item.executable, byteLimit: item.byteLimit });
     managed.push({
       target,
       source: item.source,
@@ -976,46 +618,24 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       item.action = "blocked";
       continue;
     }
-    const routeError = await installPathError(installRoot, item.output, `managed output ${item.relativeOutput}`);
-    if (routeError) {
-      blocked.push(routeError);
-      item.action = "blocked";
-      continue;
-    }
     const read = await readDestination(item.output, `managed output ${item.relativeOutput}`);
     if (read.error) {
       blocked.push(read.error);
       item.action = "blocked";
       continue;
     }
-    const current = read.content;
-    if (current === null) {
+    // A file that already holds these bytes is taken over: it may be left from an install that stopped
+    // partway. Any other file nobody claims is the operator's and is never overwritten. With an
+    // unreadable manifest in the root the claim set is incomplete, so the root block stands alone
+    // rather than beside false unowned reports.
+    if (read.content?.toString("utf8") === item.content) {
+      item.action = "skip";
+    } else if (read.content === null || rootClaims.blocked.length > 0 || rootClaims.byPath.has(claimKey(item.relativeOutput))) {
       item.action = "write";
-      continue;
-    }
-
-    // An existing file nobody claims is the operator's, identical bytes included: never overwrite
-    // or adopt it. With an unreadable manifest in the root the claim set is incomplete, so the root
-    // block stands alone rather than beside false unowned reports.
-    item.existed = true;
-    const claimed = rootClaims.blocked.length > 0
-      || rootClaims.byPath.has(claimKey(item.relativeOutput));
-    if (!claimed) {
+    } else {
       blocked.push(`UNOWNED_DESTINATION: ${item.relativeOutput} exists and no agent-surface manifest in this install root claims it; move or remove it, then rerun`);
       item.action = "blocked";
-      continue;
     }
-
-    // A declared mode is part of the output: a helper restored non-executable must be repaired, or the
-    // plan says "unchanged" while the host's enabled copy stays unrunnable. Only execute bits are
-    // reconciled, from the file's own mode, and a pure permission drift never rewrites the bytes.
-    if (item.mode !== undefined && process.platform !== "win32") {
-      item.fromMode = (await stat(item.output)).mode & 0o777;
-      const reconciled = reconcileExecuteBits(item.fromMode, item.mode);
-      if (reconciled !== item.fromMode) item.toMode = reconciled;
-    }
-    const sameBytes = current.toString("utf8") === item.content;
-    item.action = !sameBytes ? "write" : item.toMode === undefined ? "skip" : "permissions";
   }
 
   const partialInstall = categoryFilter !== null || optionalServices !== null;
@@ -1066,7 +686,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const staleManagedOutputs = new Set(staleManaged.map((item) => item.output));
   const staleRemovalActions = [];
   const configMerges = [];
-  const heldConfigIds = options.heldConfigIds ?? new Map();
   const previousConfigEntries = manifestConfigEntries(previousManifest);
   const previousHookEntries = manifestHookEntries(previousManifest);
   const categoryRegistry = await readAssetCategories();
@@ -1077,7 +696,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     target,
     scope,
     mode: "install",
-    agentName: options.agentName ?? "agent",
+    agentName,
     relocateExternalRoutes: rootSource === "explicit --dest",
     categoryFilter,
     fullProfile,
@@ -1085,10 +704,8 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     excludeServices,
     launchWiring,
     noMcps,
-    envFilePath: options.envFilePath ?? null,
   };
   // Only exact adapter-declared paths and formats for this scope authorize config cleanup.
-  const allowExternalUserRoots = scope === "user" && rootSource !== "explicit --dest";
   const declaredConfigRoutes = [
     ...adapterMcpConfigs(adapter),
     ...(adapter.cleanupConfigRoutes ?? []),
@@ -1100,7 +717,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     }))
     .filter((route) => route.relativeOutput);
   const categorySelectsMcp = selectedCategories.size > 0 && (
-    (await selectedMcpServiceEntries(true, configRouteContext)).length > 0
+    (await selectedMcpServiceEntries(configRouteContext)).length > 0
     || previousConfigEntries.some((entry) => entry.ids.some(
       (id) => selectedCategories.has(configEntryAssetCategory(entry, id, categoryRegistry)),
     ))
@@ -1111,7 +728,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     const merge = await kiloConfigMerge(installRoot, scope, {
       ...configRouteContext,
       includeInstructions: selectsRules,
-      includeMcp: !noMcps && (!categoryFilter || categoryFilter.has("mcps") || categorySelectsMcp),
+      includeMcp: !categoryFilter || categoryFilter.has("mcps") || categorySelectsMcp,
       includeRootProperties: !categoryFilter,
     });
     liveConfigRoutes.add(configEntryKey(merge.relativeOutput, merge.format));
@@ -1159,7 +776,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       declaredConfigRoutes,
       installRoot,
       heldConfigIds,
-      allowExternalUserRoots,
     );
   }
 
@@ -1168,18 +784,15 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   }
 
   // The Synapse hook follows the synapse server this plan wires or prunes (synapse-hook.mjs).
-  const hookMerges = [];
+  let hookMerges = null;
   try {
-    const hook = await planSynapseHook({
+    hookMerges = await planSynapseHook({
       target,
       installRoot,
       configMerges,
       previousLaunchers: previousHookEntries.map((entry) => entry.launcher),
       previousConfigEntries,
     });
-    const routeError = hook && await installPathError(installRoot, hook.output, `hook config ${hook.relativeOutput}`);
-    if (routeError) blocked.push(routeError);
-    else if (hook) hookMerges.push(hook);
   } catch (error) {
     blocked.push(`synapse hook: ${error.message}`);
   }
@@ -1191,11 +804,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     }
 
     const output = path.join(installRoot, item.output);
-    const routeError = await installPathError(installRoot, output, `stale managed output ${item.output}`);
-    if (routeError) {
-      blocked.push(routeError);
-      continue;
-    }
     const read = await readDestination(output, `stale managed output ${item.output}`);
     if (read.error) {
       blocked.push(read.error);
@@ -1225,13 +833,13 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     configMerges,
     pruneObsoleteConfigRoutes ? keptConfigRoutes : null,
   ), handedRoutes, rootClaims.manifests);
-  const nextHookEntries = hookMerges.length === 0
+  const nextHookEntries = hookMerges === null
     ? previousHookEntries
-    : unionHookEntries([], hookMerges.flatMap((hook) => (hook.change === "add" ? [{ path: hook.relativeOutput, launcher: hook.launcher }] : [])));
+    : hookMerges.filter((hook) => hook.added.length > 0).map((hook) => ({ path: hook.relativeOutput, launcher: hook.launcher }));
   const manifest = {
     target,
     scope,
-    generated_at: generatedAt,
+    generated_at: new Date().toISOString(),
     managed: manifestManaged,
     config_entries: nextConfigEntries,
     ...(nextHookEntries.length > 0 ? { hook_entries: nextHookEntries } : {}),
@@ -1243,14 +851,13 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     rootSource,
     installRoot,
     manifestPath,
-    generatedAt,
     categories: fullProfile ? ["everything"] : categoryFilter ? [...categoryFilter].sort() : null,
     services: optionalServices ? [...optionalServices].sort() : null,
     writes,
     staleRemovalActions,
     assetRoots,
     configMerges,
-    hookMerges,
+    hookMerges: hookMerges ?? [],
     blocked,
     notApplicableCategories,
     nonApplicable: nonApplicable.sort((left, right) => left.localeCompare(right)),
@@ -1258,11 +865,9 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     warnings,
     skippedConfigRoutes,
     manifest,
-    // Inputs to the cross-plan ownership decisions and to the pending manifest.
+    // Inputs to the cross-plan ownership decisions.
     rootClaims,
-    previousFileEntries,
     previousConfigEntries,
-    previousHookEntries,
     handedRoutes,
     nextEntries: new Map(manifestManaged.map((entry) => [claimKey(entry.output), entry])),
   };
@@ -1294,30 +899,26 @@ const MANIFEST_FILE = /^(.+)-manifest\.json$/;
 async function readRootClaims(installRoot) {
   const claims = { manifests: new Map(), byPath: new Map(), blocked: [] };
   const directory = path.join(installRoot, ".agent-surface");
-  const directoryError = await installPathError(installRoot, directory, "manifest directory");
-  if (directoryError) {
-    claims.blocked.push(directoryError);
-    return claims;
-  }
-  let entries;
+  let names;
   try {
-    entries = await readDirectoryIfExists(directory);
+    names = await readdir(directory);
   } catch (error) {
-    claims.blocked.push(`MANIFEST_UNREADABLE: ${path.relative(installRoot, directory)} cannot be listed (${error.code ?? error.message}); repair its permissions, then rerun`);
+    if (error.code === "ENOENT") return claims;
+    claims.blocked.push(`MANIFEST_UNREADABLE: ${path.relative(installRoot, directory)} cannot be listed (${error.code ?? error.message}); repair it, then rerun`);
     return claims;
   }
   // Listing needs only read permission. Reading a manifest there, or writing this run's, also needs
   // search permission, which a listing without a manifest never exercises; resolving "<dir>/."
   // checks it without depending on an entry.
-  const searchError = await lstat(`${directory}${path.sep}.`).then(() => null, (error) => error);
-  if (searchError && searchError.code !== "ENOENT" && searchError.code !== "ENOTDIR") {
+  const searchError = await stat(`${directory}${path.sep}.`).then(() => null, (error) => error);
+  if (searchError) {
     claims.blocked.push(`MANIFEST_UNREADABLE: ${path.relative(installRoot, directory)} cannot be searched (${searchError.code ?? searchError.message}); repair its permissions, then rerun`);
     return claims;
   }
-  for (const entry of entries) {
-    const owner = MANIFEST_FILE.exec(entry.name)?.[1];
+  for (const name of names) {
+    const owner = MANIFEST_FILE.exec(name)?.[1];
     if (!owner) continue;
-    const manifest = await readClaimManifest(installRoot, path.join(directory, entry.name), entry, claims.blocked);
+    const manifest = await readClaimManifest(installRoot, path.join(directory, name), claims.blocked);
     if (!manifest) continue;
     claims.manifests.set(owner, manifest);
     for (const item of manifest.managed) {
@@ -1345,12 +946,11 @@ function addClaim(claims, output, claim) {
   else claims.byPath.set(key, [claim]);
 }
 
-async function readClaimManifest(installRoot, file, info, blocked) {
+async function readClaimManifest(installRoot, file, blocked) {
   const unreadable = (problem) => {
     blocked.push(`MANIFEST_UNREADABLE: ${path.relative(installRoot, file)} ${problem}; repair it, or remove it together with the files it recorded, then rerun`);
     return null;
   };
-  if (!info.isFile()) return unreadable("is not a regular file");
   let text;
   try {
     text = await readFile(file, "utf8");
@@ -1372,24 +972,6 @@ async function readClaimManifest(installRoot, file, info, blocked) {
 function manifestShapeError(manifest) {
   if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) return "is not a JSON object";
   return Array.isArray(manifest.managed) ? null : "has no managed array";
-}
-
-async function lstatIfExists(file) {
-  try {
-    return await lstat(file);
-  } catch (error) {
-    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return null;
-    throw error;
-  }
-}
-
-async function readDirectoryIfExists(directory) {
-  try {
-    return await readdir(directory, { withFileTypes: true });
-  } catch (error) {
-    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return [];
-    throw error;
-  }
 }
 
 // Why a declared per-app route is not live on this machine, or null when it is. An absent route is
@@ -1461,19 +1043,6 @@ function manifestHookEntries(manifest) {
   return manifest.hook_entries
     .filter((item) => typeof item?.path === "string" && typeof item?.launcher === "string" && item.launcher.length > 0)
     .map((item) => ({ path: normalizeManifestPath(item.path), launcher: item.launcher }));
-}
-
-function unionHookEntries(previousEntries, nextEntries) {
-  const seen = new Set();
-  const out = [];
-  for (const entry of [...previousEntries, ...nextEntries]) {
-    const key = `${entry.path}\0${entry.launcher}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(entry);
-    }
-  }
-  return out.sort((left, right) => left.path.localeCompare(right.path) || left.launcher.localeCompare(right.launcher));
 }
 
 function manifestConfigEntries(manifest) {
@@ -1552,7 +1121,6 @@ async function addObsoleteConfigRouteMerges(
   declaredConfigRoutes,
   installRoot,
   heldConfigIds,
-  allowExternalUserRoots = false,
 ) {
   const mergeIndexesByPath = new Map(configMerges.map((merge, index) => [merge.relativeOutput, index]));
   const obsoleteRoutes = groupedConfigEntries(ownedConfigEntries)
@@ -1580,38 +1148,16 @@ async function addObsoleteConfigRouteMerges(
       continue;
     }
 
-    const safetyRoot = configRouteSafetyRoot(entry.path, path.isAbsolute(entry.path), installRoot, allowExternalUserRoots);
     const output = path.isAbsolute(entry.path) ? path.normalize(entry.path) : path.join(installRoot, entry.path);
-    let info;
-    try {
-      info = await lstat(output);
-    } catch (error) {
-      // A missing file, or a file where a directory on its path belongs, holds nothing to prune: the
-      // claim simply ends. Anything else cannot be inspected safely.
-      if (error?.code === "ENOENT" || error?.code === "ENOTDIR") continue;
+    const read = await readDestination(output, `obsolete MCP config route ${entry.path}`);
+    // A missing file holds nothing to prune: the claim simply ends.
+    if (read.content === null) continue;
+    if (read.error || !cleanupDeclared) {
       configMerges.push({
         kind: "mcp",
         action: "blocked",
         relativeOutput: entry.path,
-        error: `obsolete MCP config route cannot be inspected safely: ${entry.path}: ${error.message}`,
-      });
-      continue;
-    }
-    if (!info.isFile()) {
-      configMerges.push({
-        kind: "mcp",
-        action: "blocked",
-        relativeOutput: entry.path,
-        error: `obsolete MCP config route is not a regular file: ${entry.path}`,
-      });
-      continue;
-    }
-    if (!cleanupDeclared) {
-      configMerges.push({
-        kind: "mcp",
-        action: "blocked",
-        relativeOutput: entry.path,
-        error: `obsolete MCP config route is not declared for cleanup: ${entry.path} (${entry.format})`,
+        error: read.error ?? `obsolete MCP config route is not declared for cleanup: ${entry.path} (${entry.format})`,
       });
       continue;
     }
@@ -1621,8 +1167,6 @@ async function addObsoleteConfigRouteMerges(
       relativeOutput: entry.path,
       format: staleEntry.format,
       entries: [],
-      allowAbsoluteOutput: path.isAbsolute(entry.path),
-      safetyRoot,
     }, [staleEntry], null, {}, heldConfigIds);
     if (isEmptyConfigNoop(prepared)) continue;
     mergeIndexesByPath.set(entry.path, configMerges.length);
@@ -1750,13 +1294,7 @@ function printInstallPlan(plan) {
   console.log(`counts: ${formatPlanCounts(planCounts(plan))}`);
   // Print only changed outputs and list unchanged counts compactly.
   console.log("planned writes:");
-  const octal = (mode) => mode.toString(8).padStart(4, "0");
-  for (const item of plan.writes.filter((write) => write.action === "write" || write.action === "permissions")) {
-    const relativeOutput = path.relative(plan.installRoot, item.output);
-    const change = item.toMode === undefined ? "" : `${octal(item.fromMode)} -> ${octal(item.toMode)}`;
-    if (item.action === "permissions") console.log(`  ${relativeOutput} permissions ${change} (bytes unchanged)`);
-    else console.log(`  ${relativeOutput} <- ${item.source}${change === "" ? "" : ` (permissions ${change})`}`);
-  }
+  for (const item of plan.writes.filter((write) => write.action === "write")) console.log(`  ${item.relativeOutput} <- ${item.source}`);
   console.log(`  unchanged: ${plan.writes.filter((write) => write.action === "skip").length} (not listed)`);
   const removes = plan.staleRemovalActions
     .filter((item) => item.action === "remove" || item.action === "missing")
@@ -1830,8 +1368,8 @@ function printInstallPlan(plan) {
   if (plan.hookMerges.length > 0) {
     console.log("planned hook merges:");
     for (const item of plan.hookMerges) {
-      const verb = item.change === "add" ? "+=" : "-=";
-      console.log(`  ${item.relativeOutput} PostToolUse ${verb} synapse-hook${item.action === "skip" ? " (unchanged)" : ""}`);
+      if (item.added.length > 0) console.log(`  ${item.relativeOutput} ${item.added.join(", ")} += synapse-hook${item.action === "skip" ? " (unchanged)" : ""}`);
+      if (item.removed.length > 0) console.log(`  ${item.relativeOutput} ${item.removed.join(", ")} -= synapse-hook`);
     }
   }
   if (plan.skippedConfigRoutes.length > 0) {
@@ -1854,13 +1392,12 @@ function printInstallPlan(plan) {
   }
 }
 
-const PLAN_COUNT_LABELS = [["write", "write"], ["permissionChanges", "permission changes"], ["unchanged", "unchanged"], ["remove", "remove"], ["alreadyGone", "already gone"], ["retain", "retain"], ["configMerges", "config merges"], ["blocked", "blocked"]];
+const PLAN_COUNT_LABELS = [["write", "write"], ["unchanged", "unchanged"], ["remove", "remove"], ["alreadyGone", "already gone"], ["retain", "retain"], ["configMerges", "config merges"], ["blocked", "blocked"]];
 
 function planCounts(plan) {
   const staleCount = (...actions) => plan.staleRemovalActions.filter((item) => actions.includes(item.action)).length;
   return {
     write: plan.writes.filter((item) => item.action === "write").length,
-    permissionChanges: plan.writes.filter((item) => item.toMode !== undefined).length,
     unchanged: plan.writes.filter((item) => item.action === "skip").length,
     remove: staleCount("remove"),
     alreadyGone: staleCount("missing"),
@@ -1885,159 +1422,64 @@ function printKeptMcpServers(merge) {
   console.log(`  ${merge.relativeOutput} MCP kept for other owners: ${kept.map(({ id, owners }) => `${id} (claimed by ${owners.join(", ")})`).join(", ")}`);
 }
 
-// Every participant's pending manifest lands before the run's first write, removal or config merge,
-// so a path one target releases and another newly claims stays claimed throughout. There is no
-// multi-file transaction: a late failure is reported, never rolled back, and the pending manifests
-// let the same install be rerun to finish.
+// There is no multi-file transaction: a late failure is reported, never rolled back. Every file already
+// written holds its planned bytes, which the next plan takes over, so the same install can be rerun.
 async function applyInstallPlans(plans) {
-  let current = null;
-  try {
-    for (const plan of plans) {
-      current = plan;
-      await writeManifestFile(plan, pendingManifest(plan));
-    }
-    for (const plan of plans) {
-      current = plan;
+  for (const plan of plans) {
+    try {
       await applyInstallPlan(plan);
+    } catch (error) {
+      console.log(`install interrupted: ${plan.target}: ${error.message}`);
+      console.log("  nothing was rolled back; fix the cause, then run the same install again to finish it");
+      return false;
     }
-    return true;
-  } catch (error) {
-    console.log(`install interrupted: ${current.target}: ${error.message}`);
-    console.log("  nothing was rolled back; the pending manifests still claim every planned path, so rerun the same install to finish");
-    return false;
   }
-}
-
-// The union of what the plan held and what it will hold: a path in both keeps its next entry, and a
-// config entry keeps the IDs of both, so every planned write and removal stays claimed.
-function pendingManifest(plan) {
-  const managed = new Map(plan.previousFileEntries.map((entry) => [claimKey(entry.output), entry]));
-  for (const entry of plan.manifest.managed) managed.set(claimKey(entry.output), entry);
-  const retiredHookEntries = (plan.hookMerges ?? []).flatMap((hook) =>
-    (hook.retiredLaunchers ?? []).map((launcher) => ({ path: hook.relativeOutput, launcher })));
-  const hookEntries = unionHookEntries(
-    unionHookEntries(plan.previousHookEntries ?? [], retiredHookEntries),
-    plan.manifest.hook_entries ?? [],
-  );
-  return {
-    ...plan.manifest,
-    managed: [...managed.values()].sort((left, right) => left.output.localeCompare(right.output)),
-    config_entries: unionConfigEntries(plan.previousConfigEntries, plan.manifest.config_entries),
-    ...(hookEntries.length > 0 ? { hook_entries: hookEntries } : {}),
-  };
-}
-
-function unionConfigEntries(previousEntries, nextEntries) {
-  const union = new Map(previousEntries.map((entry) => [configEntryKey(entry.path, entry.format), entry]));
-  for (const entry of nextEntries) {
-    const key = configEntryKey(entry.path, entry.format);
-    const earlier = union.get(key);
-    if (!earlier) {
-      union.set(key, entry);
-      continue;
-    }
-    const assetCategories = { ...earlier.asset_categories, ...entry.asset_categories };
-    union.set(key, {
-      path: entry.path,
-      format: entry.format,
-      ids: uniqueStrings([...earlier.ids, ...entry.ids]).sort(),
-      ...(Object.keys(assetCategories).length > 0 ? { asset_categories: assetCategories } : {}),
-    });
-  }
-  return [...union.values()].sort(
-    (left, right) => configEntryKey(left.path, left.format).localeCompare(configEntryKey(right.path, right.format)),
-  );
+  return true;
 }
 
 async function applyInstallPlan(plan) {
-  let written = 0;
-  let skipped = 0;
-  let removed = 0;
-  let configMerges = 0;
-  let permissionChanges = 0;
-
-  await mkdir(plan.installRoot, { recursive: true });
-
   for (const item of plan.writes) {
-    if (item.action === "skip") {
-      skipped += 1;
-      continue;
-    }
-    await assertInstallPath(plan.installRoot, item.output, `managed output ${item.relativeOutput}`);
-    if (item.action === "permissions") {
-      // chmod follows links, so only a regular file this plan saw is touched; the bytes stay as they are.
-      const info = await lstat(item.output);
-      if (!info.isFile()) throw new Error(`managed output ${item.relativeOutput} is not a regular file; its permissions are left as they are`);
-      await chmod(item.output, item.toMode);
-      permissionChanges += 1;
-      continue;
-    }
-    await mkdir(path.dirname(item.output), { recursive: true });
-    await assertInstallPath(plan.installRoot, item.output, `managed output ${item.relativeOutput}`);
-    // A new file is created with the declared kind of mode so the operator's umask applies at creation.
-    const creationMode = item.mode === undefined || process.platform === "win32" ? undefined : (item.mode & 0o111) !== 0 ? 0o777 : 0o666;
-    await writeFile(item.output, item.content, creationMode === undefined ? undefined : { mode: creationMode });
-    if (item.toMode !== undefined) {
-      await chmod(item.output, item.toMode);
-      permissionChanges += 1;
-    } else if (item.fromMode === undefined && item.mode !== undefined && (item.mode & 0o111) !== 0 && process.platform !== "win32") {
-      // Under umasks that leave read bits but strip execute bits (e.g. 0177 or 0037), apply the same
-      // effective execute-bit rule on creation/restoration so Run 1 and Run 2 agree without extra drift.
-      const created = (await lstat(item.output)).mode & 0o777;
-      const reconciled = reconcileExecuteBits(created, item.mode);
-      if (reconciled !== created) await chmod(item.output, reconciled);
-    }
-    written += 1;
+    if (item.action === "write") await writeInstalled(item.output, item.content);
+    if (item.executable) await grantExecute(item.output);
   }
 
   for (const item of plan.staleRemovalActions) {
     if (item.action !== "remove") continue;
-    await assertInstallPath(plan.installRoot, item.output, `stale managed output ${item.relativeOutput}`);
     await rm(item.output, { force: true });
     await removeEmptiedDirs(plan.assetRoots, item.output);
-    removed += 1;
   }
 
-  for (const item of plan.configMerges) {
-    const result = await applyConfigMerge(item);
-    configMerges += result.changed ? 1 : 0;
+  // Hooks come last: in a file both change, the hook's content builds on the merge's.
+  for (const item of [...plan.configMerges, ...plan.hookMerges]) {
+    if (item.action !== "skip") await writeInstalled(item.output, item.content);
   }
 
-  for (const item of plan.hookMerges) {
-    if (item.action === "skip") continue;
-    await assertInstallPath(plan.installRoot, item.output, `hook config ${item.relativeOutput}`);
-    await mkdir(path.dirname(item.output), { recursive: true });
-    await assertInstallPath(plan.installRoot, item.output, `hook config ${item.relativeOutput}`);
-    await replaceFilePreservingMode(item.output, item.content);
-    configMerges += 1;
-  }
+  await writeInstalled(plan.manifestPath, `${JSON.stringify(plan.manifest, null, 2)}\n`);
 
-  await writeManifestFile(plan, plan.manifest);
-
+  const done = planCounts(plan);
   console.log("installed:");
-  console.log(`  wrote: ${written}`);
-  console.log(`  permission changes: ${permissionChanges}`);
-  console.log(`  skipped unchanged: ${skipped}`);
-  console.log(`  removed stale: ${removed}`);
-  console.log(`  config merges: ${configMerges}`);
+  console.log(`  wrote: ${done.write}`);
+  console.log(`  skipped unchanged: ${done.unchanged}`);
+  console.log(`  removed stale: ${done.remove}`);
+  console.log(`  config merges: ${done.configMerges}`);
   // Codex runs a hook only after the user trusts it once via /hooks.
-  if (plan.target === "codex" && plan.hookMerges.some((item) => item.change === "add" && item.action === "write")) {
-    console.log(`NOTE: Codex runs the Synapse hook in ${plan.hookMerges[0].relativeOutput} only after you trust it: open codex and review it once with /hooks`);
+  if (plan.target === "codex" && plan.hookMerges.some((item) => item.added.length > 0 && item.action === "write")) {
+    console.log(`NOTE: Codex runs the Synapse hooks in ${plan.hookMerges[0].relativeOutput} only after you trust them: open codex and review what is new in /hooks`);
   }
   // Antigravity runs the copy `agy plugin install` imported, so a change to the staged plugin reaches it
   // only through another import.
-  if (plan.target === "antigravity-cli" && written + permissionChanges + removed + configMerges > 0) {
+  if (plan.target === "antigravity-cli" && done.write + done.remove + done.configMerges > 0) {
     const plugin = path.join(plan.installRoot, antigravityCliStagedPlugin);
     console.log(`NOTE: Antigravity runs its imported copy of this plugin, not these files; import them with: agy plugin install "${plugin}"`);
   }
 }
 
-// Replaced atomically, so a crash leaves the previous or the new manifest, never a torn one.
-async function writeManifestFile(plan, manifest) {
-  await assertInstallPath(plan.installRoot, plan.manifestPath, "manifest path");
-  await mkdir(path.dirname(plan.manifestPath), { recursive: true });
-  await assertInstallPath(plan.installRoot, plan.manifestPath, "manifest path");
-  await replaceFilePreservingMode(plan.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+// Whoever can read a helper can run it, though a umask or a copy may have stripped its execute bits.
+// Read and write bits are the operator's.
+async function grantExecute(file) {
+  const { mode } = await stat(file);
+  const executable = mode | ((mode & 0o444) >> 2);
+  if (executable !== mode) await chmod(file, executable & 0o7777);
 }
 
 // A pruned file can leave directories empty. Only directories beneath the deepest asset root that holds
@@ -2064,20 +1506,13 @@ async function removeEmptiedDirs(assetRoots, file) {
   }
 }
 
-async function assertInstallPath(safetyRoot, candidate, label) {
-  const routeError = await installPathError(safetyRoot, candidate, label);
-  if (routeError) throw new Error(routeError);
-}
-
 async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
   const includeServices = mcpConfig.includeServices !== false;
   const entries = !includeServices
     ? []
-    : withMcpServerOverrides(await selectedMcpServiceEntries(mcpConfig.defaultEnabled, context), mcpConfig, { ...context, scope, installRoot });
+    : withMcpServerOverrides(await selectedMcpServiceEntries(context), mcpConfig, { ...context, scope, installRoot });
   const relativeOutput = outputRootFor(mcpConfig.relativeOutput, { ...context, scope });
   const absoluteOutput = path.isAbsolute(relativeOutput);
-  const allowExternalUserRoots = scope === "user" && !context.relocateExternalRoutes;
-  const safetyRoot = configRouteSafetyRoot(relativeOutput, mcpConfig.allowAbsoluteOutput === true, installRoot, allowExternalUserRoots);
   return {
     kind: "mcp",
     output: absoluteOutput ? path.normalize(relativeOutput) : path.join(installRoot, relativeOutput),
@@ -2087,28 +1522,21 @@ async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
     entries,
     assetCategories: mcpEntryAssetCategories(entries, await readAssetCategories()),
     rootProperties: context.categoryFilter ? {} : mcpConfigRootProperties(mcpConfig),
-    allowAbsoluteOutput: mcpConfig.allowAbsoluteOutput === true,
     excludeServices: context.excludeServices ?? null,
     noMcps: Boolean(context.noMcps),
-    safetyRoot,
   };
 }
 
 async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategories, categories, heldConfigIds) {
   const currentIds = merge.entries.map(([id]) => id).sort();
   const previousIds = previousConfigIds(previousConfigEntries, merge.relativeOutput, merge.format, pruneCategories, categories);
-  // A service excluded because its prerequisites failed this run, or any server under --no-mcps,
-  // is a pure no-op: not added and never pruned, so existing config survives untouched.
+  // A service excluded for a missing prerequisite, or any server under --no-mcps, is a pure no-op:
+  // not added and never pruned, so existing config survives untouched.
   const removeIds = merge.noMcps ? [] : previousIds.filter((id) => !currentIds.includes(id) && !merge.excludeServices?.has(id));
   const { deleteIds, kept: keptMcpServers } = splitHeldConfigIds(heldConfigIds, merge.relativeOutput, merge.format, removeIds);
   if (merge.entries.length === 0 && deleteIds.length === 0 && Object.keys(merge.rootProperties ?? {}).length === 0) {
     return { ...merge, action: "skip", addMcpServers: [], removeMcpServers: [], keptMcpServers, removeIds, content: "" };
   }
-  if (!merge.safetyRoot) {
-    return { ...merge, action: "blocked", error: `unsafe MCP config path: ${merge.relativeOutput}` };
-  }
-  const routeError = await installPathError(merge.safetyRoot, merge.output, `MCP config ${merge.relativeOutput}`);
-  if (routeError) return { ...merge, action: "blocked", error: routeError };
   const read = await readDestination(merge.output, `MCP config ${merge.relativeOutput}`);
   if (read.error) return { ...merge, action: "blocked", error: read.error };
   const existing = read.content;
@@ -2159,17 +1587,6 @@ async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategori
   return { ...merge, action: "merge", addMcpServers, removeMcpServers, keptMcpServers, removeIds, previousContent: text, content };
 }
 
-function configRouteSafetyRoot(configPath, allowAbsoluteOutput, installRoot, allowExternalUserRoots = false) {
-  if (!path.isAbsolute(configPath)) return isSafeRelativePath(configPath) ? installRoot : null;
-  if (!allowAbsoluteOutput || !allowExternalUserRoots) return null;
-  const trustedRoots = uniqueStrings([
-    os.homedir(),
-    process.env.APPDATA,
-  ].filter((value) => typeof value === "string" && value.length > 0).map((value) => path.resolve(value)));
-  const normalized = path.resolve(configPath);
-  return trustedRoots.find((trustedRoot) => isPathInside(trustedRoot, normalized)) ?? null;
-}
-
 // A destination the planner cannot read blocks with a named line, as an unparsable config does,
 // instead of ending the plan with a bare filesystem error. Nothing is written either way.
 async function readDestination(file, label) {
@@ -2178,44 +1595,6 @@ async function readDestination(file, label) {
   } catch (error) {
     return { error: `${label} cannot be read (${error.code ?? error.message})` };
   }
-}
-
-async function installPathError(safetyRoot, candidate, label) {
-  const normalizedRoot = path.resolve(safetyRoot);
-  const normalizedCandidate = path.resolve(candidate);
-  if (!isPathInside(normalizedRoot, normalizedCandidate)) {
-    return `${label} escapes its install root: ${candidate}`;
-  }
-
-  const relativePath = path.relative(normalizedRoot, normalizedCandidate);
-  const components = relativePath === "" ? [] : relativePath.split(path.sep);
-  const paths = [normalizedRoot];
-  let current = normalizedRoot;
-  for (const component of components) {
-    current = path.join(current, component);
-    paths.push(current);
-  }
-
-  for (const [index, item] of paths.entries()) {
-    let info;
-    try {
-      // The root is the operator's chosen boundary and is followed like the directories above it, so
-      // a home directory reached through a symbolic link still installs; a link below it is refused.
-      info = index === 0 ? await stat(item) : await lstat(item);
-    } catch (error) {
-      if (error?.code !== "ENOENT") return `${label} cannot be inspected safely: ${error.message}`;
-      // A root link whose target is gone would otherwise pass as a root not created yet.
-      if (index === 0 && (await lstatIfExists(item))?.isSymbolicLink()) return `${label} root is a dangling symbolic link: ${item}`;
-      return null;
-    }
-    if (info.isSymbolicLink()) {
-      return `${label} traverses symbolic link: ${item}`;
-    }
-    if (index < paths.length - 1 && !info.isDirectory()) {
-      return `${label} has a non-directory ancestor: ${item}`;
-    }
-  }
-  return null;
 }
 
 function mergeMcpConfigContent(
@@ -2274,17 +1653,7 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
       ...replacedAlwaysOnRules.map((name) => `${ruleRoot}/${name}.md`),
     ]
     : retiredRuleNames.map((name) => `${ruleRoot}/${name}.md`);
-  const mcpEntries = includeMcp
-    ? await selectedMcpServiceEntries(true, {
-      mode: "install",
-      categoryFilter: options.categoryFilter ?? null,
-      fullProfile: options.fullProfile === true,
-      optionalServices: options.optionalServices ?? null,
-      excludeServices: options.excludeServices ?? null,
-      launchWiring: options.launchWiring ?? null,
-      envFilePath: options.envFilePath ?? null,
-    })
-    : [];
+  const mcpEntries = includeMcp ? await selectedMcpServiceEntries(options) : [];
   return {
     kind: "kilo",
     output: path.join(installRoot, relativeOutput),
@@ -2299,26 +1668,13 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
     excludeServices: options.excludeServices ?? null,
     noMcps: Boolean(options.noMcps),
     assetCategories: mcpEntryAssetCategories(mcpEntries, await readAssetCategories()),
-    safetyRoot: installRoot,
   };
-}
-
-async function applyConfigMerge(merge) {
-  if (merge.action === "skip") return { changed: false };
-  if (merge.action === "blocked") throw new Error(merge.error);
-  await assertInstallPath(merge.safetyRoot, merge.output, `config ${merge.relativeOutput}`);
-  await mkdir(path.dirname(merge.output), { recursive: true });
-  await assertInstallPath(merge.safetyRoot, merge.output, `config ${merge.relativeOutput}`);
-  // A torn host config would block the rerun that finishes the install, so it is replaced whole, and
-  // it keeps its mode: a private ~/.claude.json stays private.
-  await replaceFilePreservingMode(merge.output, merge.content);
-  return { changed: true };
 }
 
 async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategories, categories, heldConfigIds) {
   const currentMcpIds = merge.mcpEntries.map(([id]) => id).sort();
   const previousMcpIds = previousConfigIds(previousConfigEntries, merge.relativeOutput, merge.format, pruneCategories, categories);
-  // Never prune a service excluded for failed provisioning or under --no-mcps.
+  // Never prune a service excluded for a missing prerequisite or under --no-mcps.
   const removeMcpIds = merge.noMcps ? [] : previousMcpIds.filter((id) => !currentMcpIds.includes(id) && !merge.excludeServices?.has(id));
   const { deleteIds, kept: keptMcpServers } = splitHeldConfigIds(heldConfigIds, merge.relativeOutput, merge.format, removeMcpIds);
   if (merge.instructions.length === 0
@@ -2337,11 +1693,6 @@ async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategor
       removeIds: removeMcpIds,
     };
   }
-  if (!isSafeRelativePath(merge.relativeOutput)) {
-    return { ...merge, action: "blocked", error: `unsafe Kilo config path: ${merge.relativeOutput}` };
-  }
-  const routeError = await installPathError(merge.safetyRoot, merge.output, `Kilo config ${merge.relativeOutput}`);
-  if (routeError) return { ...merge, action: "blocked", error: routeError };
   const read = await readDestination(merge.output, `Kilo config ${merge.relativeOutput}`);
   if (read.error) return { ...merge, action: "blocked", error: read.error };
   const existing = read.content;

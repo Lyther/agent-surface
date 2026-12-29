@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { shimFileName } from "../../src/compiler/mcp-shims.mjs";
+import { shimFileName, writeShims } from "../../src/compiler/mcp-shims.mjs";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const cli = path.join(root, "src", "cli.mjs");
@@ -18,13 +18,6 @@ export const hasLocalOpsSwarmSkill = existsSync(opsSwarmSkillPath);
 export const hasLocalPentestVulnCtfSkill = existsSync(pentestVulnCtfSkillPath);
 export const hasLocalPentestInitCommand = existsSync(pentestInitCommandPath);
 export const hasLocalPentestReportCommand = existsSync(pentestReportCommandPath);
-export const expectedCommandCount = 13
-  + Number(hasLocalPentestInitCommand)
-  + Number(hasLocalPentestReportCommand);
-export const expectedSkillCount = 8
-  + Number(hasLocalOpsServerSkill)
-  + Number(hasLocalOpsSwarmSkill)
-  + Number(hasLocalPentestVulnCtfSkill);
 
 export function clineIdeUserDataRoot(product) {
   if (process.platform === "darwin") return path.join("Library", "Application Support", product);
@@ -63,6 +56,16 @@ export const clineUserMcpRoutes = [
 // An all-target plan against an empty root prints one line per file it would write, and npm pack
 // JSON lists every packaged file; both outgrow Node's 1 MiB default capture.
 export const MAX_CAPTURE_BYTES = 64 * 1024 * 1024;
+
+// Exact creation-mode assertions need a known mask, independent of the caller's shell.
+export function withUmask(mask, runSync) {
+  const previous = process.umask(mask);
+  try {
+    return runSync();
+  } finally {
+    process.umask(previous);
+  }
+}
 
 export function run(args, options = {}) {
   return execFileSync(process.execPath, [cli, ...args], {
@@ -119,6 +122,7 @@ export function disposableCheckout({ linkSubmodules = false } = {}) {
   const git = (args, options = {}) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: MAX_CAPTURE_BYTES, ...options });
   const links = [];
   const remove = () => {
+    process.off("exit", remove);
     if (!existsSync(parent)) return;
     try {
       // Unlink first, so removing the worktree never descends into the shared checkout.
@@ -165,7 +169,7 @@ export function disposableCheckout({ linkSubmodules = false } = {}) {
   const link = (relative) => {
     const target = path.join(dir, relative);
     rmSync(target, { recursive: true, force: true });
-    symlinkSync(path.join(root, relative), target, "dir");
+    symlinkSync(path.join(root, relative), target, process.platform === "win32" ? "junction" : "dir");
     links.push(target);
   };
   link("node_modules");
@@ -176,8 +180,7 @@ export function disposableCheckout({ linkSubmodules = false } = {}) {
     }
   }
   const sandboxCli = path.join(dir, "src", "cli.mjs");
-  // For check and build only: an install here would rewrite the MCP launcher in HOME with this
-  // sandbox's copy.
+  // Installs here require a disposable HOME so that launchers never point into a deleted checkout.
   return {
     root: dir,
     run: (args, options = {}) => execFileSync(process.execPath, [sandboxCli, ...args], { cwd: dir, encoding: "utf8", maxBuffer: MAX_CAPTURE_BYTES, ...options }),
@@ -195,60 +198,31 @@ export function ownTempRoot(suite) {
   return (...parts) => path.join(dir, ...parts);
 }
 
-// An install that wires a wrapped MCP server writes the shared env launcher into $HOME/.local/bin
-// and its launcher module into $HOME/.local/share/agent-surface. A suite that runs such installs calls this
-// first: HOME points at a disposable home with the operator's provisioned binaries and uv tool
-// environments linked in, so prerequisite detection finds the real tools while the launcher lands
-// in the disposable home and the operator's is never rewritten.
+// An install writes its launch wrapper into HOME, and builds a first-party server whose launchers HOME
+// lacks. A suite that runs installs calls this first: HOME becomes a disposable home that holds them,
+// so neither the operator's home nor the checkout's builds change. The browser file is what
+// chrome-devtools finds on PATH on a machine without Chrome.
 export function useDisposableHome() {
-  const operatorHome = os.homedir();
   const home = mkdtempSync(path.join(os.tmpdir(), "agent-surface-home-"));
-  const links = [];
-  const link = (target, source) => {
-    mkdirSync(path.dirname(target), { recursive: true });
-    symlinkSync(source, target);
-    links.push(target);
-  };
-  const operatorBin = path.join(operatorHome, ".local", "bin");
-  for (const name of existsSync(operatorBin) ? readdirSync(operatorBin) : []) {
-    if (name !== "agent-surface-mcp-env") link(path.join(home, ".local", "bin", name), path.join(operatorBin, name));
-  }
-  // uv keeps its tool environments under the home, and openosint's extras are detected inside them.
-  const uvTools = path.join(operatorHome, ".local", "share", "uv");
-  if (existsSync(uvTools)) link(path.join(home, ".local", "share", "uv"), uvTools);
-  // Grimoire requires its built index beside the launcher so failed/missing index builds are caught.
-  // Resolve from the operator's effective GRIMOIRE_DIR before stripping overrides in the disposable env.
-  const operatorGrimoireDir = process.env.GRIMOIRE_DIR ?? path.join(operatorHome, ".grimoire");
-  const grimoireIndex = path.resolve(operatorGrimoireDir, "index.sqlite");
-  if (existsSync(grimoireIndex)) link(path.join(home, ".grimoire", "index.sqlite"), grimoireIndex);
-  const saved = {
-    HOME: process.env.HOME,
-    USERPROFILE: process.env.USERPROFILE,
-    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
-    GRIMOIRE_DIR: process.env.GRIMOIRE_DIR,
-    SYNAPSE_DB_DIR: process.env.SYNAPSE_DB_DIR,
-  };
+  const bin = writeFirstPartyLaunchers(home);
+  writeExecutable(bin, "google-chrome");
+  const saved = Object.fromEntries(
+    ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "PATH", "GRIMOIRE_DIR", "SYNAPSE_DB_DIR"].map((key) => [key, process.env[key]]),
+  );
   // os.homedir() reads USERPROFILE on Windows and HOME elsewhere.
   process.env.HOME = home;
   process.env.USERPROFILE = home;
   process.env.XDG_CONFIG_HOME = path.join(home, ".config");
+  process.env.PATH = [bin, saved.PATH].filter(Boolean).join(path.delimiter);
   delete process.env.GRIMOIRE_DIR;
   delete process.env.SYNAPSE_DB_DIR;
-  let restored = false;
   const restore = () => {
-    if (restored) return;
-    restored = true;
+    process.off("exit", restore);
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    try {
-      // Unlink first, so removing the home never descends into the operator's.
-      for (const target of links) rmSync(target, { force: true });
-      rmSync(home, { recursive: true, force: true });
-    } catch {
-      // best-effort cleanup during teardown
-    }
+    rmSync(home, { recursive: true, force: true });
   };
   process.once("exit", restore);
   return { home, restore };
@@ -286,18 +260,26 @@ export function assertCodexAgentTomlParses() {
   assertTomlParses(path.join(root, "dist", "codex", ".codex", "agents"));
 }
 
-// A home whose first-party launchers exist. Headless without -y an install wires no MCP entry while a
-// prerequisite is missing, and the dry run previews exactly that, so a test that reads planned MCP
-// routes needs a home where nothing is missing. Plain files, not substitutes: detection reads them
-// and nothing runs them.
-// Names follow the production shim naming (`.cmd` on Windows, where an extensionless file is not
-// executable); `platform` lets a test check the Windows fixture from any host.
-export function writeFirstPartyLaunchers(home, platform = process.platform) {
-  const bin = path.join(home, ".local", "bin");
-  mkdirSync(bin, { recursive: true });
-  mkdirSync(path.join(home, ".grimoire"), { recursive: true });
-  writeFileSync(path.join(home, ".grimoire", "index.sqlite"), "");
-  for (const launcher of ["synapse-bridge", "synapse-hook", "grimoire-server"]) {
-    writeFileSync(path.join(bin, shimFileName(launcher, platform)), "#!/usr/bin/env node\n", { mode: 0o755 });
-  }
+// A file an install finds and wires, and no test runs. It is named like a production shim (`.cmd` on
+// Windows) and starts like one (`#!/bin/sh` elsewhere), so a host config gets it as a direct command.
+export function writeExecutable(dir, name) {
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, shimFileName(name));
+  writeFileSync(file, process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\n", { mode: 0o755 });
+  return file;
+}
+
+// The launchers this checkout's own builds would write, so that an install from it builds nothing. They are
+// dated ahead, so that a source edited while a suite runs doesn't start a build in this checkout either.
+export function writeFirstPartyLaunchers(home) {
+  const binDir = path.join(home, ".local", "bin");
+  const script = (id, name) => path.join(root, "mcps", id, "dist", "src", name);
+  const entries = {
+    "synapse-bridge": script("synapse", "server.js"),
+    "synapse-hook": script("synapse", "hook.js"),
+    "grimoire-server": script("grimoire", "server.js"),
+  };
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  for (const launcher of writeShims({ binDir, nodeBin: process.execPath, entries, override: "TEST_NODE" })) utimesSync(launcher, tomorrow, tomorrow);
+  return binDir;
 }

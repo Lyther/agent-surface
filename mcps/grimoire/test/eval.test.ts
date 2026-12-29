@@ -2,7 +2,7 @@
 // it becomes the hit@5/MRR gate. On fixtures it asserts the path works
 // and ranking separates well-formed queries (hit@5 == 1, MRR high, negatives never #1).
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -295,7 +295,7 @@ test("first-party specialist skills serialize under Codex single-call delivery b
       outDir: dir,
     });
     assertOnlyExpectedSkips(built.skipped);
-    assert.ok(built.skills >= 26, `expected >= 26 first-party skills, got ${built.skills}`);
+    assert.equal(built.skills, readdirSync(join(REPO_ROOT, "mcps", "grimoire", "skills")).length, "every first-party skill is indexed");
     const ids: string[] = [];
     let cursor: string | undefined;
     do {

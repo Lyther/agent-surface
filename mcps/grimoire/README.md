@@ -1,6 +1,6 @@
 # grimoire
 
-Read-only stdio MCP server (contract `v2.1.0`, schema `v6`, Node `>= 22.17`, `node:sqlite`) that serves large Agent-Skill packs on demand from a local SQLite FTS5 index (`~/.grimoire/index.sqlite`, override via `GRIMOIRE_DIR`), keeping large catalogs out of startup context.
+Read-only stdio MCP server (contract `v2.2.0`, schema `v7`, Node `>= 22.17`, `node:sqlite`) that serves large Agent-Skill packs on demand from a local SQLite FTS5 index (`~/.grimoire/index.sqlite`, override via `GRIMOIRE_DIR`), keeping large catalogs out of startup context.
 
 ## Build, install, and test
 
@@ -9,19 +9,32 @@ npm run install:grimoire        # compile, link grimoire-server + grimoire-index
 npm --prefix mcps/grimoire test # contract, indexer, store, server, and retrieval-floor suites
 ```
 
-`agent-surface install` wires `~/.local/bin/grimoire-server` into all 23 MCP-capable targets. Rerun `npm run install:grimoire` after pulling submodule updates or schema changes.
+`agent-surface install` wires `~/.local/bin/grimoire-server` into all 23 MCP-capable targets. It rebuilds the server and its index when the server's sources or the served packs changed after the last build.
 
 ## Served packs
 
-`src/served-packs.ts` indexes every `kind: "source-pack"` entry with `served_by: ["grimoire"]` in `src/registry/optional-services.json`: the first-party `agent-surface-specialists` pack (26 skills under `mcps/grimoire/skills/`) plus 13 external submodules (`about-security`, `anthropics-skills`, `cloudflare-skills`, `diagram-design`, `docker-skills`, `getsentry-skills`, required `hack-skills`, `impeccable`, `open-code-review`, `playwright-cli`, required `rev-skills`, `supabase-agent-skills`, and `vercel-agent-skills`).
+`src/served-packs.ts` indexes every `kind: "source-pack"` entry with `served_by: ["grimoire"]` in `src/registry/optional-services.json`: the first-party `agent-surface-specialists` pack (16 skills under `mcps/grimoire/skills/`) plus 13 external submodules (`about-security`, `anthropics-skills`, `cloudflare-skills`, `diagram-design`, `docker-skills`, `getsentry-skills`, required `hack-skills`, `impeccable`, `open-code-review`, `playwright-cli`, required `rev-skills`, `supabase-agent-skills`, and `vercel-agent-skills`).
 
 A full git checkout with initialized submodules indexes all 14 packs. The private npm tarball (`.npmignore`) bundles `agent-surface-specialists` plus 4 external packs (`diagram-design`, `hack-skills`, `open-code-review`, `rev-skills`).
+
+## Catalog types
+
+Grimoire classifies each indexed document as `skill` (the default), `mcp` (an MCP server list), or `tool` (a tool list). To classify a list, add a field to its `SKILL.md` frontmatter.
+
+```yaml
+metadata:
+  grimoire-type: mcp
+```
+
+An invalid explicit type stops the build and leaves the previous index intact. A document retains its canonical ID and derived topic category. A list and its companion files form one read-only entry. Grimoire never installs or launches listed software.
+
+The installer also indexes any local `mcps/grimoire/private-skills/` overlay under the `agent-surface-private` pack. Git and npm exclude that directory. A checkout without the overlay may have no MCP or tool lists. The indexer reports the number of documents of each type after a successful build.
 
 ## Tools and contract
 
 Both tools set `readOnlyHint: true` and never mutate state. Machine-readable Zod schemas and limits live in `src/contract.ts`; SQLite DDL lives in [schema.sql](schema.sql).
 
-Every response returns typed `structuredContent` plus a pure JSON mirror in `content[0].text`. Non-empty `grimoire_search` responses append `SEARCH_GET_HINT` (`Call grimoire_get(id) to get full procedures.`) in `content[1].text`. Server `instructions` line 1 (`<= 250` chars) lists `agent-surface-specialists` domains first, then alphabetically sorted installed external pack labels read from `index.sqlite`.
+Every response returns typed `structuredContent` plus a pure JSON mirror in `content[0].text`. Non-empty `grimoire_search` responses append a hint to read the full entry and its file manifest in `content[1].text`. Server `instructions` line 1 (`<= 250` chars) lists `agent-surface-specialists` domains first, then alphabetically sorted installed external pack labels read from `index.sqlite`.
 
 ### `grimoire_search`
 
@@ -29,15 +42,18 @@ Every response returns typed `structuredContent` plus a pure JSON mirror in `con
 grimoire_search({
   query?: string,    // 1..512 chars; omit to browse
   k?: number,        // 1..50, default 8
+  type?: "skill" | "mcp" | "tool", // search or browse, all types by default
   pack?: string,     // slug: ^[a-z0-9][a-z0-9-]*$
   category?: string, // browse-only; aliases: re -> reverse, solve -> ctf
   cursor?: string,   // browse-only opaque base64url token
 })
 ```
 
+Each hit and full `grimoire_get` entry includes its `type`. For example, `grimoire_search({ type: "mcp" })` browses MCP lists, and `grimoire_search({ query: "editor", type: "tool" })` searches tool lists. Repeat the same filters when following a cursor.
+
 With `query`, Grimoire tokenizes on whitespace, NUL, and ASCII/CJK punctuation, segments Han characters for CJK substring and mixed CJK/ASCII matching, drops common English filler words (keeping all-caps tokens), and `OR`-joins terms across two BM25 tiers: `skills_fts(name, description, tags, body)` weighted `(20.0, 8.0, 3.0, 0.25)` above `skills_files_fts(files_index)` (`* 0.5`). An exact unique bare skill slug boosts to rank 1. Passing `category` or `cursor` with `query` returns `INVALID_INPUT`.
 
-Without `query`, Grimoire browses in deterministic canonical `id` order (`<pack>:<skillName>`) with optional `pack` and derived `category` filters. Pages cap at `8,192` serialized bytes (`BROWSE_MAX_BYTES`) and continue via `nextCursor`.
+Without `query`, Grimoire browses in deterministic canonical `id` order (`<pack>:<skillName>`) with optional `type`, `pack` and derived `category` filters. Pages cap at `8,192` serialized bytes (`BROWSE_MAX_BYTES`) and continue via `nextCursor`.
 
 ### `grimoire_get`
 
@@ -55,7 +71,7 @@ Passing `id` alone returns `bodyBytes`, verbatim `body`, derived `category`, and
 
 ### Error channels
 
-Strict Zod validation rejects bad types or unknown keys before handlers run (`isError: true`, JSON-RPC `-32602`). Handler errors return `isError: false` with `{ status, hint }`, where `status` is `INDEX_MISSING`, `INDEX_STALE`, `NOT_FOUND`, or `INVALID_INPUT`. Index checks run first; `INDEX_STALE` triggers when the file is unreadable or `index_meta.schema_version != 6`.
+Strict Zod validation rejects bad types or unknown keys before handlers run (`isError: true`, JSON-RPC `-32602`). Handler errors return `isError: false` with `{ status, hint }`, where `status` is `INDEX_MISSING`, `INDEX_STALE`, `NOT_FOUND`, or `INVALID_INPUT`. Index checks run first; `INDEX_STALE` triggers when the file is unreadable or `index_meta.schema_version != 7`.
 
 ## Indexing and security invariants
 

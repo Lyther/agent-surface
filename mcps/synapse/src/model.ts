@@ -39,13 +39,7 @@ CREATE TABLE IF NOT EXISTS locks (
 );
 CREATE INDEX IF NOT EXISTS idx_locks_expiry ON locks(expires_at);
 DROP TABLE IF EXISTS operations;
-CREATE TABLE IF NOT EXISTS hook_cursors (
-  receiver TEXT PRIMARY KEY,
-  project_after INTEGER NOT NULL,
-  global_after INTEGER NOT NULL,
-  own_ids TEXT NOT NULL DEFAULT '[]',
-  updated_at INTEGER NOT NULL
-);
+CREATE TABLE IF NOT EXISTS hook_seen (receiver TEXT PRIMARY KEY, last_id INTEGER NOT NULL);
 `;
 
 export interface MemoryRow {

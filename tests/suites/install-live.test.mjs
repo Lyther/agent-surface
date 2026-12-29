@@ -3,12 +3,12 @@ import * as TOML from "@decimalturn/toml-patch";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ownTempRoot, run, status, useDisposableHome } from "../lib/helpers.mjs";
+import { ownTempRoot, run, useDisposableHome } from "../lib/helpers.mjs";
 
 const ownTmp = ownTempRoot("install-live");
 const RULES = ["code", "core", "git", "hitl", "repository", "task", "test", "tool"];
 
-// Live installs here wire credentialed MCP servers, which write the shared env launcher into HOME.
+// Wrapped MCP commands write their shared launcher into HOME.
 const disposableHome = useDisposableHome();
 
 // Table-driven live install smoke: each installable target must write a manifest

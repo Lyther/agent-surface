@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Synapse host acceptance: a host's real hook loader hands a headless session a
-// record another agent wrote while it worked, once.
+// Synapse host acceptance: a host's real hook loader hands a headless session a record another agent
+// wrote while it worked, once, and tells it about one that came after its last tool call.
 //
-// Per host: a temp git project with synapse-hook registered at project scope (the entry the installer
+// Per host: a temp git project with synapse-hook registered at project scope (the entries the installer
 // writes, pointing at a wrapper that runs this build's hook over a temp SYNAPSE_DB_DIR), and agent B, a
-// headless session without the Synapse MCP server. Writer A, this build's server over stdio, creates the
-// project DB, waits until B's first hook run has created B's cursor, then writes SYN-<random> while B
-// sleeps. PASS: B's answer holds the marker, B's cursor is at or past it, and one more hook run for B
-// prints nothing. A host that cannot run here is BLOCKED, with the reason.
+// headless session without the Synapse MCP server. Writer A, this build's server over stdio, waits until
+// B's first hook run has set B's position, then writes the project's first record, SYN-<random>, while B
+// sleeps. Once B has it, A writes a second record while B answers. PASS: B's last message holds the marker
+// and the notice of the second record, B's position is at or past both, and one more hook run for B prints
+// nothing. A host that cannot run here is BLOCKED, with the reason.
 //
 // Usage, after `npm run build` in mcps/synapse:
 //   node mcps/synapse/scripts/host-acceptance.mjs [claude[=model]] [codex[=model]] [droid[=model]]
@@ -16,20 +17,20 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { whichSync } from "../../../src/compiler/provision.mjs";
-import { mergeSynapseHook, synapseHookRoute } from "../../../src/compiler/synapse-hook.mjs";
+import { whichSync } from "../../../src/compiler/prerequisites.mjs";
+import { mergeSynapseHook, synapseHookFiles } from "../../../src/compiler/synapse-hook.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_JS = path.join(here, "..", "dist", "src", "server.js");
 const HOOK_JS = path.join(here, "..", "dist", "src", "hook.js");
 // Covers a cold host start and the model's first turn before its first tool call.
-const FIRST_HOOK_WAIT_MS = 300_000;
+const HOOK_WAIT_MS = 300_000;
 const HOST_TIMEOUT_MS = 600_000;
 const POLL_MS = 200;
 
@@ -37,8 +38,8 @@ const PROMPT = [
   "This is a test of tool hooks. Do exactly these steps in order, one tool call per step, and run nothing else:",
   "1. Run the shell command: echo start",
   "2. Run the shell command: sleep 8",
-  "3. Run the shell command: echo done",
-  "Then reply with every line of text you received after a tool call that begins with \"[project #\", verbatim, one per line, or NONE if there were none.",
+  "Then reply with every line of text you received that begins with \"[project #\" or \"Synapse:\", verbatim, one per line, or NONE if there were none.",
+  "If you are told about new Synapse records after that, do not look them up: give the same reply again with the new line added.",
 ].join("\n");
 
 const lastLine = (text, pick) => text.split("\n").filter(Boolean).map((line) => {
@@ -95,8 +96,8 @@ async function startWriter(dbDir, project) {
   const client = new Client({ name: "host-acceptance", version: "0.0.1" });
   await client.connect(transport);
   return {
-    async remember(content) {
-      const result = await client.callTool({ name: "memory_remember", arguments: { content } });
+    async remember(content, global = false) {
+      const result = await client.callTool({ name: "memory_remember", arguments: { content, global } });
       const text = result.content?.[0]?.text ?? "";
       if (result.isError) throw new Error(`memory_remember failed: ${text}`);
       return JSON.parse(text).id;
@@ -121,14 +122,14 @@ function startHost(host, run) {
   return { done, exited: () => exited };
 }
 
-async function waitForReceiver(db, b) {
-  const deadline = Date.now() + FIRST_HOOK_WAIT_MS;
+/** Poll until `reached()` holds; false when B exits or the time is up first. */
+async function waitUntil(b, reached) {
+  const deadline = Date.now() + HOOK_WAIT_MS;
   while (Date.now() < deadline && !b.exited()) {
-    const row = db.prepare("SELECT receiver FROM hook_cursors ORDER BY updated_at LIMIT 1").get();
-    if (row) return row.receiver;
+    if (reached()) return true;
     await delay(POLL_MS);
   }
-  return null;
+  return false;
 }
 
 async function runHost(name, model) {
@@ -145,9 +146,9 @@ async function runHost(name, model) {
   const wrapper = path.join(dir, "synapse-hook");
   writeFileSync(wrapper, `#!/bin/sh\nSYNAPSE_DB_DIR=${shellQuote(dbDir)} exec ${shellQuote(process.execPath)} ${shellQuote(HOOK_JS)}\n`);
   chmodSync(wrapper, 0o755);
-  const route = await synapseHookRoute(host.target, project);
-  mkdirSync(path.dirname(path.join(project, route.relativeOutput)), { recursive: true });
-  writeFileSync(path.join(project, route.relativeOutput), mergeSynapseHook(null, route.eventPath, { launcher: wrapper, command: wrapper }, true, route.relativeOutput));
+  const [hookFile] = await synapseHookFiles(host.target, project);
+  mkdirSync(path.dirname(path.join(project, hookFile.relativeOutput)), { recursive: true });
+  writeFileSync(path.join(project, hookFile.relativeOutput), mergeSynapseHook(null, hookFile.hooksPath, { launcher: wrapper, command: wrapper }, true, hookFile.relativeOutput));
   const run = { project, trustKey: realpathSync(project), model, emptyMcpConfig: path.join(dir, "no-mcp.json"), promptFile: path.join(dir, "prompt.txt") };
   writeFileSync(run.emptyMcpConfig, "{\"mcpServers\":{}}\n");
   writeFileSync(run.promptFile, `${PROMPT}\n`);
@@ -157,35 +158,40 @@ async function runHost(name, model) {
   let db;
   let passed = false;
   try {
-    // A project file must exist before B's first hook run, or the hook stays silent for good.
-    await writer.remember("host acceptance seed");
-    const file = readdirSync(dbDir).find((entry) => entry.endsWith(".sqlite") && entry !== "global.sqlite");
-    db = new DatabaseSync(path.join(dbDir, file));
+    // Creates the global file, which will hold B's position.
+    await writer.remember("host acceptance seed", true);
+    db = new DatabaseSync(path.join(dbDir, "global.sqlite"));
     db.exec("PRAGMA busy_timeout=5000");
+    const seen = () => db.prepare("SELECT receiver, last_id FROM hook_seen").get();
     const b = startHost(host, run);
-    const receiver = await waitForReceiver(db, b);
-    if (receiver === null) {
+    if (!await waitUntil(b, seen)) {
       const result = await b.done;
-      return fail("B's first hook run never set its baseline", `\n${result.stderr.slice(-1500)}`);
+      return fail("B's first hook run never set its position", `\n${result.stderr.slice(-1500)}`);
     }
     const marker = `SYN-${randomBytes(6).toString("hex")}`;
     const markerId = await writer.remember(`acceptance marker ${marker}`);
+    const lastId = await waitUntil(b, () => seen().last_id >= markerId)
+      ? await writer.remember("stored while B writes its answer")
+      : markerId;
     const result = await b.done;
     let answer = "";
     try { answer = host.answer(result.stdout); } catch { /* reported below */ }
     if (!answer.includes(marker)) {
       return fail(`B's answer lacks ${marker} (exit ${result.code ?? result.signal})`, `\nanswer: ${answer.slice(0, 600)}\nstderr: ${result.stderr.slice(-1500)}`);
     }
-    const cursor = db.prepare("SELECT project_after AS p FROM hook_cursors WHERE receiver=?").get(receiver)?.p ?? 0;
-    if (cursor < markerId) return fail(`B's cursor ${cursor} is short of the marker #${markerId}`);
-    const [sessionId, agentId] = receiver.split(":");
+    if (!answer.includes("Synapse: 1 new record from other agents")) {
+      return fail(`B's last message lacks the notice of #${lastId}`, `\nanswer: ${answer.slice(0, 600)}\nstderr: ${result.stderr.slice(-1500)}`);
+    }
+    const { receiver, last_id: position } = seen();
+    if (position < lastId) return fail(`B's position ${position} is short of #${lastId}`);
+    const [sessionId, agentId] = receiver.slice(receiver.indexOf("/") + 1).split(":");
     const rerun = spawnSync(wrapper, {
       input: JSON.stringify({ session_id: sessionId, ...(agentId ? { agent_id: agentId } : {}), cwd: project, hook_event_name: "PostToolUse", tool_name: "Bash" }),
       encoding: "utf8",
     });
     if (rerun.status !== 0 || rerun.stdout !== "") return fail(`a further hook run for B printed ${JSON.stringify(rerun.stdout)} (exit ${rerun.status})`);
     passed = true;
-    return { name, status: "PASS", detail: `${marker} (#${markerId}) delivered once; cursor ${cursor}` };
+    return { name, status: "PASS", detail: `${marker} (#${markerId}) delivered once after a tool call, #${lastId} announced before the stop` };
   } finally {
     db?.close();
     await writer.close();

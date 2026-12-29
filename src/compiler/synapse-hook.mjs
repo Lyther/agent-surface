@@ -1,7 +1,7 @@
-// The Synapse PostToolUse hook entry for the three hosts whose hooks can add context to the model:
-// Claude Code, Codex and Droid (mcps/synapse/README.md). The install adds the entry
-// wherever it wires the synapse MCP server for those targets and removes it wherever it prunes that
-// server. One JSON merge keeps every other key and hook; this module handles no other kind of hook.
+// The Synapse hook entries for the three hosts whose hooks can add context to the model: Claude Code,
+// Codex and Droid (mcps/synapse/README.md). The install adds the entries wherever it wires the synapse
+// MCP server for those targets and removes them wherever it prunes that server. One JSON merge keeps
+// every other key and hook; this module handles no other kind of hook.
 import * as TOML from "@decimalturn/toml-patch";
 import { readFile } from "node:fs/promises";
 import os from "node:os";
@@ -9,8 +9,8 @@ import path from "node:path";
 import { parseJsonc, removeJsoncValue, setJsoncPath } from "./jsonc.mjs";
 import { shimFileName } from "./mcp-shims.mjs";
 
-const SYNAPSE_HOOK_TARGETS =new Set(["claude-code", "codex", "droid"]);
-const EVENT = "PostToolUse";
+// After every tool call, and before the agent stops.
+const SYNAPSE_HOOK_EVENTS = ["PostToolUse", "Stop"];
 // The variables that choose the store and project; the hook must see the values the server sees.
 export const SYNAPSE_ROUTING_ENV = ["SYNAPSE_DB_DIR", "SYNAPSE_PROJECT", "SYNAPSE_NAMESPACE"];
 
@@ -28,7 +28,7 @@ function shellWord(value) {
 }
 
 /**
- * The command a host runs after each tool: the launcher, after the routing variables the synapse MCP
+ * The command a host runs for each event: the launcher, after the routing variables the synapse MCP
  * entry sets, so hook and server open the same store. An empty value stays: it overrides the host's own
  * value for the server, so it must for the hook. Hosts start hooks through their shell, and a Windows
  * command cannot prefix variables portably, so there the hook reads the host's environment.
@@ -50,23 +50,22 @@ async function readText(file) {
 }
 
 /**
- * The file a target reads PostToolUse hooks from, relative to the install root, and the JSON path of
- * the event's list in it. Droid reads `.factory/hooks.json` when that file exists and the `hooks` key
- * of `.factory/settings.json` otherwise, so creating hooks.json would hide hooks a user keeps in
- * settings.json.
+ * The files a target reads hooks from: each one's path relative to the install root, the JSON path in it
+ * of the object that maps an event to its hooks, and its text, null while it is absent. Droid reads two:
+ * an event the first defines, even as an empty list, replaces the same event in the second. There
+ * hooks/hooks.json stands in for a missing hooks.json, and creating that one would hide it.
  */
-export async function synapseHookRoute(target, installRoot) {
-  if (target === "claude-code") return { relativeOutput: path.join(".claude", "settings.json"), eventPath: ["hooks", EVENT] };
-  if (target === "codex") return { relativeOutput: path.join(".codex", "hooks.json"), eventPath: ["hooks", EVENT] };
-  if (target !== "droid") return null;
-  const hooksFile = path.join(".factory", "hooks.json");
-  const settingsFile = path.join(".factory", "settings.json");
-  if ((await readText(path.join(installRoot, hooksFile))) !== null) return { relativeOutput: hooksFile, eventPath: [EVENT] };
-  const settings = await readText(path.join(installRoot, settingsFile));
-  const settingsHooks = settings === null ? undefined : parseJsonc(settings, settingsFile)?.hooks;
-  return settingsHooks === undefined
-    ? { relativeOutput: hooksFile, eventPath: [EVENT] }
-    : { relativeOutput: settingsFile, eventPath: ["hooks", EVENT] };
+export async function synapseHookFiles(target, installRoot) {
+  const file = async (relativeOutput, hooksPath) => ({ relativeOutput, hooksPath, text: await readText(path.join(installRoot, relativeOutput)) });
+  if (target === "claude-code") return [await file(path.join(".claude", "settings.json"), ["hooks"])];
+  if (target === "codex") return [await file(path.join(".codex", "hooks.json"), ["hooks"])];
+  if (target !== "droid") return [];
+  const hooks = await file(path.join(".factory", "hooks.json"), []);
+  const olderHooks = await file(path.join(".factory", "hooks", "hooks.json"), []);
+  return [
+    hooks.text === null && olderHooks.text !== null ? olderHooks : hooks,
+    await file(path.join(".factory", "settings.json"), ["hooks"]),
+  ];
 }
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -76,19 +75,23 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const ROUTING_PREFIX = new RegExp(`^(?:(?:${SYNAPSE_ROUTING_ENV.join("|")})=(?:'(?:[^']|'\\\\'')*'|[^\\s'"]*) )*`);
 const runsLauncher = (hook, launcher) => isObject(hook) && typeof hook.command === "string"
   && [shellWord(launcher), launcher].includes(hook.command.replace(ROUTING_PREFIX, ""));
-const holdsLauncher = (groups, launcher) =>
-  Array.isArray(groups) && groups.some((group) => Array.isArray(group?.hooks) && group.hooks.some((hook) => runsLauncher(hook, launcher)));
 
 /**
- * Add (`enabled`) or remove the entry that runs `hook.launcher` after every tool. Matching is by
+ * Add (`enabled`) or remove, for each event, the entry that runs `hook.launcher`. Matching is by
  * launcher: a rerun changes nothing, an entry whose command differs only takes the new `hook.command`,
  * and a user's own matcher or timeout on that entry survives. Only that entry is inserted, updated or
  * deleted, so the user's entries keep their content and comments; removal keeps their bytes, while
  * an insertion re-indents an entry that shares its line. Returns the new text; a file whose hook keys
  * hold the wrong types is refused, never rewritten.
  */
-export function mergeSynapseHook(text, eventPath, { launcher, command }, enabled, label, previousLaunchers = []) {
-  const source = text ?? "{}";
+export function mergeSynapseHook(text, hooksPath, hook, enabled, label, previousLaunchers = []) {
+  return SYNAPSE_HOOK_EVENTS.reduce(
+    (source, event) => mergeEvent(source, [...hooksPath, event], hook, enabled, label, previousLaunchers),
+    text ?? "{}",
+  );
+}
+
+function mergeEvent(source, eventPath, { launcher, command }, enabled, label, previousLaunchers) {
   const root = parseJsonc(source, label);
   if (!isObject(root)) throw new Error(`${label}: the root must be an object`);
   let parent = root;
@@ -97,7 +100,7 @@ export function mergeSynapseHook(text, eventPath, { launcher, command }, enabled
     if (parent === undefined) break;
     if (!isObject(parent)) throw new Error(`${label}: ${key} must be an object`);
   }
-  const groups = parent?.[EVENT];
+  const groups = parent?.[eventPath.at(-1)];
   if (groups !== undefined && !Array.isArray(groups)) throw new Error(`${label}: ${eventPath.join(".")} must be an array`);
   const launchers = [...new Set([launcher, ...previousLaunchers].filter((value) => typeof value === "string" && value.length > 0))];
   const isManaged = (hook) => launchers.some((item) => runsLauncher(hook, item));
@@ -222,32 +225,66 @@ function legacySynapseHookLaunchers(configMerges, previousConfigEntries) {
 }
 
 /**
- * The hook change one target's install plan makes, or null when the plan leaves Synapse alone: the
- * entry follows the synapse MCP server, added where a config merge wires it and removed where one
- * prunes it.
+ * The hook edits one target's install plan makes, one for each file that gains, keeps or loses an entry,
+ * or null when the plan leaves Synapse alone: the entries follow the synapse MCP server, added where a
+ * config merge wires it and removed where one prunes it.
  */
 export async function planSynapseHook({ target, installRoot, configMerges, home = os.homedir(), previousLaunchers = [], previousConfigEntries = [] }) {
-  if (!SYNAPSE_HOOK_TARGETS.has(target)) return null;
   const wiring = configMerges.find((merge) => (merge.entries ?? merge.mcpEntries ?? []).some(([id]) => id === "synapse"));
   const prunes = configMerges.some((merge) => (merge.removeMcpServers ?? []).includes("synapse"));
   if (!wiring && !prunes) return null;
-  const route = await synapseHookRoute(target, installRoot);
-  const output = path.join(installRoot, route.relativeOutput);
-  const prior = configMerges.find((merge) => merge.output === output);
-  if (prior?.action === "blocked") return null;
+  const hookFiles = await synapseHookFiles(target, installRoot);
+  if (hookFiles.length === 0) return null;
   const hook = { launcher: synapseHookLauncher(home), command: synapseHookCommand(home, wiring ? mergedSynapseEnv(wiring) : {}) };
-  const current = typeof prior?.content === "string" ? prior.content : await readText(output);
-  const wires = wiring !== undefined;
-  const legacyLaunchers = legacySynapseHookLaunchers(configMerges, previousConfigEntries);
-  const priorLaunchers = [...previousLaunchers, ...legacyLaunchers];
-  const content = mergeSynapseHook(current, route.eventPath, hook, wires, route.relativeOutput, priorLaunchers);
-  return {
-    output,
-    relativeOutput: route.relativeOutput,
-    launcher: hook.launcher,
-    retiredLaunchers: wires ? legacyLaunchers.filter((candidate) => candidate !== hook.launcher) : legacyLaunchers,
-    change: wires ? "add" : "remove",
-    action: content === (current ?? "{}") ? "skip" : "write",
-    content: content.endsWith("\n") ? content : `${content}\n`,
-  };
+  const priorLaunchers = [...previousLaunchers, ...legacySynapseHookLaunchers(configMerges, previousConfigEntries)];
+  const files = [];
+  for (const { relativeOutput, hooksPath, text } of hookFiles) {
+    const output = path.join(installRoot, relativeOutput);
+    // Where a config merge changes the same file, the hook builds on its content.
+    const prior = configMerges.find((merge) => merge.output === output);
+    if (prior?.action === "blocked") return null;
+    const current = typeof prior?.content === "string" ? prior.content : text;
+    const hooksIn = (source) => hooksPath.reduce((value, key) => value?.[key], parseJsonc(source, relativeOutput));
+    files.push({
+      output,
+      relativeOutput,
+      hooksPath,
+      current: current ?? "{}",
+      content: current ?? "{}",
+      hooks: current === null ? undefined : hooksIn(current),
+      usersHooks: current === null ? undefined : hooksIn(mergeSynapseHook(current, hooksPath, hook, false, relativeOutput, priorLaunchers)),
+      added: [],
+      removed: [],
+    });
+  }
+  for (const event of SYNAPSE_HOOK_EVENTS) {
+    const chosen = wiring ? fileForEntry(files, event) : undefined;
+    for (const file of files) {
+      const content = mergeEvent(file.content, [...file.hooksPath, event], hook, file === chosen, file.relativeOutput, priorLaunchers);
+      if (file === chosen) file.added.push(event);
+      else if (content !== file.content) file.removed.push(event);
+      file.content = content;
+    }
+  }
+  return files
+    .filter(({ added, removed }) => added.length + removed.length > 0)
+    .map(({ output, relativeOutput, current, content, added, removed }) => ({
+      output,
+      relativeOutput,
+      launcher: hook.launcher,
+      added,
+      removed,
+      action: content === current ? "skip" : "write",
+      content: content.endsWith("\n") ? content : `${content}\n`,
+    }));
+}
+
+// The entry joins the user's hooks for the event in the file they take effect from, and so replaces none;
+// an event they have no hook for goes to the first file in use.
+function fileForEntry(files, event) {
+  const [first, ...replaced] = files.filter(({ usersHooks }) => usersHooks?.[event] !== undefined);
+  // An empty list in hooks.json clears the event's hooks in settings.json, and stays empty: an entry alone in
+  // it would look like one that hides them, and the next install would bring them back.
+  if (first?.usersHooks[event].length === 0 && replaced.some(({ usersHooks }) => usersHooks[event].length > 0)) return undefined;
+  return first ?? files.find(({ hooks }) => hooks !== undefined) ?? files[0];
 }

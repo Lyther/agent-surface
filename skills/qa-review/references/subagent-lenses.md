@@ -28,7 +28,7 @@ Use these cold-start briefs in **Multi-Lens** and **Full Audit** reviews so disc
 - **Adversarial Test Check (`rules/test.md`)**: Inspect test diffs specifically for sabotage: weakened assertions (`assertTrue` replacing exact value checks), deleted negative/error cases, newly added `skip`/`ignore`/`xfail`, production `"test_mode"` bypass branches, or tautological mocks that only test the mock itself.
 - Return:
   - `deliverables`: list of `{item, status: VERIFIED|PARTIAL|MISSING, code_anchor, test_anchor, gap}`
-  - `contract_or_test_findings`: candidate defects with `{file, line, claim, trigger, impact}`
+  - `contract_or_test_findings`: candidate defects with `{file, line, claim, trigger, who, impact}`
 
 ---
 
@@ -41,7 +41,7 @@ Use these cold-start briefs in **Multi-Lens** and **Full Audit** reviews so disc
 - Read every assigned file in full (do not rely on keyword `grep` alone). When a function crosses module boundaries, inspect its direct callers/callees outside your shard to check contract alignment.
 - Apply `references/domain-heuristics.md`. Focus on cross-block/cross-file state invariants, partial-failure cleanup, sibling call sites missed by a patch, race/lifetime windows, and untrusted input reaching sensitive sinks.
 - Formulate every issue as a **falsifiable hypothesis** rather than a vague warning:
-  - `id`, `file:line`, `entrypoint` (best known caller/route), `trace` (step-by-step path), `trigger` (specific input/interleaving), `broken_invariant`.
+  - `id`, `file:line`, `entrypoint` (best known caller/route), `trace` (step-by-step path), `trigger` (specific input/interleaving), `who` (the ordinary user, workload, or realistic attacker that hits it), `broken_invariant`.
 - If clean, return an empty `hypotheses` list—do not invent style complaints to fill space.
 - **Mandatory Coverage Receipt**: Return `inspected_files: [{path, lines_read, total_lines}]` covering every file assigned to your shard.
 
@@ -76,12 +76,12 @@ Your mission is to test each candidate finding against the actual codebase and f
 1. **Reachability**: Trace backward from `file:line` to the reviewed component's supported consumer surface. Documented library/package exports intended for consumers, SDK methods, and registered callbacks/plugins count as live entrypoints even without a colocated application or server binary; evaluate package-private or test-only helpers through their actual callers. Mark `DISPROVED (Unreachable)` only when the path is dead code, gated off, or strictly internal/test-only with all live callers guarded. State unverified downstream deployment amplification conditionally rather than using it to erase a proven violation of the component's own contract.
 2. **Upstream Guards & Types**: Check every caller, parser, middleware, type invariant, and DB/schema constraint along the path. Is the "failing input" already rejected or normalized upstream? -> `DISPROVED (Guarded at {file}:{line})`.
 3. **Trust Boundary Reality**: For security claims, verify who controls the source. If exploiting it requires local code execution, operator config file tampering, or compile-time constants, no trust boundary was crossed -> `DISPROVED` or `DOWNGRADE (No Trust Boundary Crossing)`.
-4. **Actual Consequence**: Trace forward past `file:line`. Does downstream handling or idempotency render the state harmless, or is the impact purely cosmetic/theoretical? -> `DISPROVED` or `DOWNGRADE`.
+4. **Actual Consequence**: Trace forward past `file:line`. Does downstream handling or idempotency render the state harmless, or is the impact purely cosmetic/theoretical? -> `DISPROVED` or `DOWNGRADE`. When only a constructed input reaches it and nobody does in ordinary use -> `DOWNGRADE`.
 5. **Executable Probe**: If shell access exists and a fast, safe, read-only command or existing unit test settles the disputed behavior, execute it and cite its observed output.
 
 Return each item classified strictly consistent with your trace and probe evidence:
 
-- `CONFIRMED_BLOCKER`: All 3 proof elements verified (`entrypoint`, `trigger`, `violated contract`).
+- `CONFIRMED_BLOCKER`: All 4 proof elements verified (`entrypoint`, `trigger`, `violated contract`, `who`).
 - `DOWNGRADED_SHOULD_FIX`: Real defect/smell or missing operational guard, but no reachable contract/security breach on valid paths.
-- `DOWNGRADED_NIT` or `UNVERIFIED_EXTERNAL`: Minor hygiene or depends on unobservable production infra state.
+- `DOWNGRADED_NIT` or `UNVERIFIED_EXTERNAL`: Minor hygiene, a defect nobody hits in ordinary use, or one that depends on unobservable production infra state.
 - `DISPROVED`: Emit **only** when concrete `file:line` or probe counter-evidence breaks reachability, trigger validity, trust-boundary crossing, or the claimed invariant violation. Never emit `DISPROVED` when the trace confirms a broken contract.

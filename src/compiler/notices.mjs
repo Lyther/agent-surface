@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { parseSimpleFrontmatter } from "./commands.mjs";
 import { claudeRulesDocument } from "./roots.mjs";
 
 const SHARED_SKILL_ROOT_NOTICE = {
@@ -159,10 +158,8 @@ function isSharedSkillFile(relativeOutput) {
 
 function disablesModelInvocation(content) {
   if (typeof content !== "string") return false;
-  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content);
-  if (!frontmatter) return false;
-  const ignoredLineErrors = [];
-  return parseSimpleFrontmatter(frontmatter[1], ignoredLineErrors)["disable-model-invocation"] === true;
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content)?.[1] ?? "";
+  return /^disable-model-invocation:\s*true\s*$/m.test(frontmatter);
 }
 
 // Local calendar date, so the before/after wording flips on the operator's own date.

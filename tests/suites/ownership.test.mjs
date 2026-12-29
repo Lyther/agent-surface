@@ -4,24 +4,23 @@
 // job runs the platform suites instead.
 //
 // SUBSTITUTE_JUSTIFICATION
-// - substitute: a scratch HOME and XDG_CONFIG_HOME for every install, with the operator's real
-//   first-party MCP binaries linked into its ~/.local/bin
+// - substitute: a scratch HOME and XDG_CONFIG_HOME for every install, holding first-party MCP launchers
+//   that an install finds and wires but never runs
 // - replaces: the operator's real home directory
 // - necessity: installs materialize launchers and read config under HOME; the operator's home must
 //   stay untouched and the result must not depend on its contents
-// - real-option: the real CLI, planner, filesystem and MCP binaries run unchanged; only the home
-//   location differs
+// - real-option: the real CLI, planner and filesystem run unchanged; only the home differs
 // - proof-limit: proves ownership inside install roots, not anything about the operator's own profile
 // - real-proof: a read-only `install --target all --scope user --dry-run` against the real HOME
 //   plans no unowned destination and no unreadable manifest
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
-import { status } from "../lib/helpers.mjs";
+import { root, status, writeFirstPartyLaunchers } from "../lib/helpers.mjs";
 
 if (process.platform === "win32") {
   console.log("ownership: skipped on Windows (POSIX suite)");
@@ -31,24 +30,11 @@ if (process.platform === "win32") {
 const scratch = mkdtempSync(path.join(os.tmpdir(), "agent-surface-ownership-"));
 const home = path.join(scratch, "home");
 mkdirSync(home);
+writeFirstPartyLaunchers(home);
 const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
 delete env.GRIMOIRE_DIR;
 delete env.SYNAPSE_DB_DIR;
 
-// These installs wire the first-party MCP servers, whose binaries `npm run install:mcps` links into
-// ~/.local/bin (CI runs it before the suite). Link those real binaries into the scratch HOME so the
-// prerequisite check finds them; nothing stands in for them.
-const operatorBin = path.join(os.homedir(), ".local", "bin");
-mkdirSync(path.join(home, ".local", "bin"), { recursive: true });
-for (const name of ["grimoire-server", "synapse-bridge", "synapse-hook"]) {
-  assert.ok(existsSync(path.join(operatorBin, name)), `${name} is missing; run npm run install:mcps first`);
-  symlinkSync(path.join(operatorBin, name), path.join(home, ".local", "bin", name));
-}
-const operatorGrimoireDir = process.env.GRIMOIRE_DIR ?? path.join(os.homedir(), ".grimoire");
-const operatorGrimoireIndex = path.resolve(operatorGrimoireDir, "index.sqlite");
-assert.ok(existsSync(operatorGrimoireIndex), "grimoire index is missing; run npm run install:mcps first");
-mkdirSync(path.join(home, ".grimoire"), { recursive: true });
-symlinkSync(operatorGrimoireIndex, path.join(home, ".grimoire", "index.sqlite"));
 const devFeature = path.join(".agents", "skills", "dev-feature", "SKILL.md");
 
 function install(args, extraEnv = {}) {
@@ -120,8 +106,8 @@ function escapeRegExp(text) {
 }
 
 try {
-  // Unowned destination: an existing file nobody claims blocks the whole plan, differing or identical,
-  // with nothing written and nothing adopted into a manifest.
+  // Unowned destination: an existing file nobody claims blocks the whole plan with nothing written,
+  // unless it already holds the planned bytes; then it is taken over.
   {
     const dest = path.join(scratch, "unowned-differing");
     mkdirSync(dest, { recursive: true });
@@ -138,11 +124,9 @@ try {
     const dest = path.join(scratch, "unowned-identical");
     mkdirSync(dest, { recursive: true });
     writeFileSync(path.join(dest, "AGENTS.md"), read(rulesReference, "AGENTS.md"));
-    const before = snapshot(dest);
     const live = project(dest, "zed", ["--category", "rules"]);
-    assert.equal(live.code, 1, live.out);
-    assert.match(live.out, /UNOWNED_DESTINATION: AGENTS\.md /);
-    assert.deepEqual(snapshot(dest), before, "an identical unowned file is not adopted");
+    assert.equal(live.code, 0, live.out);
+    assert.ok(claims(dest, "zed", "AGENTS.md"));
   }
 
   // Differing bytes with another owner's claim: regenerated, because another target's
@@ -188,13 +172,13 @@ try {
 
   // Shared config routes: Claude Code and Copilot share a project's .mcp.json. One owner's reset
   // keeps a server the other still records there, in either order, the last owner's reset deletes it,
-  // and a joint reset by both deletes it in that run. fenjing is an opt-in server with no prerequisites.
+  // and a joint reset by both deletes it in that run. Playwright uses the Node and npx already present for this suite.
   {
     const dest = path.join(scratch, "shared-config-ids");
     const servers = () => Object.keys(JSON.parse(read(dest, ".mcp.json")).mcpServers);
     const records = (target) => manifest(dest, target)?.config_entries.find((entry) => entry.path === ".mcp.json")?.ids ?? [];
     const optIn = (target) => {
-      const result = project(dest, target, ["--category", "mcps", "--service", "fenjing"]);
+      const result = project(dest, target, ["--category", "mcps", "--service", "playwright"]);
       assert.equal(result.code, 0, result.out);
     };
     for (const [first, last] of [["claude-code", "copilot"], ["copilot", "claude-code"]]) {
@@ -203,13 +187,13 @@ try {
       optIn(last);
       const reset = project(dest, first);
       assert.equal(reset.code, 0, reset.out);
-      assert.match(reset.out, new RegExp(`^ {2}\\.mcp\\.json MCP kept for other owners: fenjing \\(claimed by ${last}\\)$`, "m"));
-      assert.ok(servers().includes("fenjing"), `${first}'s reset keeps the server ${last} still records`);
-      assert.ok(!records(first).includes("fenjing") && records(last).includes("fenjing"), `${first} drops only its own record`);
+      assert.match(reset.out, new RegExp(`^ {2}\\.mcp\\.json MCP kept for other owners: playwright \\(claimed by ${last}\\)$`, "m"));
+      assert.ok(servers().includes("playwright"), `${first}'s reset keeps the server ${last} still records`);
+      assert.ok(!records(first).includes("playwright") && records(last).includes("playwright"), `${first} drops only its own record`);
       const release = project(dest, last);
       assert.equal(release.code, 0, release.out);
-      assert.match(release.out, /^ {2}\.mcp\.json MCP -= fenjing$/m);
-      assert.ok(!servers().includes("fenjing"), `${last}'s reset, the last owner's, deletes the server`);
+      assert.match(release.out, /^ {2}\.mcp\.json MCP -= playwright$/m);
+      assert.ok(!servers().includes("playwright"), `${last}'s reset, the last owner's, deletes the server`);
       assert.deepEqual(servers().sort(), ["grimoire", "synapse"]);
     }
     rmSync(dest, { recursive: true, force: true });
@@ -217,7 +201,7 @@ try {
     optIn("copilot");
     const joint = install(["--target", "claude-code,copilot", "--scope", "project", "--dest", dest]);
     assert.equal(joint.code, 0, joint.out);
-    assert.ok(!servers().includes("fenjing"), "two participants that both stop recording a server both delete it");
+    assert.ok(!servers().includes("playwright"), "two participants that both stop recording a server both delete it");
   }
 
   // Every path several targets share renders identical bytes for one selection, so a joint plan
@@ -264,10 +248,10 @@ try {
     const claimed = project(dest, "zed", ["--category", "rules", "--dry-run"]);
     assert.equal(claimed.code, 0, claimed.out);
 
-    writeFileSync(path.join(agentSurface, "broken-manifest.json"), "{");
+    writeFileSync(path.join(agentSurface, "former-host-manifest.json"), "{");
     const broken = project(dest, "zed", ["--category", "rules", "--dry-run"]);
     assert.equal(broken.code, 1, broken.out);
-    assert.match(broken.out, /^install blocked: .*: MANIFEST_UNREADABLE: \.agent-surface[\\/]broken-manifest\.json is not valid JSON; /m);
+    assert.match(broken.out, /^install blocked: .*: MANIFEST_UNREADABLE: \.agent-surface[\\/]former-host-manifest\.json is not valid JSON; /m);
     assert.doesNotMatch(broken.out, /UNOWNED_DESTINATION/, "an incomplete claim set reports no unowned files");
   }
 
@@ -488,38 +472,27 @@ try {
     console.log("ownership: xdg-user-dir is not installed — skipping the Cline relocation case");
   }
 
-  // Pending manifests: every participant's pending manifest lands before the run's first mutation and
-  // keeps an interrupted run's paths claimed, so rerunning the same selection finishes without
-  // deleting anything by hand.
-  // SUBSTITUTE_JUSTIFICATION
-  // - substitute: a read-only install root whose pre-created subdirectories stay writable, so the
-  //   skill writes land and the root-level AGENTS.md write, planned last, fails
-  // - replaces: a real mid-apply I/O failure such as a full disk or a crash
-  // - necessity: the late-failure path needs an I/O error after some writes have landed, deterministically
-  // - real-option: the real planner, apply loop and filesystem run unchanged; only a directory mode is set
-  // - proof-limit: proves recovery from one failed write, not from a process crash between two writes
-  // - real-proof: the rerun below goes through the unmodified CLI against the same root
-  if (process.getuid?.() !== 0) {
+  // An install that stops partway leaves whole files that no manifest claims yet, so running it again
+  // takes them over and finishes. The interruption is a file-size limit, which fails a write in the
+  // middle as a full disk does.
+  {
     const dest = path.join(scratch, "interrupted");
-    const opsDocs = path.join(".agents", "skills", "ops-docs", "SKILL.md");
-    mkdirSync(path.join(dest, ".agents", "skills"), { recursive: true });
-    mkdirSync(path.join(dest, ".agent-surface"), { recursive: true });
     const joint = ["--target", "droid,zed", "--scope", "project", "--dest", dest];
-    chmodSync(dest, 0o555);
-    const first = install(joint);
-    chmodSync(dest, 0o755);
-    assert.notEqual(first.code, 0, first.out);
-    assert.match(first.out, /^install interrupted: droid: /m);
-    assert.ok(existsSync(path.join(dest, opsDocs)), "earlier writes landed before the failure");
-    assert.ok(claims(dest, "droid", opsDocs) && claims(dest, "droid", "AGENTS.md"), "the pending manifest claims every planned path");
-    assert.ok(claims(dest, "zed", "AGENTS.md"), "a participant not yet applied already has its pending manifest");
+    const cli = path.join(root, "src", "cli.mjs");
+    const first = spawnSync("sh", ["-c", 'ulimit -f 8 && exec "$0" "$@"', process.execPath, cli, "install", ...joint], { env, encoding: "utf8" });
+    assert.equal(first.status, 1, first.stdout);
+    assert.match(first.stdout, /^install interrupted: droid: EFBIG/m);
+    const landed = Object.keys(snapshot(dest)).filter((file) => !file.endsWith(path.sep));
+    assert.ok(landed.length > 0, "some writes landed before the limit");
     const rerun = install(joint);
     assert.equal(rerun.code, 0, rerun.out);
-    assert.ok(existsSync(path.join(dest, "AGENTS.md")), "the rerun finished the install");
+    assert.ok(landed.every((file) => claims(dest, "droid", file)), `the rerun claims what the first run left: ${landed}`);
+    assert.ok(claims(dest, "droid", "AGENTS.md") && claims(dest, "zed", "AGENTS.md"));
   }
 
-  // A manifest entry whose output is not a safe relative path is unusable and claims nothing, so
-  // `generated/../AGENTS.md` cannot make an operator's AGENTS.md look owned.
+  // A manifest entry whose output is not a safe relative path is unusable: `generated/../AGENTS.md`
+  // cannot make an operator's AGENTS.md look owned, and `../outside.md` cannot have a file outside
+  // the root deleted as a stale one.
   {
     const dest = path.join(scratch, "unsafe-claim");
     mkdirSync(path.join(dest, ".agent-surface"), { recursive: true });
@@ -534,10 +507,22 @@ try {
     assert.notEqual(refused.code, 0, refused.out);
     assert.match(refused.out, /UNOWNED_DESTINATION: AGENTS\.md exists/);
     assert.equal(read(dest, "AGENTS.md"), "operator notes\n");
+
+    writeFileSync(path.join(scratch, "outside.md"), "operator notes\n");
+    rmSync(path.join(dest, "AGENTS.md"));
+    writeFileSync(path.join(dest, ".agent-surface", "codex-manifest.json"), `${JSON.stringify({
+      target: "codex",
+      scope: "project",
+      managed: [{ target: "codex", source: "rules/*.mdc", output: "../outside.md" }],
+    })}\n`);
+    const escaping = project(dest, "codex");
+    assert.equal(escaping.code, 1, escaping.out);
+    assert.match(escaping.out, /unsafe stale managed path: \.\.\/outside\.md/);
+    assert.equal(read(scratch, "outside.md"), "operator notes\n");
   }
 
-  // An install root reached through a symbolic link, such as a home directory on another volume, is
-  // followed like the directories above it; a link below the root still refuses the plan untouched.
+  // Symbolic links are followed: an install root on another volume, and the host folders and single
+  // settings files that dotfile managers link below it.
   {
     const real = path.join(scratch, "real-root");
     const linked = path.join(scratch, "linked-root");
@@ -547,26 +532,42 @@ try {
     assert.equal(viaLink.code, 0, viaLink.out);
     assert.ok(existsSync(path.join(real, "AGENTS.md")) && claims(real, "zed", "AGENTS.md"), "writes and the manifest land in the link's target");
 
-    const elsewhere = path.join(scratch, "elsewhere");
-    mkdirSync(elsewhere);
-    const inner = path.join(scratch, "inner-link");
+    const dotfiles = path.join(scratch, "dotfiles");
+    const settings = path.join(dotfiles, "mcp.json");
+    const inner = path.join(scratch, "inner-links");
+    mkdirSync(path.join(dotfiles, "claude"), { recursive: true });
     mkdirSync(inner);
-    symlinkSync(elsewhere, path.join(inner, ".agents"), "dir");
-    const refused = project(inner, "zed");
-    assert.notEqual(refused.code, 0, refused.out);
-    assert.match(refused.out, /traverses symbolic link: .*inner-link\/\.agents/);
-    assert.deepEqual(readdirSync(elsewhere), [], "nothing is written through a link inside the root");
-    assert.deepEqual(readdirSync(inner), [".agents"], "nothing is written beside the link either");
+    writeFileSync(settings, `${JSON.stringify({ mcpServers: { mine: { command: "mine" } } })}\n`);
+    chmodSync(settings, 0o600);
+    symlinkSync(path.join(dotfiles, "claude"), path.join(inner, ".claude"), "dir");
+    symlinkSync(settings, path.join(inner, ".mcp.json"));
+    const throughLinks = project(inner, "claude-code");
+    assert.equal(throughLinks.code, 0, throughLinks.out);
+    assert.ok(existsSync(path.join(dotfiles, "claude", "skills", "ops-docs", "SKILL.md")), "skills land in the linked folder");
+    assert.ok(lstatSync(path.join(inner, ".mcp.json")).isSymbolicLink(), "a linked settings file stays a link");
+    const { mcpServers } = JSON.parse(readFileSync(settings, "utf8"));
+    assert.ok(Object.hasOwn(mcpServers, "mine") && Object.hasOwn(mcpServers, "synapse"), "the merge lands in the file it points to");
+    assert.equal(statSync(settings).mode & 0o777, 0o600, "which keeps its mode");
 
-    const dangling = path.join(scratch, "dangling-root");
-    symlinkSync(path.join(scratch, "gone"), dangling, "dir");
-    const deadRoot = project(dangling, "zed");
-    assert.notEqual(deadRoot.code, 0, deadRoot.out);
-    assert.match(deadRoot.out, /root is a dangling symbolic link: .*dangling-root/);
-    assert.equal(existsSync(path.join(scratch, "gone")), false, "a dangling root is not created through its link");
+    // So does a link to a file that isn't there yet: the file is created where the link points. Without
+    // its folder, as with dotfiles that aren't mounted yet, the install fails and leaves the link alone.
+    const kilo = path.join(inner, "kilo.jsonc");
+    const linkKilo = (file) => {
+      rmSync(kilo, { force: true });
+      symlinkSync(file, kilo);
+      const result = project(inner, "kilo", ["--category", "mcps"]);
+      assert.ok(lstatSync(kilo).isSymbolicLink(), `a link to a missing file stays a link: ${result.out}`);
+      return result;
+    };
+    const created = linkKilo(path.join(dotfiles, "kilo.jsonc"));
+    assert.equal(created.code, 0, created.out);
+    assert.ok(Object.hasOwn(JSON.parse(read(dotfiles, "kilo.jsonc")).mcp, "synapse"), "the merge lands in the new file");
+    const unmounted = linkKilo(path.join(scratch, "not-mounted", "kilo.jsonc"));
+    assert.equal(unmounted.code, 1, unmounted.out);
+    assert.match(unmounted.out, /install interrupted: kilo: ENOENT.*kilo\.jsonc/);
+    assert.ok(!existsSync(path.join(scratch, "not-mounted")), "no folder is made up for it");
 
-    // The case that motivated following the root: HOME itself is a link, and a user-scope install
-    // merges MCP config under it.
+    // HOME itself is a link, and a user-scope install merges MCP config under it.
     const linkedHome = path.join(scratch, "linked-home");
     symlinkSync(home, linkedHome, "dir");
     const userViaLink = status(["install", "--target", "claude-code", "--scope", "user", "--allow-scope-root", "--category", "mcps"], {

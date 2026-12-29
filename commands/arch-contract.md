@@ -64,4 +64,4 @@ Stop on a material unresolved product or compatibility decision instead of guess
 
 ## Report
 
-Report Changed (full paths to the model, schema, interface, dictionary, and architecture artifacts); Applicability (each track `REQUIRED` or `NOT_APPLICABLE`, with evidence); Checks (real schema, migration, contract, type, build, and test commands as `passed`, `failed`, `blocked`, or `not run`); Blockers (unresolved contract decisions, whether a human must act, and the unblock path); and the next command, usually `arch-diagram`, `workflow-boss`, or a named implementation workflow.
+Report Changed (full paths to the model, schema, interface, dictionary, and architecture artifacts); Applicability (each track `REQUIRED` or `NOT_APPLICABLE`, with evidence); Checks (real schema, migration, contract, type, build, and test commands as `passed`, `failed`, `blocked`, or `not run`); Blockers (unresolved contract decisions, whether a human must act, and the unblock path); and the next command, usually `arch-diagram` or a named implementation workflow.

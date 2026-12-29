@@ -10,9 +10,6 @@ import { canonicalJson, fail } from "./util.mjs";
 
 export const YAML_MCP_FORMATS = new Set(["goose-extensions", "poolside-mcp"]);
 
-// Default POSIX path of the shared MCP env/PATH launcher wrapper (used in build previews and wrapped POSIX installs).
-export const MCP_ENV_LAUNCHER = "~/.local/bin/agent-surface-mcp-env";
-
 // The shipped launcher module. An install copies it to a per-user path and every wrapped server runs
 // that copy, so deleting or moving the checkout that ran the install leaves the launcher in place: on
 // POSIX the ~/.local/bin stub execs the copy; on Windows the generated config invokes it directly.
@@ -22,29 +19,20 @@ export function mcpLaunchScriptCopy(home = os.homedir()) {
   return path.join(home, ".local", "share", "agent-surface", "mcp-env-launch.mjs");
 }
 
+export function mcpLauncherStub(home = os.homedir()) {
+  return path.join(home, ".local", "bin", "agent-surface-mcp-env");
+}
+
 // How a wrapped server is actually invoked on a given platform.
 //   POSIX  — the materialized ~/.local/bin stub (a `#!/bin/sh` script that execs the pinned Node).
 //   win32  — there is no shebang, and Node-based hosts cannot spawn a `.cmd`/`.bat` stub without a
 //            shell (EINVAL), so the config invokes the install-pinned `node.exe` — a real
 //            executable every host can spawn — with the launcher copy as its first argument. No
 //            stub file, no PATHEXT question, no PATH dependency.
-// Only used at INSTALL time; build/dist keeps the machine-agnostic POSIX constant so generated
-// output never embeds a host's Node path (or its platform).
-export function mcpLauncherInvocation({ platform = process.platform, execPath = process.execPath, launchScript = mcpLaunchScriptCopy() } = {}) {
-  if (platform !== "win32") return { command: MCP_ENV_LAUNCHER, argsPrefix: [] };
-  return { command: execPath, argsPrefix: [launchScript] };
-}
-
-// True when `command` is the wrapper for the given invocation — the single place that knows how a
-// wrapped server is recognized, so targets (which wraps) and install (which unwraps to resolve
-// launch paths, and materializes the stub) never drift apart across platforms.
-export function isMcpLauncherCommand(command, invocation) {
-  invocation ??= mcpLauncherInvocation();
-  if (typeof command !== "string") return false;
-  if (command === invocation.command) return true;
-  // An install rewrites the POSIX stub's leading "~/" to an absolute $HOME path before it reaches a
-  // host config, so accept both spellings of that one file.
-  return command === MCP_ENV_LAUNCHER || command === path.join(os.homedir(), MCP_ENV_LAUNCHER.slice(2));
+// Only used at INSTALL time; build/dist wraps nothing, so generated output never embeds a host's paths.
+export function mcpLauncherInvocation({ platform = process.platform } = {}) {
+  if (platform !== "win32") return { command: mcpLauncherStub(), argsPrefix: [] };
+  return { command: process.execPath, argsPrefix: [mcpLaunchScriptCopy()] };
 }
 
 export function renderMcpConfig(format, entries, rootProperties = {}) {

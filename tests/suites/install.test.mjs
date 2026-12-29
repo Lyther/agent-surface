@@ -2,19 +2,16 @@
 import * as TOML from "@decimalturn/toml-patch";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { parseJsonc, removeJsoncValue } from "../../src/compiler/jsonc.mjs";
-import { detectPrerequisite, provisioningStatus, unrecipedRequired, whichSync } from "../../src/compiler/provision.mjs";
-import { reconcileExecuteBits } from "../../src/compiler/install.mjs";
 import { clineWindsurfExtensionMcpPath } from "../../src/compiler/roots.mjs";
 import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
 import { writeShims } from "../../src/compiler/mcp-shims.mjs";
 import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher } from "../../src/compiler/synapse-hook.mjs";
-import { selectedMcpServiceEntries, targets } from "../../src/compiler/targets.mjs";
+import { targets } from "../../src/compiler/targets.mjs";
 import {
   clineIdeUserDataRoot,
   clineUserMcpRoutes,
@@ -28,6 +25,7 @@ import {
   ownTempRoot,
   root,
   run, status,
+  withUmask,
   writeFirstPartyLaunchers,
   useDisposableHome,
 } from "../lib/helpers.mjs";
@@ -72,107 +70,8 @@ const ownTmp = ownTempRoot("install");
   assert.deepEqual(goose, { type: "stdio", description: "keep", name: "synapse", cmd: "synapse-bridge", args: [], enabled: true, timeout: 300 });
 }
 
-// Capture the caller's pre-suite Chrome discovery state before mutating HOME or PATH so suite
-// teardown can prove no synthetic browser marker leaks into subsequent suites in `tests/run.mjs`.
-const suiteOptionalRegistry = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services;
-const suiteChromePrereq = suiteOptionalRegistry["chrome-devtools"].provisioning.prerequisites.find((p) => p.id === "google-chrome");
-const savedSuitePath = process.env.PATH;
-const preSuiteChromeProbe = detectPrerequisite(suiteChromePrereq, { homedir: ownTmp("f008-pre-home") });
-const suiteChromeMarkerDir = ownTmp("chrome-fixture-bin");
-let chromeFixtureRestored = false;
-function restoreSuiteChromeFixture() {
-  process.off("exit", restoreSuiteChromeFixture);
-  if (chromeFixtureRestored) return;
-  chromeFixtureRestored = true;
-  if (savedSuitePath === undefined) delete process.env.PATH;
-  else process.env.PATH = savedSuitePath;
-  rmSync(suiteChromeMarkerDir, { recursive: true, force: true });
-}
-
-// Live installs here wire credentialed MCP servers, which write the shared env launcher into HOME.
+// Launchers and the launch wrapper are looked up in and written to HOME.
 const disposableHome = useDisposableHome();
-
-// Ensure chrome-devtools prerequisite detection has an explicit, deterministic state in this suite
-// even on headless machines without system Chrome/Chromium (CI provisions Chrome via install -y;
-// real browser execution belongs to dedicated acceptance). Synthetic markers stay in a suite-owned
-// temp directory so they never write through `useDisposableHome()` symlinks into the caller's HOME.
-function ensureChromePlanningFixture({ chromePrereq, homedir, markerDir, env = process.env }) {
-  const chromeDetected = detectPrerequisite(chromePrereq, { homedir, env });
-  const localBin = chromeDetected.satisfied
-    ? path.join(homedir, ".local", "bin")
-    : markerDir;
-  if (!chromeDetected.satisfied) {
-    // Plain detection marker only; install.test.mjs verifies planning and excludes live browser runs.
-    mkdirSync(localBin, { recursive: true });
-    const markerName = process.platform === "win32" ? "google-chrome.cmd" : "google-chrome";
-    writeFileSync(
-      path.join(localBin, markerName),
-      process.platform === "win32" ? "@echo off\r\nexit /b 0\r\n" : "#!/bin/sh\nexit 0\n",
-      { mode: 0o755 },
-    );
-  }
-  const prependPath = !chromeDetected.satisfied || Boolean(chromeDetected.resolvedPath?.startsWith(homedir));
-  return { chromeDetected, localBin, prependPath };
-}
-
-{
-  const { localBin, prependPath } = ensureChromePlanningFixture({
-    chromePrereq: suiteChromePrereq,
-    homedir: disposableHome.home,
-    markerDir: suiteChromeMarkerDir,
-  });
-  if (prependPath) {
-    process.env.PATH = [localBin, savedSuitePath].filter(Boolean).join(path.delimiter);
-    process.once("exit", restoreSuiteChromeFixture);
-  }
-}
-
-// Regression (F001): a headless Chrome fixture must never follow `useDisposableHome()` symlinks and
-// overwrite an existing caller `~/.local/bin/google-chrome` file (0644 or 0755).
-{
-  const markerName = process.platform === "win32" ? "google-chrome.cmd" : "google-chrome";
-  const callerBody = "#!/bin/sh\n# caller local chrome wrapper script\n\n";
-  assert.equal(Buffer.byteLength(callerBody, "utf8"), 48);
-  const syntheticPrereq = {
-    id: "google-chrome",
-    kind: "browser",
-    detect: { command: "google-chrome", paths: [`~/.local/bin/${markerName}`] },
-  };
-  for (const mode of [0o644, 0o755]) {
-    const tag = mode.toString(8).padStart(4, "0");
-    const callerHome = ownTmp(`f001-caller-${tag}`);
-    const fakeDispHome = ownTmp(`f001-disp-${tag}`);
-    const markerDir = ownTmp(`f001-marker-${tag}`);
-    const callerBin = path.join(callerHome, ".local", "bin");
-    const dispBin = path.join(fakeDispHome, ".local", "bin");
-    mkdirSync(callerBin, { recursive: true });
-    mkdirSync(dispBin, { recursive: true });
-    const callerFile = path.join(callerBin, markerName);
-    writeFileSync(callerFile, callerBody, { mode });
-    if (process.platform !== "win32") chmodSync(callerFile, mode);
-    symlinkSync(callerFile, path.join(dispBin, markerName));
-
-    const env = { PATH: "" };
-    const { localBin, prependPath } = ensureChromePlanningFixture({
-      chromePrereq: syntheticPrereq,
-      homedir: fakeDispHome,
-      markerDir,
-      env,
-    });
-    assert.equal(readFileSync(callerFile, "utf8"), callerBody, `F001 (${tag}): caller bytes must stay untouched`);
-    if (process.platform !== "win32") {
-      assert.equal(statSync(callerFile).mode & 0o777, mode, `F001 (${tag}): caller permissions must stay untouched`);
-    }
-    const updatedEnv = prependPath
-      ? { PATH: [localBin, env.PATH].filter(Boolean).join(path.delimiter) }
-      : env;
-    const after = detectPrerequisite(syntheticPrereq, { homedir: fakeDispHome, env: updatedEnv });
-    assert.equal(after.satisfied, true, `F001 (${tag}): Chrome planning fixture must satisfy detection`);
-    if (process.platform !== "win32" && mode === 0o644) {
-      assert.equal(after.resolvedPath, path.join(markerDir, markerName), "F001 (0644): resolves isolated marker");
-    }
-  }
-}
 
 function dryRun(target, extra = []) {
   return run(["install", "--target", target, "--dest", ownTmp(target), ...extra, "--dry-run"]);
@@ -219,8 +118,6 @@ function planLacks(plan, patterns, label) {
   // The first argument not read is the one reported, so a mistyped subcommand is named before the
   // options that belong to the real one.
   assert.match(status(["check", "generted", "--target", "codex"]).stderr, /^ERROR: unexpected argument for check: generted$/m);
-  assert.match(status(["workflow", "doctor", "stray", "--run", "r1"]).stderr, /unexpected argument for workflow doctor: stray$/m);
-  assert.match(status(["workflow", "doctr", "--run", "r1"]).stderr, /workflow requires init, doctor, apply, or close/);
   assert.match(status(["bogus", "--flag"]).stderr, /unknown command: bogus/);
   assert.match(run(["install", "--help"]), /^Usage:$/m);
   // A value that looks like an option, `--help` included, is still a value.
@@ -312,7 +209,6 @@ planHas(qwenCodePlan, [
   /\.qwen\/settings\.json MCP \+= grimoire, synapse/,
 ], "qwen-code");
 planLacks(qwenCodePlan, [
-  /skills\/workflow-boss\//,
   /commands\/ops-nuke/,
   /subagents\/explorer/,
   /skills\/archify\//,
@@ -348,7 +244,6 @@ planLacks(qwenCodeDevelopmentPlan, [
   /ops-docs/,
   /dev-pr-iterate/,
   /verify-readiness/,
-  /workflow-orchestrator/,
   /ops-pentest-report/,
   /pentest-init/,
   /pentest-report/,
@@ -360,13 +255,16 @@ planLacks(qwenCodeDevelopmentPlan, [
 ], "qwen-code development isolation");
 
 const qwenCodeCybersecurityPlan = dryRun("qwen-code", ["--category", "cybersecurity"]);
-planHas(qwenCodeCybersecurityPlan, [
-  /\.qwen\/settings\.json MCP \+= fenjing, openosint$/m,
-], "qwen-code cybersecurity assets");
+planHas(qwenCodeCybersecurityPlan, [/^categories: cybersecurity$/m, /config merges 0, blocked 0/], "qwen-code cybersecurity assets");
+planLacks(qwenCodeCybersecurityPlan, [/MCP \+=/, /fenjing|openosint/i], "catalogs are not direct installs");
+for (const id of ["fenjing", "openosint"]) {
+  const dest = ownTmp("retired-" + id);
+  const retired = status(["install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", id]);
+  assert.equal(retired.status, 1);
+  assert.match(retired.stderr, new RegExp("missing optional MCP service: " + id));
+  assert.equal(existsSync(dest), false);
+}
 planLacks(qwenCodeCybersecurityPlan, [/skills\/dev-feature\//, /skills\/ctf-ai-ml\//, /pentest-ai/, /pentest-init/, /pentest-report/, /pentest-vuln-ctf/, /ida-pro-mcp/], "qwen-code cybersecurity isolation");
-
-const qwenCodePentestAiPlan = dryRun("qwen-code", ["--category", "mcps", "--service", "pentest-ai"]);
-planHas(qwenCodePentestAiPlan, [/\.qwen\/settings\.json MCP \+= pentest-ai/], "qwen-code explicit pentest-ai MCP");
 
 const qwenCodeChromePlan = dryRun("qwen-code", ["--category", "mcps", "--service", "chrome-devtools"]);
 planHas(qwenCodeChromePlan, [/\.qwen\/settings\.json MCP \+= chrome-devtools/], "qwen-code explicit Chrome DevTools MCP");
@@ -377,7 +275,7 @@ planHas(qwenCodeEverythingPlan, [
   /\.qwen\/skills\/archify\//,
   /\.qwen\/skills\/dev-feature\//,
   /\.qwen\/skills\/ship-commit\/SKILL\.md/,
-  /\.qwen\/settings\.json MCP \+= chrome-devtools, fenjing, grimoire, openosint, synapse/,
+  /\.qwen\/settings\.json MCP \+= chrome-devtools, grimoire, synapse$/m,
 ], "qwen-code everything carries the baseline, external and every asset category");
 
 const antigravityCliDevelopmentPlan = dryRun("antigravity-cli", ["--category", "development"]);
@@ -504,42 +402,17 @@ planHas(dryRun("grok-build"), [/\.grok\/config\.toml MCP \+= grimoire, synapse/]
 planHas(dryRun("grok-build", ["--category", "development"]), [/\.grok\/agents\/explorer\.md <- subagents\/explorer\.md/, /\.grok\/agents\/worker\.md <- subagents\/worker\.md/], "grok-build development");
 
 // Goose user-scope: commands and skills share Agent Skills; recipes are not emitted.
-// SUBSTITUTE_JUSTIFICATION
-// - substitute: gooseHome temporary HOME
-// - replaces: the operator's real user-scope Goose and Agent Skills directories
-// - necessity: the assertion requires a user-scope install and must not write hundreds of files into the operator profile
-// - real-option: the production installer and filesystem are exercised against a disposable real directory; using the operator HOME is destructive
-// - proof-limit: proves path selection and install behavior, not Goose runtime discovery
-// - real-proof: tests/suites/install-live.test.mjs plus a credentialed Goose task-shaped run
-const gooseHome = mkdtempSync(path.join(os.tmpdir(), "agent-surface-goose-home-"));
-writeFirstPartyLaunchers(gooseHome);
-try {
-  const gooseUserPlan = run(
-    ["install", "--target", "goose", "--scope", "user", "--allow-scope-root", "--dry-run"],
-    { env: { ...process.env, HOME: gooseHome } },
-  );
-  assert.match(gooseUserPlan, /\.config\/goose\/config\.yaml MCP/);
-  assert.doesNotMatch(gooseUserPlan, /recipes\//);
-  assert.doesNotMatch(gooseUserPlan, /\.agents\/skills\/ops-server\/SKILL\.md/);
-} finally {
-  rmSync(gooseHome, { recursive: true, force: true });
-}
+const gooseUserPlan = run(["install", "--target", "goose", "--scope", "user", "--allow-scope-root", "--dry-run"]);
+assert.match(gooseUserPlan, /\.config\/goose\/config\.yaml MCP/);
+assert.doesNotMatch(gooseUserPlan, /recipes\//);
+assert.doesNotMatch(gooseUserPlan, /\.agents\/skills\/ops-server\/SKILL\.md/);
 
 // --category mcps across all targets must succeed; non-MCP hosts report non-applicable.
-{
-  const mcpsAllHome = ownTmp("mcps-all-home");
-  writeFirstPartyLaunchers(mcpsAllHome);
-  const mcpsAllPlan = run(["install", "--target", "all", "--scope", "user", "--allow-scope-root", "--category", "mcps", "--dry-run"], {
-    env: { ...process.env, HOME: mcpsAllHome },
-  });
-  assert.match(mcpsAllPlan, /MCP \+= grimoire, synapse/);
-}
+assert.match(run(["install", "--target", "all", "--scope", "user", "--allow-scope-root", "--category", "mcps", "--dry-run"]), /MCP \+= grimoire, synapse/);
 // A category no selected target can apply fails: DSH wires no MCP. Pi does.
 const dshStatus = status(["install", "--target", "dsh", "--scope", "user", "--allow-scope-root", "--category", "mcps", "--dry-run"]);
 assert.notEqual(dshStatus.status, 0);
-const piMcpPlan = run(["install", "--target", "pi", "--scope", "user", "--allow-scope-root", "--category", "mcps", "--dry-run"], {
-  env: { ...process.env, HOME: ownTmp("mcps-all-home") },
-});
+const piMcpPlan = run(["install", "--target", "pi", "--scope", "user", "--allow-scope-root", "--category", "mcps", "--dry-run"]);
 assert.match(piMcpPlan, /\.pi\/agent\/mcp\.json MCP \+= grimoire, synapse/);
 
 // Codex keeps manual workflows non-implicit in the shared Agent Skills root.
@@ -628,7 +501,7 @@ assert.doesNotMatch(
 rmSync(syncDest, { recursive: true, force: true });
 
 // A pruned managed file removes the directories it leaves empty only beneath an asset root (targets.mjs
-// ASSET_ROOT_FIELDS): `.claude/skills/ghost-only` goes with its single file while `.claude/skills` stays, a
+// targetAssetRoots): `.claude/skills/ghost-only` goes with its single file while `.claude/skills` stays, a
 // file that sits directly in the `.claude/agents` root empties that root, which stays, a directory outside
 // every root stays, and so does a directory that still holds a user's file.
 {
@@ -754,33 +627,47 @@ SUBSTITUTE_JUSTIFICATION
     run(["install", "--target", "qwen-code", "--scope", "user", "--dest", dest, "--category", "cybersecurity"]);
     assert.equal(existsSync(generalSkill), true);
     assert.equal(existsSync(externalSkill), true);
-    assert.equal(Object.hasOwn(JSON.parse(readFileSync(settingsPath, "utf8")).mcpServers, "fenjing"), true);
     assert.equal(existsSync(developmentSkill), false);
-
-    const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
-    settings.mcpServers["old-cyber"] = { command: "remove-me", args: [] };
-    // Installs made while ida-pro-mcp was in the category wired it and recorded it as cybersecurity.
-    settings.mcpServers["ida-pro-mcp"] = { command: "idalib-mcp", args: ["--stdio"] };
-    writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    const configEntry = manifest.config_entries.find((entry) => entry.path === ".qwen/settings.json");
-    assert.deepEqual(configEntry.asset_categories, {
-      fenjing: "cybersecurity",
-      openosint: "cybersecurity",
-    });
-    configEntry.ids.push("old-cyber", "ida-pro-mcp");
-    configEntry.asset_categories["old-cyber"] = "cybersecurity";
-    configEntry.asset_categories["ida-pro-mcp"] = "cybersecurity";
-    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-
-    run(["install", "--target", "qwen-code", "--scope", "user", "--dest", dest, "--category", "cybersecurity"]);
-    const resynced = JSON.parse(readFileSync(settingsPath, "utf8")).mcpServers;
-    assert.equal(Object.hasOwn(resynced, "old-cyber"), false);
-    assert.equal(Object.hasOwn(resynced, "ida-pro-mcp"), false, "the next cybersecurity install removes the ida-pro-mcp entry an earlier one wired");
-    run(["install", "--target", "qwen-code", "--scope", "user", "--dest", dest, "--category", "mcps"]);
-    const mcpServers = JSON.parse(readFileSync(settingsPath, "utf8")).mcpServers;
-    assert.equal(Object.hasOwn(mcpServers, "fenjing"), true);
-    assert.equal(Object.hasOwn(mcpServers, "openosint"), true);
+    const readServers = () => JSON.parse(readFileSync(settingsPath, "utf8")).mcpServers;
+    const baseline = readServers();
+    assert.deepEqual(Object.keys(baseline).sort(), ["grimoire", "synapse"]);
+    baseline.personal = { command: "keep-me", args: [] };
+    const sync = ["install", "--target", "qwen-code", "--scope", "user", "--dest", dest];
+    // Seed configurations written by previous releases. A full sync must also
+    // retire older claims that predate per-service category stamps.
+    for (const category of ["cybersecurity", "everything"]) {
+      const args = [...sync, "--category", category];
+      const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      const config = manifest.config_entries.find((entry) => entry.path === ".qwen/settings.json");
+      const retired = ["fenjing", "openosint", "old-cyber", "ida-pro-mcp"];
+      settings.mcpServers = { ...baseline };
+      for (const id of retired) {
+        settings.mcpServers[id] = { command: "remove-me", args: [] };
+        config.ids.push(id);
+      }
+      if (category === "cybersecurity") {
+        config.asset_categories = Object.fromEntries(retired.map((id) => [id, category]));
+      } else {
+        delete config.asset_categories;
+      }
+      writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
+      writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+      const preview = run([...args, "--dry-run"]);
+      assert.match(preview, /MCP -= .*fenjing.*openosint/);
+      assert.deepEqual(readServers(), settings.mcpServers, "preview leaves the previous config intact");
+      run(args);
+      const resynced = readServers();
+      for (const id of retired) assert.equal(Object.hasOwn(resynced, id), false, id);
+      assert.deepEqual(resynced.personal, baseline.personal);
+      if (category === "cybersecurity") assert.deepEqual(resynced, baseline);
+      const saved = JSON.parse(readFileSync(manifestPath, "utf8")).config_entries;
+      assert.ok(saved.every((entry) => entry.ids.every((id) => !retired.includes(id))));
+      assert.doesNotMatch(run([...args, "--dry-run"]), /MCP -=/);
+    }
+    run([...sync, "--category", "mcps"]);
+    assert.equal(Object.hasOwn(readServers(), "fenjing"), false);
+    assert.equal(Object.hasOwn(readServers(), "openosint"), false);
     run(["install", "--target", "qwen-code", "--scope", "user", "--dest", dest, "--category", "external"]);
     assert.equal(existsSync(externalSkill), true);
   } finally {
@@ -803,8 +690,7 @@ SUBSTITUTE_JUSTIFICATION
   try {
     const plan = run([...installArgs(single, "--category", "everything"), "--dry-run"]);
     assert.match(plan, /^categories: everything$/m);
-    assert.match(plan, /^mcp credentials:$/m);
-    assert.match(plan, /openosint/);
+    assert.doesNotMatch(plan, /fenjing|openosint/i);
     run(installArgs(sequenced));
     run(installArgs(sequenced, "--category", "external"));
     run(installArgs(sequenced, "--category", "development,cybersecurity,private"));
@@ -830,7 +716,7 @@ SUBSTITUTE_JUSTIFICATION
       else assert.ok(left.equals(right), `${file} has the same bytes as the sequence`);
     }
     const mcpIds = (dest) => Object.keys(TOML.parse(readFileSync(path.join(dest, ".codex", "config.toml"), "utf8")).mcp_servers).sort();
-    assert.deepEqual(mcpIds(single), ["chrome-devtools", "fenjing", "grimoire", "openosint", "synapse"]);
+    assert.deepEqual(mcpIds(single), ["chrome-devtools", "grimoire", "synapse"]);
     assert.deepEqual(mcpIds(single), mcpIds(sequenced));
     const kilo = (dest) => parseJsonc(readFileSync(path.join(dest, ".config", "kilo", "kilo.jsonc"), "utf8"), "kilo");
     assert.deepEqual(kilo(single).instructions, kilo(sequenced).instructions);
@@ -867,7 +753,7 @@ SUBSTITUTE_JUSTIFICATION
     run(installArgs(sequenced, "--category", "development,cybersecurity,private"));
     run(installArgs(single, "--category", "everything"));
     for (const file of [path.join(".kiro", "settings", "mcp.json"), "mcp.json"]) {
-      assert.deepEqual(mcpIds(single, file), ["chrome-devtools", "fenjing", "grimoire", "openosint", "synapse"], file);
+      assert.deepEqual(mcpIds(single, file), ["chrome-devtools", "grimoire", "synapse"], file);
       assert.deepEqual(mcpIds(single, file), mcpIds(sequenced, file), file);
     }
     assert.equal(read(single, "config.toml"), read(sequenced, "config.toml"), "config.toml matches the sequence");
@@ -886,14 +772,14 @@ SUBSTITUTE_JUSTIFICATION
     const configPath = path.join(dest, ".config", "kilo", "kilo.jsonc");
     const manifestPath = path.join(dest, ".agent-surface", "kilo-manifest.json");
     const resync = ["install", "--target", "kilo", "--scope", "user", "--dest", dest, "--category", "cybersecurity"];
-    run(resync);
+    run(["install", "--target", "kilo", "--scope", "user", "--dest", dest]);
     const config = parseJsonc(readFileSync(configPath, "utf8"));
     config.mcp["old-cyber"] = { type: "local", command: ["remove-me"] };
     writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     const configEntry = manifest.config_entries.find((entry) => entry.path === ".config/kilo/kilo.jsonc");
     configEntry.ids.push("old-cyber");
-    configEntry.asset_categories["old-cyber"] = "cybersecurity";
+    configEntry.asset_categories = { ...configEntry.asset_categories, "old-cyber": "cybersecurity" };
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
     const plan = run([...resync, "--dry-run"]);
@@ -930,7 +816,7 @@ assert.equal(Object.hasOwn(liveManifest.managed[0], "sha256"), false);
   const replan = run(["install", "--target", "cline", "--dest", liveDest, "--dry-run"]);
   assert.match(replan, new RegExp(`^  unchanged: ${liveManifest.managed.length} \\(not listed\\)$`, "m"));
   assert.doesNotMatch(replan, /^  \S+ <- /m, "a fully installed root plans no write lines");
-  assert.deepEqual(planCountsOf(replan), { write: 0, "permission changes": 0, unchanged: liveManifest.managed.length, remove: 0, "already gone": 0, retain: 0, "config merges": 0, blocked: 0 });
+  assert.deepEqual(planCountsOf(replan), { write: 0, unchanged: liveManifest.managed.length, remove: 0, "already gone": 0, retain: 0, "config merges": 0, blocked: 0 });
   assert.equal(replan.match(/^plan total:/gm), null, "one plan prints no total");
 
   const edited = path.join(liveDest, ".cline", "skills", "ops-docs", "SKILL.md");
@@ -1053,345 +939,57 @@ missingStaleManifest.managed.push({
 writeFileSync(missingStaleManifestPath, `${JSON.stringify(missingStaleManifest, null, 2)}\n`);
 // A removal whose file is already absent deletes nothing, so the plan counts it apart from removals.
 const missingStalePlan = run(["install", "--target", "cline", "--dest", missingStaleDest, "--dry-run"]);
-assert.match(missingStalePlan, /^counts: write 0, permission changes 0, unchanged \d+, remove 0, already gone 1, retain 0, config merges 0, blocked 0$/m);
+assert.match(missingStalePlan, /^counts: write 0, unchanged \d+, remove 0, already gone 1, retain 0, config merges 0, blocked 0$/m);
 assert.match(missingStalePlan, /^  \.clinerules[\\/]workflows[\\/]already-gone\.md$/m);
 const missingStaleInstall = run(["install", "--target", "cline", "--dest", missingStaleDest]);
 assert.match(missingStaleInstall, /^installed:$/m);
 assert.match(missingStaleInstall, /removed stale: 0/);
 rmSync(missingStaleDest, { recursive: true, force: true });
 
-// Execute bits follow read bits and nothing else is touched, for both declared kinds of mode.
-for (const [existing, declared, expected] of [
-  [0o600, 0o755, 0o700], [0o644, 0o755, 0o755], [0o655, 0o755, 0o755], [0o700, 0o755, 0o700], [0o444, 0o755, 0o555],
-  [0o600, 0o644, 0o600], [0o755, 0o644, 0o644], [0o555, 0o644, 0o444], [0o100644, 0o644, 0o644],
-]) {
-  assert.equal(reconcileExecuteBits(existing, declared), expected, `${existing.toString(8)} against ${declared.toString(8)}`);
-}
-
-// A helper whose declared mode is executable must stay executable where it is installed, and
-// permission-only drift must be repaired (triggering Antigravity's re-import note). No shipped
-// companion is executable, so one source file is temporarily made executable for this check.
+// Whoever can read an installed helper can run it, though a umask strips the execute bits at creation or
+// a copy lost them later. Every other bit is the operator's: the umask decides a new file's, and an
+// existing file keeps its own.
 if (process.platform !== "win32") {
-  const companion = path.join(root, "commands", "ops-docs", "references", "sop.md");
-  const companionMode = statSync(companion).mode;
-  chmodSync(companion, 0o755);
-  try {
-    for (const [target, scope, relative] of [
-      ["cline", "project", path.join(".cline", "skills", "ops-docs", "references", "sop.md")],
-      ["antigravity-cli", "user", path.join("antigravity-cli", "plugins", "agent-surface", "skills", "ops-docs", "references", "sop.md")],
-    ]) {
-      const dest = ownTmp(`mode-drift-${target}`);
-      rmSync(dest, { recursive: true, force: true });
-      const args = ["install", "--target", target, "--scope", scope, "--dest", dest];
-      run(args);
-      const installed = path.join(dest, relative);
-      assert.equal(statSync(installed).mode & 0o777, 0o755, `${target} installs the companion executable`);
-      // 0644 loses every execute bit; 0655 loses only the owner's, which still reads as executable to
-      // an any-bit test while the owner's own run fails with EACCES. The bytes are right, so this is a
-      // permission change, not a write, and the repaired mode keeps what read grants.
-      for (const [drifted, repaired] of [[0o644, 0o755], [0o655, 0o755], [0o444, 0o555]]) {
-        chmodSync(installed, drifted);
-        const plan = run([...args, "--dry-run"]);
-        assert.match(plan, /^counts: write 0, permission changes 1, unchanged \d+,/m, `${target} ${drifted.toString(8)}`);
-        assert.ok(plan.includes(`  ${relative} permissions ${drifted.toString(8).padStart(4, "0")} -> ${repaired.toString(8).padStart(4, "0")} (bytes unchanged)`), `${target} lists the drifted companion`);
-        const before = readFileSync(installed, "utf8");
-        const apply = run(args);
-        assert.match(apply, /^ {2}wrote: 0$/m, target);
-        assert.match(apply, /^ {2}permission changes: 1$/m, target);
-        assert.equal(statSync(installed).mode & 0o777, repaired, `${target} apply repairs the execute bits`);
-        assert.equal(readFileSync(installed, "utf8"), before, `${target} keeps the bytes`);
-        if (target === "antigravity-cli") assert.match(apply, /^NOTE: Antigravity runs its imported copy/m, "a permission-only change reaches the import too");
-        assert.match(run([...args, "--dry-run"]), /^counts: write 0, permission changes 0, /m, `${target} is unchanged once repaired`);
-      }
-      rmSync(dest, { recursive: true, force: true });
-    }
-  } finally {
-    chmodSync(companion, companionMode & 0o777);
+  const dest = ownTmp("executable-helper");
+  rmSync(dest, { recursive: true, force: true });
+  const args = ["install", "--target", "codex", "--category", "external", "--no-mcps", "--dest", dest];
+  const archify = path.join(dest, ".agents", "skills", "archify");
+  const helper = path.join(archify, "bin", "archify.mjs");
+  const document = path.join(archify, "SKILL.md");
+  const modes = () => [helper, document].map((file) => (statSync(file).mode & 0o777).toString(8));
+  withUmask(0o022, () => run(args));
+  assert.deepEqual(modes(), ["755", "644"]);
+  for (const [mask, expected] of [[0o077, ["700", "600"]], [0o177, ["700", "600"]], [0o037, ["750", "640"]]]) {
+    for (const file of [helper, document]) rmSync(file);
+    withUmask(mask, () => run(args));
+    assert.deepEqual(modes(), expected, `umask ${mask.toString(8)}`);
+    assert.match(execFileSync(helper, ["--help"], { encoding: "utf8" }), /archify/i);
   }
+  // 0655 still reads as executable to an any-bit test, while the owner's own run fails with EACCES.
+  for (const [lost, repaired] of [[0o655, "755"], [0o444, "555"]]) {
+    chmodSync(helper, lost);
+    chmodSync(document, 0o600);
+    assert.match(run(args), /^ {2}wrote: 0$/m, "the bytes are right, so nothing is written");
+    assert.deepEqual(modes(), [repaired, "600"]);
+  }
+  rmSync(dest, { recursive: true, force: true });
 }
 
-// The operator's umask decides the read and write bits of an installed file; only execute is the
-// installer's. Under 077 a fresh executable companion is 0700, an identical reinstall changes
-// nothing, and a drifted file is repaired from its own mode.
-if (process.platform !== "win32") {
-  const companion = path.join(root, "commands", "ops-docs", "references", "sop.md");
-  const companionMode = statSync(companion).mode;
-  chmodSync(companion, 0o755);
-  const previousUmask = process.umask(0o077);
-  try {
-    const dest = ownTmp("umask-companion");
-    rmSync(dest, { recursive: true, force: true });
-    const args = ["install", "--target", "cline", "--dest", dest];
-    const installed = path.join(dest, ".cline", "skills", "ops-docs", "references", "sop.md");
-    run(args);
-    assert.equal(statSync(installed).mode & 0o777, 0o700, "a new executable file follows the creation mask");
-    const preview = run([...args, "--dry-run"]);
-    assert.match(preview, /^counts: write 0, permission changes 0, /m);
-    const reinstall = run(args);
-    assert.match(reinstall, /^ {2}wrote: 0$/m);
-    assert.match(reinstall, /^ {2}permission changes: 0$/m);
-    assert.equal(statSync(installed).mode & 0o777, 0o700, "an unchanged file keeps its mode");
-    rmSync(dest, { recursive: true, force: true });
-  } finally {
-    process.umask(previousUmask);
-    chmodSync(companion, companionMode & 0o777);
-  }
-}
-
-// Deleting and restoring an executable helper inside an existing directory under strict
-// umasks (0177 / 0037) reconciles execute bits on first restore so the helper runs immediately and
-// the second identical install stays a zero-change no-op.
-if (process.platform !== "win32") {
-  for (const [mask, expectedMode] of [[0o177, 0o700], [0o037, 0o750]]) {
-    const dest = ownTmp(`umask-restore-${mask.toString(8)}`);
-    rmSync(dest, { recursive: true, force: true });
-    const args = ["install", "--target", "codex", "--category", "external", "--no-mcps", "--dest", dest];
-    const binary = path.join(dest, ".agents", "skills", "archify", "bin", "archify.mjs");
-    run(args);
-    rmSync(binary);
-    const previousUmask = process.umask(mask);
-    try {
-      const restored = run(args);
-      assert.match(restored, /^ {2}permission changes: 0$/m, `umask ${mask.toString(8)}: initial restore does not separately count permission changes`);
-      assert.equal(statSync(binary).mode & 0o777, expectedMode, `umask ${mask.toString(8)}: restored helper gets reconciled executable mode`);
-      const help = execFileSync(binary, ["--help"], { encoding: "utf8" });
-      assert.match(help, /archify/i, `umask ${mask.toString(8)}: restored helper executes immediately`);
-      const repeat = run(args);
-      assert.match(repeat, /^ {2}wrote: 0$/m);
-      assert.match(repeat, /^ {2}permission changes: 0$/m, `umask ${mask.toString(8)}: repeat install reports zero permission drift`);
-      assert.equal(statSync(binary).mode & 0o777, expectedMode);
-    } finally {
-      process.umask(previousUmask);
-      rmSync(dest, { recursive: true, force: true });
-    }
-  }
-}
-
-// The repeat preview must match apply: env-shebang launchers are resolved in dry-run planning
-// too, so an unchanged profile reports zero config merges.
+// The repeat preview must match apply: a dry run also wires a `#!/usr/bin/env node` script, such as npx,
+// through the launch wrapper, so an unchanged profile reports zero config merges.
 {
-  const launcherHome = ownTmp("repeat-preview-home");
-  rmSync(launcherHome, { recursive: true, force: true });
-  mkdirSync(path.join(launcherHome, ".local", "bin"), { recursive: true });
-  mkdirSync(path.join(launcherHome, ".grimoire"), { recursive: true });
-  writeFileSync(path.join(launcherHome, ".grimoire", "index.sqlite"), "");
-  for (const launcher of ["synapse-bridge", "synapse-hook", "grimoire-server"]) {
-    writeFileSync(path.join(launcherHome, ".local", "bin", launcher), "#!/usr/bin/env node\n", { mode: 0o755 });
-  }
-  const env = { ...process.env, HOME: launcherHome, USERPROFILE: launcherHome };
-  const dest = path.join(launcherHome, "dest");
-  const args = ["install", "--target", "codex", "--scope", "user", "--dest", dest];
-  try {
-    assert.match(run(args, { env }), /^ {2}config merges: 2$/m);
-    const preview = run([...args, "--dry-run"], { env });
-    assert.match(preview, /^counts: .*config merges 0, blocked 0$/m);
-    assert.doesNotMatch(preview, /MCP \+=/);
-    assert.match(run(args, { env }), /^ {2}config merges: 0$/m);
-  } finally {
-    rmSync(launcherHome, { recursive: true, force: true });
-  }
-}
-
-// Headless without -y, the apply never runs a recipe: it wires from the current detection, and a
-// REQUIRED gap makes it refuse (exit 1) and keep that service's config. The repeat preview must say
-// the same. Each case builds a scratch HOME from real executables: the first-party launchers are
-// env-shebang files, and uv is the real one with its tool directory and bin directory inside the
-// scratch HOME, so nothing is written to any real ~/.local/bin.
-if (process.platform !== "win32") {
-  const launcherHome = (name) => {
-    const home = ownTmp(name);
-    rmSync(home, { recursive: true, force: true });
-    const bin = path.join(home, ".local", "bin");
-    mkdirSync(bin, { recursive: true });
-    mkdirSync(path.join(home, ".grimoire"), { recursive: true });
-    writeFileSync(path.join(home, ".grimoire", "index.sqlite"), "");
-    for (const launcher of ["synapse-bridge", "synapse-hook", "grimoire-server"]) {
-      writeFileSync(path.join(bin, launcher), "#!/usr/bin/env node\n", { mode: 0o755 });
-    }
-    return { home, bin };
-  };
-  const nodeDir = path.dirname(process.execPath);
-  const installArgs = (home) => ["install", "--target", "codex", "--scope", "user", "--dest", path.join(home, "dest"), "--category", "cybersecurity"];
-  const cleanPath = (...dirs) => [...dirs, nodeDir, "/usr/bin", "/bin"].join(path.delimiter);
-
-  // REQUIRED gap: openosint-mcp is truly absent (and no uv on PATH to recipe it).
-  const required = launcherHome("required-gap-home");
-  try {
-    const env = { ...process.env, HOME: required.home, USERPROFILE: required.home, PATH: cleanPath(required.bin) };
-    const args = installArgs(required.home);
-    const first = status(args, { env });
-    assert.equal(first.status, 1, first.stdout);
-    const preview = status([...args, "--dry-run"], { env });
-    assert.equal(preview.status, 0, "a dry run reports the refusal without failing, as every dry run with missing prerequisites does");
-    assert.match(preview.stdout, /openosint-mcp MISSING/);
-    assert.match(preview.stdout, /^counts: .*config merges 0, blocked 0$/m, "the refused service's merge is not previewed");
-    assert.doesNotMatch(preview.stdout, /MCP \+=.*openosint/);
-    assert.match(preview.stdout, /^mcp prerequisites unmet: prerequisites missing; re-run with -y to install them/m);
-    const apply = status(args, { env });
-    assert.equal(apply.status, 1);
-    assert.match(apply.stdout, /^mcp prerequisites unmet: prerequisites missing; re-run with -y to install them/m);
-    assert.match(apply.stdout, /^ {2}config merges: 0$/m);
-  } finally {
-    rmSync(required.home, { recursive: true, force: true });
-  }
-
-  // REQUIRED gap (google-chrome): absent browser is reported unsatisfied by provisioningStatus
-  // everywhere (both with a supported package manager and without one) and, when no global system
-  // Chrome exists on the host, blocks chrome-devtools wiring while non-MCP development skills
-  // still install. Dry-run exits 0 when a recipe exists and 1 when no platform recipe exists.
-  {
-    const registry = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services;
-    const chromePrereq = registry["chrome-devtools"].provisioning.prerequisites.find((p) => p.id === "google-chrome");
-    const missing = launcherHome("missing-chrome-home");
-    try {
-      const realGit = whichSync("git");
-      const noMgrBin = path.join(missing.home, "no-mgr-bin");
-      mkdirSync(noMgrBin, { recursive: true });
-      symlinkSync(process.execPath, path.join(noMgrBin, "node"));
-      writeFileSync(path.join(noMgrBin, "npx"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-      if (realGit) symlinkSync(realGit, path.join(noMgrBin, "git"));
-      const noRecipePath = [missing.bin, noMgrBin].join(path.delimiter);
-      const noRecipeEnv = { ...process.env, HOME: missing.home, USERPROFILE: missing.home, PATH: noRecipePath };
-
-      const mgrCmd = chromePrereq.recipes?.[process.platform]?.[0]?.requires;
-      assert.ok(mgrCmd, `expected a declared ${process.platform} package manager for google-chrome`);
-      const withMgrBin = path.join(missing.home, "with-mgr-bin");
-      mkdirSync(withMgrBin, { recursive: true });
-      writeFileSync(path.join(withMgrBin, mgrCmd), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-      const withRecipeEnv = {
-        ...noRecipeEnv,
-        PATH: [missing.bin, withMgrBin, noRecipePath].join(path.delimiter),
-      };
-
-      const [, chromeService] = (await selectedMcpServiceEntries(true, {
-        mode: "install", scope: "project", optionalServices: new Set(["chrome-devtools"]),
-      })).find(([id]) => id === "chrome-devtools");
-      const syntheticUnavailable = {
-        ...chromeService,
-        provisioning: {
-          ...chromeService.provisioning,
-          prerequisites: chromeService.provisioning.prerequisites.map((p) => (
-            p.id === "google-chrome" ? { ...p, detect: { command: "google-chrome", paths: [path.join(missing.home, "no-such-chrome")] } } : p
-          )),
-        },
-      };
-      const noRecipeStatus = provisioningStatus([["chrome-devtools", syntheticUnavailable]], { homedir: missing.home, env: noRecipeEnv });
-      const noRecipeChrome = noRecipeStatus[0].prerequisites.find((p) => p.id === "google-chrome");
-      assert.equal(noRecipeChrome.satisfied, false, "unavailable google-chrome without package manager is reported unsatisfied");
-      assert.equal(noRecipeChrome.recipe, null, "no package manager yields null recipe");
-      assert.deepEqual(
-        unrecipedRequired(noRecipeStatus, process.platform),
-        [{ service: "chrome-devtools", id: "google-chrome", platform: process.platform }],
-        "missing required prerequisite without package manager is an unreciped blocker",
-      );
-
-      const withRecipeStatus = provisioningStatus([["chrome-devtools", syntheticUnavailable]], { homedir: missing.home, env: withRecipeEnv });
-      const withRecipeChrome = withRecipeStatus[0].prerequisites.find((p) => p.id === "google-chrome");
-      assert.equal(withRecipeChrome.satisfied, false, "unavailable google-chrome with package manager is reported unsatisfied");
-      assert.ok(withRecipeChrome.recipe, "available package manager selects a recipe");
-      assert.deepEqual(unrecipedRequired(withRecipeStatus, process.platform), [], "available package manager has zero unreciped blockers");
-
-      const hasSystemChrome = chromePrereq.detect.paths
-        .filter((candidate) => !candidate.startsWith("~"))
-        .some((candidate) => existsSync(candidate));
-      if (!hasSystemChrome) {
-        // Case 1: package manager available -> dry-run exits 0, apply exits 1 while keeping dev skills.
-        const withRecipeDest = path.join(missing.home, "proj-with-recipe");
-        const withRecipeArgs = ["install", "--target", "qwen-code", "--dest", withRecipeDest, "--category", "development"];
-        const previewWithRecipe = status([...withRecipeArgs, "--dry-run"], { env: withRecipeEnv });
-        assert.equal(previewWithRecipe.status, 0, previewWithRecipe.stdout + previewWithRecipe.stderr);
-        assert.match(previewWithRecipe.stdout, /google-chrome MISSING →/);
-        assert.doesNotMatch(previewWithRecipe.stdout, /no supported package manager found/);
-        assert.doesNotMatch(previewWithRecipe.stdout, /MCP \+=.*chrome-devtools/);
-        assert.match(previewWithRecipe.stdout, /^mcp prerequisites unmet: prerequisites missing; re-run with -y to install them/m);
-
-        const applyWithRecipe = status(withRecipeArgs, { env: withRecipeEnv });
-        assert.equal(applyWithRecipe.status, 1, applyWithRecipe.stdout + applyWithRecipe.stderr);
-        assert.match(applyWithRecipe.stdout, /^mcp prerequisites unmet: prerequisites missing; re-run with -y to install them/m);
-        assert.ok(existsSync(path.join(withRecipeDest, ".qwen", "skills", "dev-feature", "SKILL.md")), "development skills still install when Chrome is missing (recipe available)");
-        const settingsWithRecipe = path.join(withRecipeDest, ".qwen", "settings.json");
-        if (existsSync(settingsWithRecipe)) {
-          assert.equal(Object.hasOwn(JSON.parse(readFileSync(settingsWithRecipe, "utf8")).mcpServers ?? {}, "chrome-devtools"), false);
-        }
-
-        // Case 2: no package manager available -> both dry-run and apply exit 1 while keeping dev skills.
-        const noRecipeDest = path.join(missing.home, "proj-no-recipe");
-        const noRecipeArgs = ["install", "--target", "qwen-code", "--dest", noRecipeDest, "--category", "development"];
-        const noRecipeRe = new RegExp(`^mcp prerequisites unmet: missing required prerequisites with no ${process.platform} recipe: chrome-devtools/google-chrome`, "m");
-        const previewNoRecipe = status([...noRecipeArgs, "--dry-run"], { env: noRecipeEnv });
-        assert.equal(previewNoRecipe.status, 1, previewNoRecipe.stdout + previewNoRecipe.stderr);
-        assert.match(previewNoRecipe.stdout, /google-chrome MISSING → no supported package manager found/);
-        assert.doesNotMatch(previewNoRecipe.stdout, /MCP \+=.*chrome-devtools/);
-        assert.match(previewNoRecipe.stdout, noRecipeRe);
-
-        const applyNoRecipe = status(noRecipeArgs, { env: noRecipeEnv });
-        assert.equal(applyNoRecipe.status, 1, applyNoRecipe.stdout + applyNoRecipe.stderr);
-        assert.match(applyNoRecipe.stdout, noRecipeRe);
-        assert.ok(existsSync(path.join(noRecipeDest, ".qwen", "skills", "dev-feature", "SKILL.md")), "development skills still install when Chrome is missing (no recipe)");
-        const settingsNoRecipe = path.join(noRecipeDest, ".qwen", "settings.json");
-        if (existsSync(settingsNoRecipe)) {
-          assert.equal(Object.hasOwn(JSON.parse(readFileSync(settingsNoRecipe, "utf8")).mcpServers ?? {}, "chrome-devtools"), false);
-        }
-      }
-    } finally {
-      rmSync(missing.home, { recursive: true, force: true });
-    }
-  }
-
-  // OPTIONAL gap only. The suite stays offline, so the required-extras environment is not resolved
-  // again: the provisioned openosint tool environment (README, CI) is found read-only through the
-  // inherited `uv tool dir` and copied into the case's own UV_TOOL_DIR without the optional lookup
-  // tools. The real uv and the real interpreter then run the detection; every uv state directory
-  // lives inside the case home, so nothing is written outside it. Without that environment the case
-  // reports it and does not run, like the credential-delivery case in mcp-credential-launch.
-  const optionalTools = /^(holehe|sublist3r|sherlock)/i;
-  // Resolved the way production resolves it: the registry's uv prerequisite, PATH command first and
-  // then ~/.local/bin/uv, so a uv that only the home directory provides is found too.
-  const uvPrerequisite = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8"))
-    .services.openosint.provisioning.prerequisites.find((item) => item.id === "uv");
-  const uvDetected = detectPrerequisite(uvPrerequisite);
-  const uvPath = uvDetected.satisfied ? uvDetected.resolvedPath : null;
-  const inheritedTools = uvPath === null ? null : spawnSync(uvPath, ["tool", "dir"], { encoding: "utf8" }).stdout?.trim();
-  const provisionedEnv = inheritedTools ? path.join(inheritedTools, "openosint") : null;
-  const provisionedMcp = provisionedEnv ? path.join(provisionedEnv, "bin", "openosint-mcp") : null;
-  if (provisionedMcp === null || !existsSync(provisionedMcp)) {
-    console.log("install: the provisioned openosint environment is unavailable here; skipping the optional-gap preview case");
-  } else {
-    const optional = launcherHome("optional-gap-home");
-    try {
-      const toolDir = path.join(optional.home, "uv-tools");
-      cpSync(provisionedEnv, path.join(toolDir, "openosint"), {
-        recursive: true,
-        verbatimSymlinks: true,
-        filter: (source) => !optionalTools.test(path.basename(source)),
-      });
-      symlinkSync(path.join(toolDir, "openosint", "bin", "openosint-mcp"), path.join(optional.bin, "openosint-mcp"));
-      const env = {
-        ...process.env,
-        HOME: optional.home,
-        USERPROFILE: optional.home,
-        UV_TOOL_DIR: toolDir,
-        UV_TOOL_BIN_DIR: optional.bin,
-        UV_CACHE_DIR: path.join(optional.home, "uv-cache"),
-        UV_PYTHON_INSTALL_DIR: path.join(optional.home, "uv-python"),
-        UV_OFFLINE: "1",
-        XDG_DATA_HOME: path.join(optional.home, ".local", "share"),
-        XDG_CACHE_HOME: path.join(optional.home, ".cache"),
-        XDG_CONFIG_HOME: path.join(optional.home, ".config"),
-        PATH: cleanPath(optional.bin, path.dirname(uvPath)),
-      };
-      const args = installArgs(optional.home);
-      run(args, { env });
-      const preview = run([...args, "--dry-run"], { env });
-      assert.match(preview, /openosint-tools MISSING .*\(optional\)/, "the optional gap is what this case is about");
-      assert.doesNotMatch(preview, /openosint-(mcp|extras) MISSING/);
-      assert.match(preview, /^counts: .*config merges 0, blocked 0$/m);
-      assert.doesNotMatch(preview, /MCP \+=/);
-      assert.match(run(args, { env }), /^ {2}config merges: 0$/m);
-    } finally {
-      rmSync(optional.home, { recursive: true, force: true });
-    }
-  }
+  const bin = ownTmp("repeat-preview-bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, "npx"), "#!/usr/bin/env node\n", { mode: 0o755 });
+  const env = { ...process.env, PATH: [bin, process.env.PATH].join(path.delimiter) };
+  const dest = ownTmp("repeat-preview");
+  const args = ["install", "--target", "codex", "--scope", "user", "--dest", dest, "--category", "mcps", "--service", "chrome-devtools,synapse"];
+  assert.match(run(args, { env }), /^ {2}config merges: 2$/m);
+  assert.match(readFileSync(path.join(dest, ".codex", "config.toml"), "utf8"), /agent-surface-mcp-env/);
+  const preview = run([...args, "--dry-run"], { env });
+  assert.match(preview, /^counts: .*config merges 0, blocked 0$/m);
+  assert.doesNotMatch(preview, /MCP \+=/);
+  assert.match(run(args, { env }), /^ {2}config merges: 0$/m);
 }
 
 const scopeRootDest = ownTmp("scope-root");
@@ -1415,7 +1013,6 @@ const userScopeHome = ownTmp("user-scope-home");
 rmSync(userScopeHome, { recursive: true, force: true });
 mkdirSync(userScopeHome, { recursive: true });
 installClineExtension(userScopeHome);
-writeFirstPartyLaunchers(userScopeHome);
 // A desktop profile's Documents entry, which xdg-user-dir reads on Linux, so Cline's user paths below
 // stay under ~/Documents on any host; os-routes covers a redirected folder.
 mkdirSync(path.join(userScopeHome, ".config"), { recursive: true });
@@ -1998,13 +1595,14 @@ run(["install", "--target", "codex", "--dest", existingCodexMcpDest, "--category
 assert.equal(readFileSync(existingCodexConfig, "utf8"), userListedCodexMcp, "a rerun changes nothing");
 rmSync(existingCodexMcpDest, { recursive: true, force: true });
 
-// The Synapse PostToolUse hook follows the synapse server on the three hosts whose hooks can add
-// context (synapse-hook.mjs): merged beside the user's own hooks, unchanged by a rerun, and removed
-// alone when the server is pruned.
+// The Synapse hooks follow the synapse server on the three hosts whose hooks can add context
+// (synapse-hook.mjs): merged beside the user's own hooks, unchanged by a rerun, and removed alone when
+// the server is pruned.
 {
   const hookCommand = synapseHookCommand();
   const hook = { launcher: synapseHookLauncher(), command: hookCommand };
   const synapseEntry = { matcher: "*", hooks: [{ type: "command", command: hookCommand }] };
+  const synapseHooks = { PostToolUse: [synapseEntry], Stop: [synapseEntry] };
   const userPostToolUse = { matcher: "Edit", hooks: [{ type: "command", command: "format-on-edit" }] };
   const userPreToolUse = { matcher: "*", hooks: [{ type: "command", command: "guard" }] };
   const userSettings = [
@@ -2029,7 +1627,7 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
   mkdirSync(path.join(claudeDest, ".claude"), { recursive: true });
   const claudeSettingsPath = path.join(claudeDest, ".claude", "settings.json");
   writeFileSync(claudeSettingsPath, userSettings);
-  assert.match(installSynapse("claude-code", claudeDest, ["--dry-run"]), /\.claude\/settings\.json PostToolUse \+= synapse-hook/, "dry-run lists the hook change");
+  assert.match(installSynapse("claude-code", claudeDest, ["--dry-run"]), /\.claude\/settings\.json PostToolUse, Stop \+= synapse-hook/, "dry-run lists the hook change");
   assert.equal(readFileSync(claudeSettingsPath, "utf8"), userSettings, "dry-run writes nothing");
   installSynapse("claude-code", claudeDest);
   const claudeText = readFileSync(claudeSettingsPath, "utf8");
@@ -2037,46 +1635,111 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
   assert.match(claudeText, /\/\/ the user's formatter/);
   const claudeSettings = parseJsonc(claudeText, "claude settings");
   assert.deepEqual(claudeSettings.permissions, { allow: ["Bash(ls)"] });
-  assert.deepEqual(claudeSettings.hooks, { PostToolUse: [userPostToolUse, synapseEntry], PreToolUse: [userPreToolUse] });
+  assert.deepEqual(claudeSettings.hooks, { PostToolUse: [userPostToolUse, synapseEntry], PreToolUse: [userPreToolUse], Stop: [synapseEntry] });
   installSynapse("claude-code", claudeDest);
   assert.equal(readFileSync(claudeSettingsPath, "utf8"), claudeText, "a rerun changes nothing");
 
-  // Pruning the server removes only its hook entry; a file the entry alone needed loses its hooks key.
+  // Pruning the server removes only its hook entries; a file they alone needed loses its hooks key.
   const prune = [{ entries: [], removeMcpServers: ["synapse"] }];
-  const pruned = await planSynapseHook({ target: "claude-code", installRoot: claudeDest, configMerges: prune });
-  assert.equal(pruned.change, "remove");
+  const [pruned] = await planSynapseHook({ target: "claude-code", installRoot: claudeDest, configMerges: prune });
+  assert.deepEqual(pruned.removed, ["PostToolUse", "Stop"]);
   assert.match(pruned.content, /\/\/ the user's formatter/);
   assert.deepEqual(parseJsonc(pruned.content, "pruned").hooks, { PostToolUse: [userPostToolUse], PreToolUse: [userPreToolUse] });
   writeFileSync(claudeSettingsPath, '{\n  "model": "keep"\n}\n');
   installSynapse("claude-code", claudeDest);
-  const alone = await planSynapseHook({ target: "claude-code", installRoot: claudeDest, configMerges: prune });
+  const [alone] = await planSynapseHook({ target: "claude-code", installRoot: claudeDest, configMerges: prune });
   assert.deepEqual(parseJsonc(alone.content, "alone"), { model: "keep" });
   rmSync(claudeDest, { recursive: true, force: true });
 
   const codexDest = ownTmp("synapse-hook-codex");
   rmSync(codexDest, { recursive: true, force: true });
-  assert.match(installSynapse("codex", codexDest), /NOTE: Codex runs the Synapse hook in \.codex\/hooks\.json only after you trust it/, "the install names the one-time trust step");
-  assert.deepEqual(JSON.parse(readFileSync(path.join(codexDest, ".codex", "hooks.json"), "utf8")), { hooks: { PostToolUse: [synapseEntry] } });
-  assert.doesNotMatch(installSynapse("codex", codexDest), /NOTE: Codex runs the Synapse hook/, "an unchanged entry asks for nothing new");
+  assert.match(installSynapse("codex", codexDest), /NOTE: Codex runs the Synapse hooks in \.codex\/hooks\.json only after you trust them/, "the install names the one-time trust step");
+  const codexHooks = path.join(codexDest, ".codex", "hooks.json");
+  assert.deepEqual(JSON.parse(readFileSync(codexHooks, "utf8")), { hooks: synapseHooks });
+  assert.doesNotMatch(installSynapse("codex", codexDest), /NOTE: Codex runs the Synapse hooks/, "unchanged entries ask for nothing new");
+  // An earlier install wired PostToolUse alone: the new entry joins it, and Codex must trust that one.
+  writeFileSync(codexHooks, JSON.stringify({ hooks: { PostToolUse: [synapseEntry] } }));
+  assert.match(installSynapse("codex", codexDest), /NOTE: Codex runs the Synapse hooks/);
+  assert.deepEqual(JSON.parse(readFileSync(codexHooks, "utf8")), { hooks: synapseHooks });
   rmSync(codexDest, { recursive: true, force: true });
 
-  // Droid reads settings.json's hooks only while hooks.json is absent, so the entry joins them there.
-  const droidDest = ownTmp("synapse-hook-droid");
-  rmSync(droidDest, { recursive: true, force: true });
-  mkdirSync(path.join(droidDest, ".factory"), { recursive: true });
-  writeFileSync(path.join(droidDest, ".factory", "settings.json"), `${JSON.stringify({ model: "keep", hooks: { PreToolUse: [userPreToolUse] } }, null, 2)}\n`);
-  installSynapse("droid", droidDest);
-  assert.equal(existsSync(path.join(droidDest, ".factory", "hooks.json")), false, "a new hooks.json would hide the settings.json hooks");
-  assert.deepEqual(JSON.parse(readFileSync(path.join(droidDest, ".factory", "settings.json"), "utf8")), {
-    model: "keep",
-    hooks: { PreToolUse: [userPreToolUse], PostToolUse: [synapseEntry] },
-  });
-  rmSync(droidDest, { recursive: true, force: true });
-  const freshDroidDest = ownTmp("synapse-hook-droid-fresh");
-  rmSync(freshDroidDest, { recursive: true, force: true });
+  // Droid takes an event from hooks.json when that file defines it, even as an empty list, and from
+  // settings.json otherwise; hooks/hooks.json counts only while hooks.json is absent
+  // (docs.factory.com/harness/hooks). What a user had in effect must stay so beside Synapse's entry.
+  const droidHookFiles = ["settings.json", "hooks.json", path.join("hooks", "hooks.json")].map((file) => path.join(".factory", file));
+  const [settingsFile, hooksFile, olderHooksFile] = droidHookFiles;
+  const group = (...commands) => [{ matcher: "*", hooks: commands.map((command) => ({ type: "command", command })) }];
+  const droidProject = (files) => {
+    const dest = mkdtempSync(ownTmp("synapse-hook-droid-"));
+    for (const [file, content] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dest, file)), { recursive: true });
+      writeFileSync(path.join(dest, file), `${JSON.stringify(content, null, 2)}\n`);
+    }
+    return dest;
+  };
+  const textsIn = (dest) => droidHookFiles.map((file) => (existsSync(path.join(dest, file)) ? readFileSync(path.join(dest, file), "utf8") : null));
+  const commandsInEffect = (dest) => {
+    const [settings, hooks, olderHooks] = textsIn(dest).map((text) => text && JSON.parse(text));
+    return Object.fromEntries(
+      Object.entries({ ...settings?.hooks, ...(hooks ?? olderHooks) })
+        .map(([event, groups]) => [event, groups.flatMap((item) => item.hooks.map((entry) => entry.command))]),
+    );
+  };
+  const freshDroidDest = droidProject({});
   installSynapse("droid", freshDroidDest);
-  assert.deepEqual(JSON.parse(readFileSync(path.join(freshDroidDest, ".factory", "hooks.json"), "utf8")), { PostToolUse: [synapseEntry] });
+  assert.deepEqual(JSON.parse(readFileSync(path.join(freshDroidDest, hooksFile), "utf8")), synapseHooks);
   rmSync(freshDroidDest, { recursive: true, force: true });
+  const droidDest = droidProject({ [settingsFile]: { model: "keep", hooks: { Stop: group("notify-me") } }, [hooksFile]: { PreToolUse: group("guard") } });
+  installSynapse("droid", droidDest);
+  assert.deepEqual(commandsInEffect(droidDest), { PreToolUse: ["guard"], PostToolUse: [hookCommand], Stop: ["notify-me", hookCommand] });
+  assert.equal(JSON.parse(readFileSync(path.join(droidDest, settingsFile), "utf8")).model, "keep");
+  rmSync(droidDest, { recursive: true, force: true });
+
+  const wire = [{ entries: [["synapse", {}]] }];
+  for (const [name, files, inEffect] of [
+    ["hooks in settings.json alone",
+      { [settingsFile]: { hooks: { PreToolUse: group("guard") } } },
+      { PreToolUse: ["guard"], PostToolUse: [hookCommand], Stop: [hookCommand] }],
+    ["hooks in the older hooks/hooks.json",
+      { [olderHooksFile]: { PreToolUse: group("guard"), Stop: group("notify-me") } },
+      { PreToolUse: ["guard"], PostToolUse: [hookCommand], Stop: ["notify-me", hookCommand] }],
+    ["a Stop hook in settings.json, after an install that wired PostToolUse alone",
+      { [settingsFile]: { hooks: { Stop: group("notify-me") } }, [hooksFile]: { PostToolUse: group(hookCommand) } },
+      { PostToolUse: [hookCommand], Stop: ["notify-me", hookCommand] }],
+    ["a formatter in settings.json that an earlier install hid",
+      { [settingsFile]: { hooks: { PostToolUse: group("format-on-edit") } }, [hooksFile]: { PostToolUse: group(hookCommand) } },
+      { PostToolUse: ["format-on-edit", hookCommand], Stop: [hookCommand] }],
+    ["a Stop hook in hooks.json that replaces the one in settings.json",
+      { [settingsFile]: { hooks: { Stop: group("replaced") } }, [hooksFile]: { Stop: group("notify-me") } },
+      { PostToolUse: [hookCommand], Stop: ["notify-me", hookCommand] }],
+    ["a Stop hook in settings.json that hooks.json clears",
+      { [settingsFile]: { hooks: { Stop: group("notify-me") } }, [hooksFile]: { Stop: [] } },
+      { PostToolUse: [hookCommand], Stop: [] }],
+    ["an empty list that clears nothing",
+      { [hooksFile]: { PostToolUse: [] } },
+      { PostToolUse: [hookCommand], Stop: [hookCommand] }],
+    ["an empty hooks object in settings.json",
+      { [settingsFile]: { hooks: {} } },
+      { PostToolUse: [hookCommand], Stop: [hookCommand] }],
+  ]) {
+    const dest = droidProject(files);
+    const plan = async (configMerges) => {
+      for (const edit of await planSynapseHook({ target: "droid", installRoot: dest, configMerges })) writeFileSync(edit.output, edit.content);
+    };
+    const usersOwn = (effect) => Object.fromEntries(
+      Object.entries(effect).map(([event, commands]) => [event, commands.filter((command) => command !== hookCommand)]).filter(([, commands]) => commands.length > 0),
+    );
+    await plan(wire);
+    assert.deepEqual(commandsInEffect(dest), inEffect, name);
+    const wired = textsIn(dest);
+    assert.deepEqual(droidHookFiles.filter((_, index) => wired[index] !== null), droidHookFiles.filter((file) => file in files), `${name}: no other hook file appears`);
+    await plan(wire);
+    assert.deepEqual(textsIn(dest), wired, `${name}: a rerun changes nothing`);
+    await plan(prune);
+    assert.deepEqual(usersOwn(commandsInEffect(dest)), usersOwn(inEffect), `${name}: a prune leaves the user's hooks as they were`);
+    assert.equal(textsIn(dest).some((text) => text?.includes("synapse-hook")), false, `${name}: and no entry of Synapse's`);
+    rmSync(dest, { recursive: true, force: true });
+  }
 
   // Removal from a single-line hook file leaves valid JSON with the user's hooks intact.
   const userGroup = { matcher: "Bash", hooks: [{ type: "command", command: "a" }] };
@@ -2086,14 +1749,17 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
     `{"hooks":{"PostToolUse":[${JSON.stringify(userGroup)},${JSON.stringify(synapseEntry)}]}}`,
     `{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[${userHook},${ourHook}]}]}}`,
     `{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[${ourHook},${userHook},${ourHook}]}]}}`,
+    `{"hooks":{"PostToolUse":[${JSON.stringify(userGroup)}],"Stop":[${JSON.stringify(synapseEntry)}]}}`,
   ]) {
-    const removed = mergeSynapseHook(oneLine, ["hooks", "PostToolUse"], hook, false, "settings.json");
+    const removed = mergeSynapseHook(oneLine, ["hooks"], hook, false, "settings.json");
     assert.deepEqual(parseJsonc(removed, "one-line removal"), { hooks: { PostToolUse: [userGroup] } }, oneLine);
   }
 
   // Hook keys of the wrong type stop the install instead of being overwritten.
-  assert.throws(() => mergeSynapseHook('{"hooks": []}', ["hooks", "PostToolUse"], hook, true, "settings.json"), /hooks must be an object/);
-  assert.throws(() => mergeSynapseHook('{"hooks": {"PostToolUse": {}}}', ["hooks", "PostToolUse"], hook, true, "settings.json"), /hooks\.PostToolUse must be an array/);
+  assert.throws(() => mergeSynapseHook('{"hooks": []}', ["hooks"], hook, true, "settings.json"), /hooks must be an object/);
+  for (const event of ["PostToolUse", "Stop"]) {
+    assert.throws(() => mergeSynapseHook(`{"hooks": {"${event}": {}}}`, ["hooks"], hook, true, "settings.json"), new RegExp(`hooks\\.${event} must be an array`));
+  }
 
   // The command quotes what the shell would split and carries only the entry's routing variables.
   assert.equal(synapseHookCommand("/home/a"), "/home/a/.local/bin/synapse-hook");
@@ -2106,92 +1772,76 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
   // removes it whatever routing it carries.
   const routed = { launcher: "/home/a/.local/bin/synapse-hook", command: "SYNAPSE_NAMESPACE=team /home/a/.local/bin/synapse-hook" };
   const stale = '{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"SYNAPSE_NAMESPACE=old /home/a/.local/bin/synapse-hook"}]}]}}';
-  const updated = mergeSynapseHook(stale, ["hooks", "PostToolUse"], routed, true, "settings.json");
-  assert.deepEqual(parseJsonc(updated, "updated").hooks.PostToolUse, [{ matcher: "Bash", hooks: [{ type: "command", command: routed.command }] }]);
-  assert.equal(mergeSynapseHook(updated, ["hooks", "PostToolUse"], routed, true, "settings.json"), updated, "a rerun changes nothing");
-  assert.deepEqual(parseJsonc(mergeSynapseHook(stale, ["hooks", "PostToolUse"], routed, false, "settings.json"), "pruned"), {});
+  const updated = mergeSynapseHook(stale, ["hooks"], routed, true, "settings.json");
+  assert.deepEqual(parseJsonc(updated, "updated").hooks, {
+    PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: routed.command }] }],
+    Stop: [{ matcher: "*", hooks: [{ type: "command", command: routed.command }] }],
+  });
+  assert.equal(mergeSynapseHook(updated, ["hooks"], routed, true, "settings.json"), updated, "a rerun changes nothing");
+  assert.deepEqual(parseJsonc(mergeSynapseHook(stale, ["hooks"], routed, false, "settings.json"), "pruned"), {});
   // Only a command this module could have written is Synapse's: a user's own wrapper around the
   // launcher is neither rewritten nor pruned, and a value the renderer had to quote still matches.
   const wrapped = '{"hooks":{"PostToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"nice /home/a/.local/bin/synapse-hook"}]}]}}';
-  assert.equal(mergeSynapseHook(wrapped, ["hooks", "PostToolUse"], routed, false, "settings.json"), wrapped);
-  assert.equal(parseJsonc(mergeSynapseHook(wrapped, ["hooks", "PostToolUse"], routed, true, "settings.json"), "added").hooks.PostToolUse.length, 2);
+  assert.equal(mergeSynapseHook(wrapped, ["hooks"], routed, false, "settings.json"), wrapped);
+  assert.equal(parseJsonc(mergeSynapseHook(wrapped, ["hooks"], routed, true, "settings.json"), "added").hooks.PostToolUse.length, 2);
   const quoted = { launcher: routed.launcher, command: synapseHookCommand("/home/a", { SYNAPSE_DB_DIR: "/data/it's here" }) };
-  const quotedFile = mergeSynapseHook(null, ["hooks", "PostToolUse"], quoted, true, "settings.json");
-  assert.deepEqual(parseJsonc(mergeSynapseHook(quotedFile, ["hooks", "PostToolUse"], routed, false, "settings.json"), "pruned"), {});
+  const quotedFile = mergeSynapseHook(null, ["hooks"], quoted, true, "settings.json");
+  assert.deepEqual(parseJsonc(mergeSynapseHook(quotedFile, ["hooks"], routed, false, "settings.json"), "pruned"), {});
   // An entry that clears a routing variable carries the empty value, which a rerun and a prune still find.
   const cleared = { launcher: routed.launcher, command: synapseHookCommand("/home/a", { SYNAPSE_NAMESPACE: "" }) };
   assert.equal(cleared.command, "SYNAPSE_NAMESPACE='' /home/a/.local/bin/synapse-hook");
-  const clearedFile = mergeSynapseHook(null, ["hooks", "PostToolUse"], cleared, true, "settings.json");
-  assert.equal(mergeSynapseHook(clearedFile, ["hooks", "PostToolUse"], cleared, true, "settings.json"), clearedFile, "a rerun changes nothing");
-  assert.deepEqual(parseJsonc(mergeSynapseHook(clearedFile, ["hooks", "PostToolUse"], routed, false, "settings.json"), "pruned"), {});
+  const clearedFile = mergeSynapseHook(null, ["hooks"], cleared, true, "settings.json");
+  assert.equal(mergeSynapseHook(clearedFile, ["hooks"], cleared, true, "settings.json"), clearedFile, "a rerun changes nothing");
+  assert.deepEqual(parseJsonc(mergeSynapseHook(clearedFile, ["hooks"], routed, false, "settings.json"), "pruned"), {});
   // Codex keeps the entry's env in TOML; the plan reads it there too.
   const codexRoot = ownTmp("synapse-hook-codex-toml");
   rmSync(codexRoot, { recursive: true, force: true });
   mkdirSync(codexRoot, { recursive: true });
   const codexToml = '[mcp_servers.synapse]\ncommand = "x"\nargs = []\n\n[mcp_servers.synapse.env]\nSYNAPSE_DB_DIR = "/data/syn"\nSYNAPSE_AGENT_ID = "me"\n';
-  const codexPlan = await planSynapseHook({ target: "codex", installRoot: codexRoot, home: "/home/a", configMerges: [{ entries: [["synapse", {}]], format: "codex-toml", relativeOutput: ".codex/config.toml", content: codexToml }] });
+  const [codexPlan] = await planSynapseHook({ target: "codex", installRoot: codexRoot, home: "/home/a", configMerges: [{ entries: [["synapse", {}]], format: "codex-toml", relativeOutput: ".codex/config.toml", content: codexToml }] });
   assert.equal(JSON.parse(codexPlan.content).hooks.PostToolUse[0].hooks[0].command, "SYNAPSE_DB_DIR=/data/syn /home/a/.local/bin/synapse-hook");
   rmSync(codexRoot, { recursive: true, force: true });
 }
 
-// The installed hook command runs in the host's shell and routes like the user's synapse entry, so the
-// hook reads the store the server writes, even where the entry overrides the host's environment: one
-// entry pins a project, the other clears the namespace the host sets. Every path holds a space. The
-// launchers, hook and store are the real ones from mcps/synapse; the suite runs after
-// `npm run install:mcps` has built them.
+// The installed hook command runs in the host's shell and hands the hook the routing of the user's
+// synapse entry, even where the entry overrides the host's environment: one entry pins a project, the
+// other clears the namespace the host sets. Every path holds a space.
+/*
+SUBSTITUTE_JUSTIFICATION
+- substitute: a hook script that prints the routing variables it was started with
+- replaces: the built mcps/synapse/dist/src/hook.js
+- necessity: a clean clone has no build, and what the installer owns ends at the command it writes
+- real-option: the real hook needs `npm ci` and a compile in mcps/synapse first
+- proof-limit: the store the hook opens with these variables is not covered here
+- real-proof: mcps/synapse/test/hook.test.ts runs the compiled hook against a real store
+*/
 {
-  const synapseDist = path.join(root, "mcps", "synapse", "dist", "src");
-  assert.ok(existsSync(path.join(synapseDist, "hook.js")), "build mcps/synapse first: npm run install:synapse");
-  const { Store } = await import(pathToFileURL(path.join(synapseDist, "store.js")).href);
-  const { SystemClock } = await import(pathToFileURL(path.join(synapseDist, "clock.js")).href);
-  const { canonicalRoot, hashKey } = await import(pathToFileURL(path.join(synapseDist, "namespace.js")).href);
   const base = mkdtempSync(path.join(os.tmpdir(), "synapse hook "));
   const home = path.join(base, "user home");
   const dbDir = path.join(base, "pinned store");
-  const pinned = path.join(base, "pinned project");
-  mkdirSync(pinned, { recursive: true });
-  writeShims({
-    binDir: path.join(home, ".local", "bin"),
-    nodeBin: process.execPath,
-    override: "SYNAPSE_NODE",
-    entries: { "synapse-bridge": path.join(synapseDist, "server.js"), "synapse-hook": path.join(synapseDist, "hook.js") },
-  });
-  const installEnv = { ...process.env, HOME: home, USERPROFILE: home };
-  const store = new Store({ clock: new SystemClock(), dbDir, globalDbPath: path.join(dbDir, "global.sqlite") });
-  const routes = [
-    { name: "pinned", entryEnv: { SYNAPSE_DB_DIR: dbDir, SYNAPSE_PROJECT: pinned }, key: canonicalRoot(pinned) },
-    { name: "cleared", entryEnv: { SYNAPSE_DB_DIR: dbDir, SYNAPSE_NAMESPACE: "" }, key: canonicalRoot(base) },
-  ];
+  const hookScript = path.join(base, "print routing.mjs");
+  writeFileSync(hookScript, 'console.log(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith("SYNAPSE_")))));\n');
+  const binDir = writeFirstPartyLaunchers(home);
+  writeShims({ binDir, nodeBin: process.execPath, override: "SYNAPSE_NODE", entries: { "synapse-hook": hookScript } });
   try {
-    for (const { name, entryEnv, key } of routes) {
+    for (const [name, entryEnv] of Object.entries({
+      pinned: { SYNAPSE_DB_DIR: dbDir, SYNAPSE_PROJECT: path.join(base, "pinned project") },
+      cleared: { SYNAPSE_DB_DIR: dbDir, SYNAPSE_NAMESPACE: "" },
+    })) {
       const dest = path.join(base, `${name} dest`);
       mkdirSync(dest, { recursive: true });
       const mcpConfig = path.join(dest, ".mcp.json");
       writeFileSync(mcpConfig, `${JSON.stringify({ mcpServers: { synapse: { type: "stdio", command: "synapse-bridge", args: [], env: entryEnv } } }, null, 2)}\n`);
-      run(["install", "--target", "claude-code", "--dest", dest, "--category", "mcps", "--service", "synapse"], { env: installEnv });
+      run(["install", "--target", "claude-code", "--dest", dest, "--category", "mcps", "--service", "synapse"], { env: { ...process.env, HOME: home, USERPROFILE: home } });
       assert.deepEqual(parseJsonc(readFileSync(mcpConfig, "utf8"), ".mcp.json").mcpServers.synapse.env, entryEnv, "the install keeps the entry's routing");
       const settings = parseJsonc(readFileSync(path.join(dest, ".claude", "settings.json"), "utf8"), "settings.json");
       assert.equal(settings.hooks.PostToolUse.length, 1);
       const command = settings.hooks.PostToolUse[0].hooks[0].command;
-      const projectDbPath = path.join(dbDir, `${hashKey(key)}.sqlite`);
-      store.remember({ projectDbPath, agentId: "peer", content: "seed" });
-      // The host runs the command through its shell, from wherever the session works, in an
-      // environment that names another namespace.
-      const hook = () => spawnSync("/bin/sh", ["-c", command], {
-        cwd: base,
-        encoding: "utf8",
-        env: { PATH: process.env.PATH ?? "", HOME: home, SYNAPSE_NAMESPACE: "ambient-team" },
-        input: JSON.stringify({ session_id: name, cwd: base, hook_event_name: "PostToolUse", tool_name: "Bash" }),
-      });
-      const baseline = hook();
-      assert.deepEqual([baseline.status, baseline.stdout], [0, ""], `${command} -> ${baseline.stderr}`);
-      store.remember({ projectDbPath, agentId: "peer", content: `${name} marker` });
-      const delivered = hook();
-      assert.equal(delivered.status, 0, delivered.stderr);
-      assert.match(delivered.stdout, new RegExp(`${name} marker`), `${command} read the store the synapse entry routes to`);
+      const hook = spawnSync("/bin/sh", ["-c", command], { cwd: base, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: home, SYNAPSE_NAMESPACE: "ambient-team" } });
+      assert.equal(hook.status, 0, `${command} -> ${hook.stderr}`);
+      assert.deepEqual(JSON.parse(hook.stdout), { SYNAPSE_NAMESPACE: "ambient-team", ...entryEnv }, command);
     }
   } finally {
-    store.close();
     rmSync(base, { recursive: true, force: true });
   }
 }
@@ -2700,7 +2350,7 @@ for (const required of [
 }
 // A category install fails when a registered skill pack or its license is absent, so every one ships.
 for (const [id, service] of Object.entries(JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services)) {
-  if (!["skill-pack", "behavior-pack"].includes(service.kind)) continue;
+  if (service.kind !== "skill-pack") continue;
   for (const skillRoot of service.skill_roots) {
     const shipped = skillRoot.endsWith("/*")
       ? [...packedPaths].some((file) => file.startsWith(skillRoot.slice(0, -1)) && file.endsWith("/SKILL.md"))
@@ -2783,7 +2433,7 @@ assert.equal([...packedPaths].some((file) => file.startsWith(".agent-surface/"))
 
     execFileSync(
       process.execPath,
-      [path.join(packagedRoot, "src", "cli.mjs"), "install", "--target", "codex", "--dest", dest],
+      [path.join(packagedRoot, "src", "cli.mjs"), "install", "--target", "codex", "--dest", dest, "--no-mcps"],
       { cwd: packagedRoot, encoding: "utf8" },
     );
 
@@ -2831,17 +2481,10 @@ const allTargetsDest = mkdtempSync(path.join(os.tmpdir(), "agent-surface-all-tar
 try {
   const allTargetsInstall = run(["install", "--target", "all", "--scope", "user", "--dest", allTargetsDest]);
   const manifestRoot = path.join(allTargetsDest, ".agent-surface");
-  // `--target all` covers every INSTALLABLE target. An export format has no install destination of
-  // its own — its package is handed to the host's own plugin manager — so it is skipped rather than
-  // written somewhere invented. Asserted explicitly so the skip stays deliberate.
   const planTargets = (output) => [...output.matchAll(/^target: (\S+)$/gm)].map((match) => match[1]);
   const runtimeAllPlan = run(["install", "--runtime", "all", "--scope", "user", "--dest", allTargetsDest, "--dry-run"]);
   assert.deepEqual(planTargets(runtimeAllPlan), planTargets(allTargetsInstall), "the --runtime alias selects the same set");
-  for (const [target, adapter] of Object.entries(targets)) {
-    if (adapter.buildOnly) {
-      assert.ok(!existsSync(path.join(manifestRoot, `${target}-manifest.json`)), `${target}: not installed by --target all`);
-      continue;
-    }
+  for (const target of Object.keys(targets)) {
     const manifest = JSON.parse(
       readFileSync(path.join(manifestRoot, `${target}-manifest.json`), "utf8"),
     );
@@ -2871,9 +2514,9 @@ try {
   rmSync(allTargetsDest, { recursive: true, force: true });
 }
 
-// --no-mcps renders host files without provisioning the machine: no MCP wiring, no recipes, no
-// launcher, no hook, and nothing written outside --dest. The run gets an empty HOME and a PATH holding
-// only node and git, so a stray recipe or launcher write has nowhere to succeed silently.
+// --no-mcps renders host files alone: no MCP wiring, server build, launcher or hook, and nothing
+// written outside --dest. The run gets an empty HOME and a PATH holding only node and git, so a stray
+// build or launcher write has nowhere to succeed silently.
 {
   const noMcpsRoot = ownTmp("no-mcps");
   const toolBin = path.join(noMcpsRoot, "bin");
@@ -2930,7 +2573,7 @@ try {
     const label = `${target} ${extra.join(" ")}`.trim();
     const withMcps = path.join(noMcpsRoot, `with-${target}-${extra.length}`);
     const without = path.join(noMcpsRoot, `without-${target}-${extra.length}`);
-    // The reference install runs in the suite's provisioned home, as every other install here does.
+    // The reference install runs in the suite's home, as every other install here does.
     const reference = status(["install", "--target", target, "--scope", "user", "--dest", withMcps, ...extra]);
     assert.equal(reference.status, 0, `${label}: reference install\n${reference.stdout}${reference.stderr}`);
 
@@ -2940,7 +2583,7 @@ try {
     assert.equal(result.status, 0, `${label}: --no-mcps exits 0\n${result.stdout}${result.stderr}`);
     assert.deepEqual(readdirSync(home), [], `${label}: --no-mcps leaves HOME empty`);
     assert.deepEqual(checkoutState(), before, `${label}: --no-mcps leaves the repository checkout untouched`);
-    assert.doesNotMatch(result.stdout, /MCP servers wired|mcp launcher|provisioning|mcp prerequisites/, `${label}: no MCP or provisioning step runs`);
+    assert.doesNotMatch(result.stdout, /MCP servers wired|mcp launcher|mcp server |mcp prerequisites/, `${label}: no MCP step runs`);
 
     const referenceFiles = rel(withMcps);
     const renderedFiles = rel(without);
@@ -2976,24 +2619,6 @@ try {
     assert.equal(again.status, 0, `render-only reinstall\n${again.stdout}${again.stderr}`);
     for (const [file, text] of wired) assert.equal(readFileSync(path.join(dest, file), "utf8"), text, `${file} keeps its wired Synapse entry`);
     assert.deepEqual(readdirSync(home), [], "the reinstall leaves HOME empty");
-  }
-
-  // install's --service only ever names MCP servers: a skill-pack id fails the same way with and
-  // without the switch, so --no-mcps adds no conflict claim of its own for it. An MCP server named
-  // beside it is refused by naming that server.
-  {
-    const args = ["install", "--target", "opencode", "--scope", "user", "--category", "development", "--service", "open-code-review", "--dry-run"];
-    const home = emptyHome("pack");
-    const plain = status([...args, "--dest", path.join(noMcpsRoot, "pack")], { env: renderOnlyEnv(home) });
-    const switched = status([...args, "--no-mcps", "--dest", path.join(noMcpsRoot, "pack")], { env: renderOnlyEnv(home) });
-    assert.equal(switched.status, plain.status, "the switch leaves a skill-pack --service outcome as it was");
-    assert.equal(switched.stderr, plain.stderr, "and its message");
-    assert.doesNotMatch(switched.stderr, /--no-mcps/, "the switch is not blamed for it");
-    const mixed = status(["install", "--target", "opencode", "--scope", "user", "--dest", path.join(noMcpsRoot, "pack-mixed"), "--category", "development", "--service", "open-code-review,chrome-devtools", "--no-mcps"], { env: renderOnlyEnv(emptyHome("pack-mixed")) });
-    assert.equal(mixed.status, 1, "a named MCP server is refused");
-    assert.match(mixed.stderr, /--no-mcps conflicts with --service chrome-devtools:/, "the error names the MCP server");
-    assert.doesNotMatch(mixed.stderr, /open-code-review/, "the skill-pack is not blamed");
-    assert.ok(!existsSync(path.join(noMcpsRoot, "pack-mixed")), "a refused install writes nothing");
   }
 
   // The switch contradicts a selection that is only MCPs.
@@ -3055,9 +2680,8 @@ try {
   const unknownCategory = status(["install", "--target", "qwen-code", "--dest", ownTmp("modding-gone"), "--category", "modding", "--dry-run"]);
   assert.notEqual(unknownCategory.status, 0, "the removed category is no longer selectable");
   assert.match(unknownCategory.stderr, /unsupported install category: modding/);
-  const installable = Object.entries(targets).filter(([, adapter]) => !adapter.buildOnly).map(([id]) => id);
   const checked = [];
-  for (const target of installable) {
+  for (const target of Object.keys(targets)) {
     const dest = ownTmp(`modding-prune-${target}`);
     rmSync(dest, { recursive: true, force: true });
     const seed = status(["install", "--target", target, "--dest", dest, "--category", "development"]);
@@ -3091,14 +2715,15 @@ try {
 }
 
 // Claude Code general installs merge attribution: { commit: "", pr: "" } into .claude/settings.json
-// without clobbering or being clobbered by the Synapse PostToolUse hook, user keys/comments, or
+// without clobbering or being clobbered by the Synapse hooks, user keys/comments, or
 // `--category mcps` installs that leave root settings alone.
 {
   const hookCommand = synapseHookCommand();
   const synapseEntry = { matcher: "*", hooks: [{ type: "command", command: hookCommand }] };
+  const synapseHooks = { PostToolUse: [synapseEntry], Stop: [synapseEntry] };
   const userPostToolUse = { matcher: "Edit", hooks: [{ type: "command", command: "format-on-edit" }] };
 
-  // 1. Fresh user-scope general install writes attribution + Synapse hook; rerun is a byte-identical no-op.
+  // 1. Fresh user-scope general install writes attribution + Synapse hooks; rerun is a byte-identical no-op.
   const freshDest = ownTmp("claude-attribution-fresh");
   rmSync(freshDest, { recursive: true, force: true });
   run(["install", "--target", "claude-code", "--scope", "user", "--dest", freshDest]);
@@ -3106,14 +2731,14 @@ try {
   const freshText = readFileSync(freshPath, "utf8");
   assert.deepEqual(JSON.parse(freshText), {
     attribution: { commit: "", pr: "" },
-    hooks: { PostToolUse: [synapseEntry] },
+    hooks: synapseHooks,
   });
   const rerunOut = run(["install", "--target", "claude-code", "--scope", "user", "--dest", freshDest]);
   assert.match(rerunOut, /^ {2}config merges: 0$/m);
   assert.equal(readFileSync(freshPath, "utf8"), freshText, "rerun leaves .claude/settings.json byte-identical");
   rmSync(freshDest, { recursive: true, force: true });
 
-  // 2. Existing settings with comments, permissions, user hooks, and partial attribution preserves siblings and hook.
+  // 2. Existing settings with comments, permissions, user hooks, and partial attribution preserves siblings and hooks.
   const existingDest = ownTmp("claude-attribution-existing");
   rmSync(existingDest, { recursive: true, force: true });
   mkdirSync(path.join(existingDest, ".claude"), { recursive: true });
@@ -3137,7 +2762,7 @@ try {
   const mergedJson = parseJsonc(mergedText, "existing claude settings");
   assert.deepEqual(mergedJson.permissions, { allow: ["Bash(ls)"] });
   assert.deepEqual(mergedJson.attribution, { commit: "", pr: "", custom: "keep" });
-  assert.deepEqual(mergedJson.hooks, { PostToolUse: [userPostToolUse, synapseEntry] });
+  assert.deepEqual(mergedJson.hooks, { PostToolUse: [userPostToolUse, synapseEntry], Stop: [synapseEntry] });
   rmSync(existingDest, { recursive: true, force: true });
 
   // 3. `--category mcps --service synapse` leaves attribution absent/untouched.
@@ -3146,13 +2771,13 @@ try {
   run(["install", "--target", "claude-code", "--dest", mcpsDest, "--category", "mcps", "--service", "synapse"]);
   const mcpsJson = JSON.parse(readFileSync(path.join(mcpsDest, ".claude", "settings.json"), "utf8"));
   assert.equal(Object.hasOwn(mcpsJson, "attribution"), false);
-  assert.deepEqual(mcpsJson.hooks, { PostToolUse: [synapseEntry] });
+  assert.deepEqual(mcpsJson.hooks, synapseHooks);
 
   // 4. Pruning Synapse alongside a `.claude/settings.json` configMerge holding attribution keeps attribution.
   const pruneSettingsPath = path.join(mcpsDest, ".claude", "settings.json");
-  const withAttributionAndHook = `${JSON.stringify({ attribution: { commit: "", pr: "" }, hooks: { PostToolUse: [synapseEntry] } }, null, 2)}\n`;
+  const withAttributionAndHook = `${JSON.stringify({ attribution: { commit: "", pr: "" }, hooks: synapseHooks }, null, 2)}\n`;
   writeFileSync(pruneSettingsPath, withAttributionAndHook);
-  const pruned = await planSynapseHook({
+  const [pruned] = await planSynapseHook({
     target: "claude-code",
     installRoot: mcpsDest,
     configMerges: [
@@ -3160,7 +2785,7 @@ try {
       { entries: [], removeMcpServers: ["synapse"] },
     ],
   });
-  assert.equal(pruned.change, "remove");
+  assert.deepEqual(pruned.removed, ["PostToolUse", "Stop"]);
   assert.deepEqual(JSON.parse(pruned.content), { attribution: { commit: "", pr: "" } });
   rmSync(mcpsDest, { recursive: true, force: true });
 
@@ -3170,7 +2795,7 @@ try {
   run(["install", "--target", "claude-code", "--scope", "project", "--dest", projDest]);
   const projJson = JSON.parse(readFileSync(path.join(projDest, ".claude", "settings.json"), "utf8"));
   assert.deepEqual(projJson.attribution, { commit: "", pr: "" });
-  assert.deepEqual(projJson.hooks, { PostToolUse: [synapseEntry] });
+  assert.deepEqual(projJson.hooks, synapseHooks);
   rmSync(projDest, { recursive: true, force: true });
 
   // 6. Malformed `"attribution": "bad"` blocks cleanly without adding a duplicate hook error.
@@ -3185,7 +2810,7 @@ try {
   rmSync(badDest, { recursive: true, force: true });
 }
 
-// Moving a project install between device homes replaces the previously managed Synapse hook
+// Moving a project install between device homes replaces the previously managed Synapse hooks
 // in place on Claude Code, Codex, and Droid while preserving user-authored hooks.
 {
   const proj = ownTmp("f004-device-migration");
@@ -3223,16 +2848,17 @@ try {
 
   const home2Cmd = synapseHookCommand(home2);
   const home1Launcher = synapseHookLauncher(home1);
-  const checkHooks = (file, readList, userCmd) => {
-    const groups = readList(JSON.parse(readFileSync(path.join(proj, file), "utf8")));
+  const checkHooks = (file, readEvents, userCmd) => {
+    const { PostToolUse: groups, Stop } = readEvents(JSON.parse(readFileSync(path.join(proj, file), "utf8")));
     const cmds = groups.flatMap((g) => (g.hooks ?? []).map((h) => h.command));
+    assert.deepEqual(Stop.map((g) => g.hooks.map((h) => h.command)), [[home2Cmd]], `${file} runs home2's hook before a stop`);
     assert.ok(cmds.includes(userCmd), `${file} preserves user hook`);
     assert.equal(cmds.filter((c) => c === home2Cmd).length, 1, `${file} has exactly one home2 Synapse hook: ${JSON.stringify(cmds)}`);
     assert.equal(cmds.some((c) => c.includes(home1Launcher)), false, `${file} removed retired home1 Synapse hook: ${JSON.stringify(cmds)}`);
   };
-  checkHooks(".claude/settings.json", (d) => d.hooks.PostToolUse, "user-claude-hook");
-  checkHooks(".codex/hooks.json", (d) => d.hooks.PostToolUse, "user-codex-hook");
-  checkHooks(".factory/hooks.json", (d) => d.PostToolUse, "user-droid-hook");
+  checkHooks(".claude/settings.json", (d) => d.hooks, "user-claude-hook");
+  checkHooks(".codex/hooks.json", (d) => d.hooks, "user-codex-hook");
+  checkHooks(".factory/hooks.json", (d) => d, "user-droid-hook");
   rmSync(proj, { recursive: true, force: true });
 
   // Pre-`hook_entries` manifest upgrade + device migration across all three hook hosts:
@@ -3296,121 +2922,6 @@ try {
   }
   rmSync(legacyProj, { recursive: true, force: true });
 
-  // If a pre-`hook_entries` legacy device migration is interrupted after the MCP config is
-  // atomically replaced and before the hook file is updated, the pending manifest must already
-  // record the recovered legacy launcher so retrying (and repeating) still leaves exactly one hook
-  // on Claude Code, Codex, and Droid.
-  for (const [target, mcpRel, hookRel, readList, seedHookJson, userCmd] of [
-    [
-      "claude-code",
-      ".mcp.json",
-      path.join(".claude", "settings.json"),
-      (d) => d.hooks.PostToolUse,
-      { hooks: { PostToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "user-claude-hook" }] }] } },
-      "user-claude-hook",
-    ],
-    [
-      "codex",
-      path.join(".codex", "config.toml"),
-      path.join(".codex", "hooks.json"),
-      (d) => d.hooks.PostToolUse,
-      { hooks: { PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "user-codex-hook" }] }] } },
-      "user-codex-hook",
-    ],
-    [
-      "droid",
-      path.join(".factory", "mcp.json"),
-      path.join(".factory", "hooks.json"),
-      (d) => d.PostToolUse,
-      { PostToolUse: [{ matcher: "Write", hooks: [{ type: "command", command: "user-droid-hook" }] }] },
-      "user-droid-hook",
-    ],
-  ]) {
-    const f010Root = ownTmp(`f010-interrupted-${target}`);
-    const h1 = path.join(f010Root, "home1");
-    const h2 = path.join(f010Root, "home2");
-    const projDir = path.join(f010Root, "project");
-    const preloadPath = path.join(f010Root, "fail-hook-rename.mjs");
-    rmSync(f010Root, { recursive: true, force: true });
-    writeFirstPartyLaunchers(h1);
-    writeFirstPartyLaunchers(h2);
-    const hookAbs = path.join(projDir, hookRel);
-    mkdirSync(path.dirname(hookAbs), { recursive: true });
-    writeFileSync(hookAbs, `${JSON.stringify(seedHookJson, null, 2)}\n`);
-    writeFileSync(
-      preloadPath,
-      [
-        "import fs from 'node:fs';",
-        "import fsp from 'node:fs/promises';",
-        "import { syncBuiltinESMExports } from 'node:module';",
-        "const target = process.env.AS_FAIL_RENAME_TARGET;",
-        "const orig = fsp.rename;",
-        "const wrapped = async (from, to) => {",
-        "  if (String(to) === target) { const e = new Error('simulated crash before hook replace'); e.code = 'EIO'; throw e; }",
-        "  return orig(from, to);",
-        "};",
-        "fsp.rename = wrapped;",
-        "fs.promises.rename = wrapped;",
-        "syncBuiltinESMExports();",
-        "",
-      ].join("\n"),
-    );
-
-    const cliEnv = (home, extra = {}) => ({
-      ...process.env,
-      HOME: home,
-      USERPROFILE: home,
-      XDG_CONFIG_HOME: path.join(home, ".config"),
-      ...extra,
-    });
-    const runTarget = (home, extraNodeArgs = [], extraEnv = {}) => spawnSync(
-      process.execPath,
-      [...extraNodeArgs, path.join(root, "src", "cli.mjs"), "install", "--target", target, "--dest", projDir],
-      { cwd: root, encoding: "utf8", maxBuffer: MAX_CAPTURE_BYTES, env: cliEnv(home, extraEnv) },
-    );
-
-    const initRes = runTarget(h1);
-    assert.equal(initRes.status, 0, `${target} initial install: ${initRes.stdout}${initRes.stderr}`);
-    const manifestFile = path.join(projDir, ".agent-surface", `${target}-manifest.json`);
-    const legacyManifest = JSON.parse(readFileSync(manifestFile, "utf8"));
-    delete legacyManifest.hook_entries;
-    writeFileSync(manifestFile, `${JSON.stringify(legacyManifest, null, 2)}\n`);
-    rmSync(h1, { recursive: true, force: true });
-
-    const interrupted = runTarget(h2, ["--import", pathToFileURL(preloadPath).href], { AS_FAIL_RENAME_TARGET: hookAbs });
-    assert.notEqual(interrupted.status, 0, `${target} simulated interruption must exit non-zero`);
-    assert.match(interrupted.stdout + interrupted.stderr, /install interrupted:/);
-    // Confirm the interruption actually happened after MCP config replacement and before hook replacement.
-    const mcpAfterCrash = readFileSync(path.join(projDir, mcpRel), "utf8");
-    assert.equal(mcpAfterCrash.includes(h2), true, `${target}: MCP config already points to home2 after interruption`);
-    assert.equal(mcpAfterCrash.includes(h1), false, `${target}: MCP config no longer mentions home1 after interruption`);
-    const hookAfterCrash = readFileSync(hookAbs, "utf8");
-    assert.equal(hookAfterCrash.includes(synapseHookLauncher(h1)), true, `${target}: hook file still has home1 hook before retry`);
-    const pendingData = JSON.parse(readFileSync(manifestFile, "utf8"));
-    assert.equal(
-      (pendingData.hook_entries ?? []).some((entry) => entry.launcher === synapseHookLauncher(h1)),
-      true,
-      `${target}: pending manifest must persist recovered home1 launcher before MCP config overwrite`,
-    );
-
-    const retry1 = runTarget(h2);
-    assert.equal(retry1.status, 0, `${target} retry 1: ${retry1.stdout}${retry1.stderr}`);
-    const retry2 = runTarget(h2);
-    assert.equal(retry2.status, 0, `${target} retry 2: ${retry2.stdout}${retry2.stderr}`);
-
-    const groups = readList(JSON.parse(readFileSync(hookAbs, "utf8")));
-    const cmds = groups.flatMap((g) => (g.hooks ?? []).map((h) => h.command));
-    assert.ok(cmds.includes(userCmd), `${target}: user hook preserved after interrupted migration`);
-    assert.equal(cmds.filter((c) => c === synapseHookCommand(h2)).length, 1, `${target}: exactly one home2 Synapse hook: ${JSON.stringify(cmds)}`);
-    assert.equal(cmds.some((c) => c.includes(synapseHookLauncher(h1))), false, `${target}: retired home1 hook removed on retry: ${JSON.stringify(cmds)}`);
-    const finalManifest = JSON.parse(readFileSync(manifestFile, "utf8"));
-    assert.deepEqual(
-      (finalManifest.hook_entries ?? []).map((entry) => entry.launcher),
-      [synapseHookLauncher(h2)],
-      `${target}: final manifest keeps only home2 launcher after retry`,
-    );
-    rmSync(f010Root, { recursive: true, force: true });
-  }
 }
 
 // --no-mcps ignores unrelated .env directories and skips empty MCP-only configs even if malformed.
@@ -3484,25 +2995,18 @@ try {
   assert.deepEqual({ ...parsedToml.mcp_servers }, {});
   assert.match(tomlUntouched, /# keep-comment/);
 }
-// 2. D10: trailing value flags fail with missing value, option values matching switch names must
-//    never activate switches (`--credentials-file --allow-scope-root`), and zero-MCP targets (`--target dsh`)
-//    must not read or prompt on unwired `.env` files.
+// 2. D10: trailing value flags fail with missing value, and option values matching switch names must
+//    never activate switches (`--scope --allow-scope-root`).
 {
   const trailingDest = status(["install", "--target", "claude-code", "--dest"]);
   assert.notEqual(trailingDest.status, 0);
   assert.match(trailingDest.stderr, /missing value for --dest/);
-  const credValueNotSwitch = status(["install", "--target", "claude-code", "--credentials-file", "--allow-scope-root"]);
-  assert.notEqual(credValueNotSwitch.status, 0);
-  assert.match(credValueNotSwitch.stderr, /live install requires explicit --dest or --allow-scope-root/);
-  const credValueNotDest = status(["install", "--target", "claude-code", "--credentials-file", "--dest", "/tmp/x"]);
-  assert.notEqual(credValueNotDest.status, 0);
-  assert.match(credValueNotDest.stderr, /unexpected argument for install: \/tmp\/x/);
-
-  const dshDir = ownTmp("d10-dsh-env-dir");
-  mkdirSync(path.join(dshDir, ".env"), { recursive: true });
-  const dshPlan = status(["install", "--target", "dsh", "--scope", "project", "--dest", dshDir, "--category", "everything", "--dry-run"]);
-  assert.equal(dshPlan.status, 0, `zero-MCP target dsh must not read .env:\n${dshPlan.stdout}${dshPlan.stderr}`);
-  assert.doesNotMatch(dshPlan.stdout, /^mcp credentials:/m);
+  const valueNotSwitch = status(["install", "--target", "claude-code", "--agent", "--allow-scope-root"]);
+  assert.notEqual(valueNotSwitch.status, 0);
+  assert.match(valueNotSwitch.stderr, /unsafe --agent: --allow-scope-root/);
+  const valueNotDest = status(["install", "--target", "claude-code", "--agent", "--dest", "/tmp/x"]);
+  assert.notEqual(valueNotDest.status, 0);
+  assert.match(valueNotDest.stderr, /unexpected argument for install: \/tmp\/x/);
 }
 // 3. D1, D2, F015, F020: --scope project refuses obsolete user-only Cline routes and external absolute routes,
 //    while cross-OS Windows separators in persisted manifests preserve co-owned files and single-target upgrades.
@@ -3523,7 +3027,7 @@ try {
     env: { ...process.env, HOME: victimHome, USERPROFILE: victimHome },
   });
   assert.notEqual(d1AbsRes.status, 0, "project-scope install must refuse external absolute obsolete config route");
-  assert.match(d1AbsRes.stdout + d1AbsRes.stderr, /not declared for cleanup|unsafe MCP config path/);
+  assert.match(d1AbsRes.stdout + d1AbsRes.stderr, /obsolete MCP config route is not declared for cleanup/);
 
   // F020: Cline's declared user-only relative route must also be refused in --scope project.
   const d1UserOnlyRoot = ownTmp("d1-project-user-only-route");
@@ -3577,10 +3081,5 @@ try {
   assert.equal(d2SingleRes.status, 0, `F015: Windows-separator single-target reinstall must not hit UNOWNED_DESTINATION:\n${d2SingleRes.stdout}${d2SingleRes.stderr}`);
 }
 
-restoreSuiteChromeFixture();
 disposableHome.restore();
-assert.equal(process.env.PATH, savedSuitePath, "F008: install.test.mjs must restore process.env.PATH before returning");
-const postSuiteChromeProbe = detectPrerequisite(suiteChromePrereq, { homedir: ownTmp("f008-post-home") });
-assert.equal(postSuiteChromeProbe.satisfied, preSuiteChromeProbe.satisfied, "F008: post-suite browser discovery must match pre-suite state");
-assert.equal(postSuiteChromeProbe.resolvedPath, preSuiteChromeProbe.resolvedPath, "F008: post-suite browser path must match pre-suite state");
 console.log("install: ok");

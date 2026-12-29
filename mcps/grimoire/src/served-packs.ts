@@ -9,7 +9,6 @@ import { DEFAULT_SKILLS_REL, resolveSkillsRel } from "./indexer.js";
 export interface RegistryService {
   kind?: string;
   path?: string;
-  optional?: boolean;
   first_party?: boolean;
   status?: string;
   served_by?: string[];
@@ -49,7 +48,7 @@ export function servedPacksFromRegistry(repoRoot: string, registry?: RegistryFil
       path: service.path,
       absPath: join(repoRoot, service.path),
       skillsRel: resolveSkillsRel(service.index_root ?? DEFAULT_SKILLS_REL),
-      required: service.optional === false || service.status === "required",
+      required: service.status === "required",
       firstParty: service.first_party === true,
       ...(Array.isArray(service.include_skills) ? { includeSkills: service.include_skills } : {}),
       ...(Array.isArray(service.exclude_skills) ? { excludeSkills: service.exclude_skills } : {}),
@@ -117,7 +116,7 @@ function main(argv: string[]): void {
         process.stderr.write(`       Run: git submodule update --init -- ${pack.path}, then re-run npm run install:grimoire.\n`);
       }
     }
-    process.stderr.write("       Index was NOT rebuilt; install is incomplete. Any existing index is left untouched; a clean machine reports INDEX_MISSING.\n");
+    process.stderr.write("       Index was NOT rebuilt; install is incomplete. Any existing index is left untouched.\n");
     process.exit(1);
   }
   if (!args.length) {

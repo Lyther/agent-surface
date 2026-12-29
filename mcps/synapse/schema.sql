@@ -36,12 +36,9 @@ CREATE INDEX IF NOT EXISTS idx_locks_expiry ON locks(expires_at);
 -- v0.4's retry records. Once the table is gone the statement is a no-op that takes no write lock.
 DROP TABLE IF EXISTS operations;
 
--- What each hook receiver (a host session, or one of its subagents) has been handed, per store. The
--- hook moves both cursors in one BEGIN IMMEDIATE transaction, so a record reaches a receiver once.
-CREATE TABLE IF NOT EXISTS hook_cursors (
-  receiver      TEXT    PRIMARY KEY,               -- host session_id, plus ":<agent_id>" for a subagent
-  project_after INTEGER NOT NULL,                  -- highest project memory id handed over or skipped
-  global_after  INTEGER NOT NULL,                  -- the same for the global file
-  own_ids       TEXT    NOT NULL DEFAULT '[]',     -- JSON ids this receiver wrote that lie past its cursors
-  updated_at    INTEGER NOT NULL                   -- epoch ms of the last claim
+-- How far each hook receiver (a host session, or one of its subagents) has been handed a project's
+-- records. Only the global file's table is used.
+CREATE TABLE IF NOT EXISTS hook_seen (
+  receiver TEXT    PRIMARY KEY,                    -- "<project hash>/<session_id>", plus ":<agent_id>" for a subagent
+  last_id  INTEGER NOT NULL                        -- highest project memory id handed over or skipped
 );

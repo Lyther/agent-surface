@@ -5,9 +5,7 @@
   "subagents": [],
   "services": [
     "about-security",
-    "fenjing",
     "hack-skills",
-    "openosint",
     "rev-skills"
   ]
 }

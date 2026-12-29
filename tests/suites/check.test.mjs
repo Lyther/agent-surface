@@ -20,19 +20,11 @@ import { checkSkillMetadata, checkStoredNotices, validateGeneratedTarget } from 
 import { STORED_NOTICES } from "../../src/compiler/notices.mjs";
 import { gitIgnoredPaths } from "../../src/compiler/proc.mjs";
 import { grokBuildLayout, kiloConfigPath, traeRuleFolder, vsCodeUserRoot } from "../../src/compiler/roots.mjs";
-import { readRules } from "../../src/compiler/source-primitives.mjs";
-import { parseSkill } from "../../src/compiler/skills.mjs";
-import { antigravityCliStaticOutputs, producerEmitsFor, targets } from "../../src/compiler/targets.mjs";
+import { parseSource, readRules } from "../../src/compiler/source-primitives.mjs";
+import { antigravityCliStaticOutputs, targets } from "../../src/compiler/targets.mjs";
 import {
   disposableCheckout,
-  expectedCommandCount,
-  expectedSkillCount,
   files,
-  hasLocalOpsServerSkill,
-  hasLocalOpsSwarmSkill,
-  hasLocalPentestInitCommand,
-  hasLocalPentestReportCommand,
-  hasLocalPentestVulnCtfSkill,
   MAX_CAPTURE_BYTES,
   ownTempRoot,
   root,
@@ -54,19 +46,19 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
 // Antigravity CLI loads only the first 24,000 bytes of a skill body, so a canonical skill past it fails
 // the check. The limit counts UTF-8 bytes: 12,001 two-byte characters are over it.
 // SUBSTITUTE_JUSTIFICATION
-// - substitute: an in-memory skill text parsed by the real skill parser
+// - substitute: an in-memory skill text parsed by the real source parser
 // - replaces: an oversized SKILL.md in the checkout, which the check itself forbids
 // - necessity: boundary sizes need exact bodies that no canonical skill can hold
-// - real-option: the real parseSkill and checkSkillMetadata run unchanged; only the input is constructed
+// - real-option: the real parseSource and checkSkillMetadata run unchanged; only the input is constructed
 // - proof-limit: proves the check's arithmetic, not how much Antigravity CLI loads
 // - real-proof: Antigravity CLI 1.4.2 `plugin validate --json`, recorded in docs/targets.md
 {
-  const bodyErrors = (body) => {
+  const skillErrors = (text) => {
     const errors = [];
-    const skill = parseSkill(path.join(root, "skills", "big", "SKILL.md"), `---\nname: big\ndescription: "Big."\n---\n${body}`);
-    checkSkillMetadata([skill], errors);
+    checkSkillMetadata([parseSource(path.join(root, "skills", "big", "SKILL.md"), text)], errors);
     return errors;
   };
+  const bodyErrors = (body) => skillErrors(`---\nname: big\ndescription: "Big."\n---\n${body}`);
   assert.deepEqual(bodyErrors("a".repeat(24000)), [], "a body exactly at the limit passes");
   assert.deepEqual(bodyErrors("a".repeat(24001)), [
     `${path.join("skills", "big", "SKILL.md")}: body is 24001 bytes; Antigravity CLI loads only the first 24000, so move detail into references/`,
@@ -82,6 +74,8 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
     [],
     "valid four-backtick fence containing a single literal three-backtick line passes metadata validation",
   );
+  assert.match(skillErrors("# Big\n").join("\n"), /frontmatter missing or not closed/);
+  assert.match(skillErrors("---\nname: big\ndescription: Use when: always.\n---\n").join("\n"), /frontmatter is not valid YAML: /);
 
   // D12 + F025 + F016: kiloConfigPath accepts string or context; antigravity-cli README omits volatile skill counts;
   // validateGeneratedTarget normalizes Windows backslash provenance separators.
@@ -139,10 +133,6 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
     /git check-ignore failed.*fatal: bad repo/,
   );
 }
-assert.deepEqual(
-  [...producerEmitsFor(targets.cline)].sort(),
-  ["external", "ignores", "mcps", "rules", "skills", "subagents"],
-);
 assert.equal(grokBuildLayout.instruction({ scope: "user" }), path.join(".grok", "AGENTS.md"));
 assert.equal(grokBuildLayout.instruction({ scope: "project" }), "AGENTS.md");
 assert.equal(traeRuleFolder(), path.join(".trae", "rules"));
@@ -155,8 +145,8 @@ assert.equal(
 // the rewrite nor an interrupted run can reach the shared one.
 const sandbox = disposableCheckout({ linkSubmodules: true });
 
-// Undeclared Git-ignored skills and companions (even unreadable local overlays like
-// 000 files or local .vscode/ editor settings) must be filtered before opening/copying.
+// Undeclared Git-ignored skills and companions (even unreadable ones, such as a 000 file or a local
+// .vscode/ folder) must be filtered before opening/copying.
 {
   const gitignorePath = path.join(sandbox.root, ".gitignore");
   const gitignoreOriginal = readFileSync(gitignorePath, "utf8");
@@ -185,23 +175,25 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
     assert.equal(existsSync(path.join(destDir, ".agents", "skills", "dev-fix", ".vscode", "settings.json")), false, "gitignored companion .vscode/settings.json must not leak into codex install");
 
     if (process.platform !== "win32") {
-      chmodSync(legacyCompanion, 0o000);
+      const ignored = [legacyCompanion, legacySkillFile, devFixVscodeDir];
+      for (const item of ignored) chmodSync(item, 0o000);
       try {
-        const listedWithUnreadableCompanion = JSON.parse(sandbox.run(["skills", "--json"]));
-        assert.equal(listedWithUnreadableCompanion.skills.some((skill) => skill.name === "ops-legacy-ignored"), false);
-        sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", devDest], { env: { ...process.env, HOME: devDest, USERPROFILE: devDest } });
-      } finally {
-        chmodSync(legacyCompanion, 0o600);
-      }
-
-      chmodSync(legacySkillFile, 0o000);
-      try {
-        const listedWithUnreadableBody = JSON.parse(sandbox.run(["skills", "--json"]));
-        assert.equal(listedWithUnreadableBody.skills.some((skill) => skill.name === "ops-legacy-ignored"), false);
+        const listedBesideUnreadable = JSON.parse(sandbox.run(["skills", "--json"]));
+        assert.equal(listedBesideUnreadable.skills.some((skill) => skill.name === "ops-legacy-ignored"), false);
         assert.equal(sandbox.run(["check"]).trim(), "check: ok");
         sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", devDest], { env: { ...process.env, HOME: devDest, USERPROFILE: devDest } });
       } finally {
-        chmodSync(legacySkillFile, 0o600);
+        for (const item of ignored) chmodSync(item, 0o700);
+      }
+      // One that ships still stops the run when it cannot be read.
+      const shippedDir = path.join(sandbox.root, "skills", "dev-fix", "references");
+      chmodSync(shippedDir, 0o000);
+      try {
+        const unreadable = sandbox.status(["skills", "--json"]);
+        assert.equal(unreadable.status, 1);
+        assert.match(unreadable.stderr, /EACCES.*dev-fix.references/);
+      } finally {
+        chmodSync(shippedDir, 0o755);
       }
     }
   } finally {
@@ -413,12 +405,11 @@ const optionalServicesPath = path.join(sandbox.root, "src", "registry", "optiona
 const optionalServicesOriginal = readFileSync(optionalServicesPath, "utf8");
 try {
   const mutatedServices = JSON.parse(optionalServicesOriginal);
-  mutatedServices.services["hack-skills"].optional = true;
+  mutatedServices.services["hack-skills"].status = "mandatory";
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutatedServices, null, 2)}\n`);
-  const inconsistentService = sandbox.status(["check"]);
-  assert.equal(inconsistentService.status, 1);
-  assert.match(`${inconsistentService.stdout}${inconsistentService.stderr}`, /src\/registry\/optional-services\.json/);
-  assert.match(`${inconsistentService.stdout}${inconsistentService.stderr}`, /optional/);
+  const unknownStatus = sandbox.status(["check"]);
+  assert.equal(unknownStatus.status, 1);
+  assert.match(`${unknownStatus.stdout}${unknownStatus.stderr}`, /src\/registry\/optional-services\.json: .*hack-skills\/status/);
 } finally {
   writeFileSync(optionalServicesPath, optionalServicesOriginal);
 }
@@ -476,14 +467,20 @@ try {
 }
 assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 
-// Companion link & presence validation: singular `reference/` or a deleted companion must fail check and check:skills.
+// Companion link & presence validation: singular `reference/`, another procedure's file, or a deleted
+// companion must fail check and check:skills.
 const devSpecPath = path.join(sandbox.root, "skills", "dev-spec", "SKILL.md");
 const devSpecOriginal = readFileSync(devSpecPath, "utf8");
 try {
-  writeFileSync(devSpecPath, devSpecOriginal.replace("references/combo-handoff-protocol.md", "reference/combo-handoff-protocol.md"));
-  const singularRes = sandbox.status(["check", "skills"]);
-  assert.equal(singularRes.status, 1, "singular reference/ path in a skill body must fail check:skills");
-  assert.match(`${singularRes.stdout}${singularRes.stderr}`, /singular companion path "reference\/combo-handoff-protocol\.md"/);
+  for (const [ref, finding] of [
+    ["reference/combo-handoff-protocol.md", 'singular companion path "reference/combo-handoff-protocol.md"'],
+    ["boot-new/references/software.md", 'referenced companion "boot-new/references/software.md" is missing from carried resources'],
+  ]) {
+    writeFileSync(devSpecPath, devSpecOriginal.replace("references/combo-handoff-protocol.md", ref));
+    const wrongRef = sandbox.status(["check", "skills"]);
+    assert.equal(wrongRef.status, 1, `${ref} in a skill body must fail check:skills`);
+    assert.ok(`${wrongRef.stdout}${wrongRef.stderr}`.includes(finding), `${wrongRef.stdout}${wrongRef.stderr}`);
+  }
 } finally {
   writeFileSync(devSpecPath, devSpecOriginal);
 }
@@ -532,14 +529,28 @@ assert.equal(sandbox.run(["check"]).trim(), "check: ok");
   }
 }
 assert.equal(sandbox.run(["check"]).trim(), "check: ok");
+// The listings name every skill and command in a clean checkout.
+const publicNames = {};
+for (const kind of ["skills", "commands"]) {
+  const names = publicNames[kind] = readdirSync(path.join(sandbox.root, kind), { withFileTypes: true })
+    .filter((entry) => (entry.isDirectory() ? existsSync(path.join(sandbox.root, kind, entry.name, "SKILL.md")) : entry.name.endsWith(".md")))
+    .map((entry) => path.basename(entry.name, ".md"))
+    .sort();
+  const listing = JSON.parse(sandbox.run([kind, "--json"]));
+  assert.deepEqual(listing[kind].map((item) => item.name).sort(), names, `every ${kind} source is listed`);
+  assert.equal(listing.count, names.length);
+}
 sandbox.remove();
 
+const skillRegistry = JSON.parse(run(["skills", "--json"]));
+const registry = JSON.parse(run(["commands", "--json"]));
 const inventory = run(["inventory"]);
 const expectedMcpCount = Object.values(JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services)
   .filter((service) => service.kind === "mcp").length;
 const expectedInventory = {
   rules: countExt("rules", [".md"]),
-  commands: expectedCommandCount,
+  commands: registry.count,
+  skills: skillRegistry.count,
   subagents: countExt("subagents", [".md"]),
   mcps: expectedMcpCount,
   external: readdirSync(path.join(root, "external"), { withFileTypes: true }).filter((e) => e.isDirectory()).length,
@@ -548,84 +559,19 @@ const expectedInventory = {
 for (const [key, count] of Object.entries(expectedInventory)) {
   assert.match(inventory, new RegExp(`^${key}: ${count}$`, "m"));
 }
-assert.match(inventory, new RegExp(`^skills: ${expectedSkillCount}$`, "m"));
 
-const skillRegistry = JSON.parse(run(["skills", "--json"]));
-assert.equal(skillRegistry.count, expectedSkillCount);
-if (hasLocalOpsServerSkill) {
-  const opsServerSkill = skillRegistry.skills.find((skill) => skill.name === "ops-server");
-  assert.equal(opsServerSkill?.model_invocation, true);
-  assert.equal(opsServerSkill?.lazy_body.path, "skills/ops-server/SKILL.md");
-} else {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === "ops-server"), undefined);
+for (const skill of skillRegistry.skills) {
+  assert.equal(skill.model_invocation, true, `${skill.name} is model-invocable`);
+  assert.deepEqual(skill.lazy_body, { type: "file", path: `skills/${skill.name}/SKILL.md`, frontmatter_stripped: true });
 }
-if (hasLocalOpsSwarmSkill) {
-  const opsSwarmSkill = skillRegistry.skills.find((skill) => skill.name === "ops-swarm");
-  assert.equal(opsSwarmSkill?.model_invocation, true);
-  assert.equal(opsSwarmSkill?.lazy_body.path, "skills/ops-swarm/SKILL.md");
-} else {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === "ops-swarm"), undefined);
-}
-if (hasLocalPentestVulnCtfSkill) {
-  const pentestSkill = skillRegistry.skills.find((skill) => skill.name === "pentest-vuln-ctf");
-  assert.equal(pentestSkill?.model_invocation, true);
-  assert.equal(pentestSkill?.lazy_body.path, "skills/pentest-vuln-ctf/SKILL.md");
-} else {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === "pentest-vuln-ctf"), undefined);
-}
-const qaReviewSkill = skillRegistry.skills.find((skill) => skill.name === "qa-review");
-assert.equal(qaReviewSkill.phase, "review");
-assert.match(qaReviewSkill.description, /maintainer who will inherit/i.test(qaReviewSkill.description) ? /./ : /diff|PR|changed files/);
 const devFeatureSkill = skillRegistry.skills.find((skill) => skill.name === "dev-feature");
 assert.equal(devFeatureSkill.phase, "build");
-assert.equal(devFeatureSkill.model_invocation, true);
 assert.equal(devFeatureSkill.metadata_source, "frontmatter");
-assert.deepEqual(devFeatureSkill.lazy_body, {
-  type: "file",
-  path: "skills/dev-feature/SKILL.md",
-  frontmatter_stripped: true,
-});
 assert.equal(Object.hasOwn(devFeatureSkill, "body"), false);
 assert.equal(devFeatureSkill.targets["claude-code"], path.join(".claude", "skills", "dev-feature", "SKILL.md"));
 assert.equal(devFeatureSkill.targets.cline, path.join(".cline", "skills", "dev-feature", "SKILL.md"));
 
-for (const name of ["dev-feature", "dev-fix", "dev-refactor", "dev-spec", "lint-kernel", "qa-review", "qa-trace", "verify-test"]) {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === name)?.model_invocation, true, `${name} is canonical model-invocable skill`);
-}
-for (const retiredOrDemoted of [
-  "ops-flow", "ops-ask", "dev-chore", "dev-plan", "dev-pr-iterate", "ops-docs",
-  "arch-contract", "workflow-boss", "workflow-orchestrator", "verify-readiness",
-  "ops-pentest-report", "ship-deploy", "qa-sec", "verify-spec",
-]) {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === retiredOrDemoted), undefined, `${retiredOrDemoted} is not in canonical skills/`);
-}
-
-const registry = JSON.parse(run(["commands", "--json"]));
-assert.equal(registry.count, expectedCommandCount);
-const expectedPublicCommands = [
-  "arch-contract",
-  "arch-diagram",
-  "arch-roadmap",
-  "boot-concept",
-  "boot-new",
-  "boot-report",
-  "ops-clean",
-  "ops-deps",
-  "ops-docs",
-  "ops-instruction-prune",
-  "ops-nuke",
-  "ship-commit",
-  "ship-release",
-];
-const expectedLocalCommands = [
-  ...expectedPublicCommands,
-  ...(hasLocalPentestInitCommand ? ["pentest-init"] : []),
-  ...(hasLocalPentestReportCommand ? ["pentest-report"] : []),
-].sort();
-assert.deepEqual(registry.commands.map((command) => command.name).sort(), expectedLocalCommands);
 assert.equal(registry.commands.every((command) => command.model_invocation === false), true);
-assert.equal(registry.commands.some((command) => command.name === "ops-server"), false);
-assert.equal(registry.commands.some((command) => command.name === "ops-swarm"), false);
 assert.equal(registry.commands.find((command) => command.name === "ops-clean")?.phase, "improve");
 assert.equal(registry.commands.find((command) => command.name === "boot-report")?.phase, "observe");
 
@@ -657,7 +603,7 @@ try {
   const packagedCommands = await packagedCheck.exportableCommands();
   assert.deepEqual(
     packagedCommands.map((command) => command.name).sort(),
-    expectedPublicCommands,
+    publicNames.commands,
   );
 } finally {
   rmSync(consumerRoot, { recursive: true, force: true });

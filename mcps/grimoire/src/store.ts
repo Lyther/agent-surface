@@ -7,7 +7,7 @@ import {
   LIMITS, SLUG_RE, type FileEntry, type FileManifestEntry, type GetArgs, type GetResult, type SearchArgs,
   type SearchResult, type SkillHit, type StatusError, type WindowSlice,
 } from "./contract.js";
-import { CATEGORY_ALIASES, SCHEMA_VERSION, decId, rowToFull, rowToHit, type HitRow, type SkillRow } from "./model.js";
+import { CATEGORY_ALIASES, SCHEMA_VERSION, decId, rowToFull, rowToHit, type SkillRow } from "./model.js";
 import { resolvePaths, type GrimoirePaths } from "./namespace.js";
 
 const REBUILD = "run: npm run install:grimoire";
@@ -243,6 +243,12 @@ export class Store {
       return { status: "INVALID_INPUT", hint: `k must be an integer between ${LIMITS.K_MIN} and ${LIMITS.K_MAX}` };
     }
 
+    // Apply the same filters before ranking, exact-name disambiguation and pagination.
+    const filters: string[] = [];
+    const values: string[] = [];
+    if (args.pack !== undefined) { filters.push("s.pack = ?"); values.push(args.pack); }
+    if (args.type !== undefined) { filters.push("s.type = ?"); values.push(args.type); }
+
     // Browse mode when query is omitted: deterministic canonical id ordering + cursor pagination.
     if (args.query === undefined) {
       let after = "";
@@ -252,14 +258,11 @@ export class Store {
         after = d;
       }
       const mappedCategory = args.category === undefined ? undefined : (CATEGORY_ALIASES.get(args.category) ?? args.category);
-      const clauses = ["id > ?"];
-      const params: (string | number)[] = [after];
-      if (mappedCategory) { clauses.push("category = ?"); params.push(mappedCategory); }
-      if (args.pack) { clauses.push("pack = ?"); params.push(args.pack); }
-      params.push(requestedK + 1);
+      if (mappedCategory) { filters.push("s.category = ?"); values.push(mappedCategory); }
+      filters.push("s.id > ?");
       const rows = db.prepare(
-        `SELECT id, description FROM skills WHERE ${clauses.join(" AND ")} ORDER BY id ASC LIMIT ?`,
-      ).all(...params) as unknown as HitRow[];
+        `SELECT id, description, type FROM skills s WHERE ${filters.join(" AND ")} ORDER BY id ASC LIMIT ?`,
+      ).all(...values, after, requestedK + 1);
       const candidates = rows.map(rowToHit);
       const page = fitHitsBudget(candidates, requestedK, true);
       const hasMore = rows.length > page.length;
@@ -276,8 +279,7 @@ export class Store {
     }
 
     const fts = ftsQuery(args.query);
-    const packClause = args.pack ? "WHERE s.pack = ?" : "";
-    const params = args.pack ? [fts, fts, args.pack, requestedK] : [fts, fts, requestedK];
+    const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
     // Preserve exact SQLite FTS5 BM25 weights (20.0, 8.0, 3.0, 0.25): FTS5 multiplies phrase frequency
     // before nonlinear saturation, so scaling weights uniformly alters saturation and rankings.
     const rows = db.prepare(
@@ -294,7 +296,7 @@ export class Store {
          UNION
          SELECT rowid FROM files
        )
-       SELECT s.id, s.description,
+       SELECT s.id, s.description, s.type,
               CASE WHEN m.rowid IS NOT NULL THEN 1 ELSE 0 END AS main_hit,
               CASE WHEN m.rowid IS NOT NULL THEN m.score ELSE f.score * 0.5 END AS score,
               COALESCE(f.score, 0.0) AS file_score
@@ -302,28 +304,29 @@ export class Store {
        JOIN skills s ON s.rowid = c.rowid
        LEFT JOIN main m ON m.rowid = c.rowid
        LEFT JOIN files f ON f.rowid = c.rowid
-       ${packClause}
+       ${where}
        ORDER BY main_hit DESC, score DESC, file_score DESC, s.id ASC
        LIMIT ?`,
-    ).all(...params) as unknown as HitRow[];
+    ).all(fts, fts, ...values, requestedK);
 
     const combined: SkillHit[] = [];
     const seen = new Set<string>();
     const trimmed = args.query.trim().toLowerCase();
     if (SLUG_RE.test(trimmed)) {
-      const exactRows = (args.pack
-        ? db.prepare("SELECT id, description FROM skills WHERE name=? AND pack=? ORDER BY id").all(trimmed, args.pack)
-        : db.prepare("SELECT id, description FROM skills WHERE name=? ORDER BY id").all(trimmed)) as unknown as HitRow[];
+      const exactRows = db.prepare(
+        `SELECT id, description, type FROM skills s WHERE ${[...filters, "s.name = ?"].join(" AND ")} LIMIT 2`,
+      ).all(...values, trimmed);
       if (exactRows.length === 1) {
-        const hit = rowToHit(exactRows[0]!);
+        const hit = rowToHit(exactRows[0]);
         combined.push(hit);
         seen.add(hit.id);
       }
     }
     for (const row of rows) {
-      if (seen.has(row.id)) continue;
-      seen.add(row.id);
-      combined.push(rowToHit(row));
+      const hit = rowToHit(row);
+      if (seen.has(hit.id)) continue;
+      seen.add(hit.id);
+      combined.push(hit);
     }
 
     return { status: "ok", hits: fitHitsBudget(combined, requestedK, false) };

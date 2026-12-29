@@ -7,7 +7,6 @@ dist.prev/
 .npm-stage/
 .DS_Store
 *.log
-!evals/tests/fixtures/*/agent/skill-opens.log
 commands/ops-server.md
 commands/ops-swarm/
 commands/pentest-*/

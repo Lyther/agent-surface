@@ -33,7 +33,6 @@ if (process.env.AGENT_SURFACE_LIVE_REA !== "1") {
     assert.ok(jsonEntry && tomlEntry, "both config families contain REA");
     assert.deepEqual([tomlEntry.command, tomlEntry.args], [jsonEntry.command, jsonEntry.args]);
     assert.ok(path.isAbsolute(jsonEntry.command), "the host does not need to find the launcher on PATH");
-    assert.ok(!jsonEntry.args.includes("--as-env-file"), "keyless analysis receives no credential file");
 
     await mcpSession(jsonEntry.command, jsonEntry.args, {
       cwd: os.tmpdir(), env: minimalLaunchEnv(home), timeoutMs: 60000,

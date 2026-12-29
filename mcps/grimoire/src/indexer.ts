@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { TextDecoder } from "node:util";
 import { parseDocument as parseYamlDocument } from "yaml";
-import { LIMITS, SLUG_RE } from "./contract.js";
+import { CatalogType, LIMITS, SLUG_RE } from "./contract.js";
 import { SCHEMA_SQL, SCHEMA_VERSION, deriveCategory, extId, segmentCjkForFts } from "./model.js";
 import { resolvePaths } from "./namespace.js";
 
@@ -17,7 +17,12 @@ export interface PackSpec {
   includeSkills?: string[];
   excludeSkills?: string[];
 }
-export interface BuildResult { skills: number; files: number; skipped: { pack: string; dir: string; reason: string }[] }
+export interface BuildResult {
+  skills: number; // Total SKILL.md documents, including reference lists.
+  typeCounts: Record<CatalogType, number>;
+  files: number;
+  skipped: { pack: string; dir: string; reason: string }[];
+}
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 
@@ -71,32 +76,34 @@ function collectTagValues(value: unknown, out: string[], seen: Set<string>): voi
   }
 }
 
-function extractFrontmatterTags(parsed: Record<string, unknown>): string {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function extractFrontmatterTags(parsed: Record<string, unknown>, metadata: Record<string, unknown>): string {
   const out: string[] = [];
   const seen = new Set<string>();
   collectTagValues(parsed["tags"], out, seen);
   collectTagValues(parsed["keywords"], out, seen);
-  const meta = parsed["metadata"];
-  if (meta && typeof meta === "object" && !Array.isArray(meta)) {
-    const metaObj = meta as Record<string, unknown>;
-    collectTagValues(metaObj["tags"], out, seen);
-    collectTagValues(metaObj["keywords"], out, seen);
-  }
+  collectTagValues(metadata["tags"], out, seen);
+  collectTagValues(metadata["keywords"], out, seen);
   return out.join(", ").slice(0, LIMITS.TAGS_MAX);
 }
 
 // Split the Markdown body here; the YAML library owns frontmatter syntax.
-export function parseFrontmatter(text: string): { fields: Record<string, string>; tags: string; body: string } | null {
+export function parseFrontmatter(text: string): { fields: Record<string, string>; tags: string; catalogType: unknown; body: string } | null {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
   if (!m) return null;
   try {
     // Third-party packs sometimes have malformed nonessential fields. YAML's
     // recovery mode still provides the scalar name/description we index.
     const parsed: unknown = parseYamlDocument(m[1] ?? "", { strict: false, logLevel: "silent" }).toJS();
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    if (!isRecord(parsed)) return null;
+    const metadata = isRecord(parsed.metadata) ? parsed.metadata : {};
     return {
       fields: stringEntries(parsed),
-      tags: extractFrontmatterTags(parsed as Record<string, unknown>),
+      tags: extractFrontmatterTags(parsed, metadata),
+      catalogType: metadata["grimoire-type"],
       body: text.slice(m[0].length),
     };
   } catch {
@@ -203,14 +210,14 @@ export function buildIndex(opts: { packs: PackSpec[]; outDir?: string }): BuildR
   if (existsSync(tmp)) rmSync(tmp, { force: true });
 
   const db = new DatabaseSync(tmp);
-  const result: BuildResult = { skills: 0, files: 0, skipped: [] };
+  const result: BuildResult = { skills: 0, typeCounts: { skill: 0, mcp: 0, tool: 0 }, files: 0, skipped: [] };
   try {
     db.exec("PRAGMA foreign_keys=ON");
     db.exec(SCHEMA_SQL);
     db.prepare("INSERT OR REPLACE INTO index_meta(key,value) VALUES('schema_version',?)").run(String(SCHEMA_VERSION));
 
     const insSkill = db.prepare(
-      "INSERT INTO skills(id,pack,name,description,body,files_index,category,category_source) VALUES(?,?,?,?,?,?,?,'derived')",
+      "INSERT INTO skills(id,pack,name,description,body,files_index,category,type,category_source) VALUES(?,?,?,?,?,?,?,?,'derived')",
     );
     const insFts = db.prepare("INSERT INTO skills_fts(rowid,name,description,tags,body) VALUES(?,?,?,?,?)");
     const insFilesFts = db.prepare("INSERT INTO skills_files_fts(rowid,files_index) VALUES(?,?)");
@@ -254,6 +261,9 @@ export function buildIndex(opts: { packs: PackSpec[]; outDir?: string }): BuildR
         if (seenIds.has(id)) { result.skipped.push({ pack: pack.serviceId, dir: dirLabel, reason: `duplicate skill id: ${id}` }); continue; }
         seenIds.add(id);
 
+        const type = CatalogType.safeParse(parsed.catalogType === undefined ? "skill" : parsed.catalogType);
+        if (!type.success) throw new Error(`${id}: invalid metadata.grimoire-type (expected ${CatalogType.options.join(", ")})`);
+
         const supportingFiles: { rel: string; content: string; size: number }[] = [];
         for (const rel of listSupportingFiles(skillDir)) {
           // grimoire_get serves text supporting files, so an image or archive beside a skill's scripts is left out
@@ -264,11 +274,12 @@ export function buildIndex(opts: { packs: PackSpec[]; outDir?: string }): BuildR
         }
         const filesIndex = buildFilesIndex(supportingFiles);
 
-        const res = insSkill.run(id, pack.serviceId, name, description, body, filesIndex, category);
+        const res = insSkill.run(id, pack.serviceId, name, description, body, filesIndex, category, type.data);
         const rowid = Number(res.lastInsertRowid);
         insFts.run(rowid, name, segmentCjkForFts(description), segmentCjkForFts(parsed.tags), segmentCjkForFts(body));
         insFilesFts.run(rowid, segmentCjkForFts(filesIndex));
         result.skills++;
+        result.typeCounts[type.data]++;
 
         for (const file of supportingFiles) {
           insFile.run(id, file.rel, file.content, file.size);
@@ -340,7 +351,8 @@ function main(argv: string[]): void {
   }
   if (!packs.length) { process.stderr.write("[grimoire-index] no --pack given\n"); process.exit(2); }
   const r = buildIndex({ packs, outDir });
-  process.stderr.write(`[grimoire-index] indexed ${r.skills} skills, ${r.files} files; skipped ${r.skipped.length}\n`);
+  const counts = CatalogType.options.map((type) => `${type}=${r.typeCounts[type]}`).join(", ");
+  process.stderr.write(`[grimoire-index] indexed ${r.skills} entries (${counts}), ${r.files} files; skipped ${r.skipped.length}\n`);
   for (const s of r.skipped.slice(0, 20)) process.stderr.write(`  skip ${s.pack}/${s.dir}: ${s.reason}\n`);
 }
 

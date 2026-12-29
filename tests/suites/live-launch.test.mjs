@@ -4,7 +4,7 @@
 // require a working MCP session. This is the shape a host actually uses, and the only check that
 // proves the whole npx → MCP chain starts without the operator's interactive-shell PATH.
 //
-// A second phase drives the provisioned browser through a real page. Where that fails, the cause is
+// A second phase drives the wired browser through a real page. Where that fails, the cause is
 // established by comparison against the upstream invocation rather than asserted: only a failure the
 // upstream server does not share is attributed to what agent-surface generates.
 //
@@ -45,7 +45,7 @@ if (enabled) {
     mkdirSync(home, { recursive: true });
     mkdirSync(dest, { recursive: true });
 
-    const install = spawnSync(process.execPath, [cli, "install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "chrome-devtools", "-y"], {
+    const install = spawnSync(process.execPath, [cli, "install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "chrome-devtools"], {
       encoding: "utf8",
       env: { ...process.env, HOME: home, USERPROFILE: home },
     });
@@ -62,14 +62,13 @@ if (enabled) {
     assert.ok(path.isAbsolute(entry.command), `generated command must be absolute, got: ${entry.command}`);
     assert.ok(existsSync(entry.command), `generated command must exist on disk: ${entry.command}`);
     const args = entry.args ?? [];
-    assert.ok(!args.includes("--as-env-file"), "a keyless server is never handed the credential env-file");
     const browserFlags = args.filter((arg) => arg === "--executablePath");
-    assert.equal(browserFlags.length, 1, "the provisioned browser is wired exactly once");
+    assert.equal(browserFlags.length, 1, "the browser the install found is wired exactly once");
     const browser = args[args.indexOf("--executablePath") + 1];
     assert.ok(existsSync(browser), `the wired browser path must exist: ${browser}`);
 
     // A real page for the browser to render, so the check is an actual page operation driving the
-    // provisioned browser — not just a protocol handshake.
+    // wired browser — not just a protocol handshake.
     const marker = `agent-surface-live-${process.platform}`;
     const pagePath = path.join(dir, "page.html");
     writeFileSync(pagePath, `<!doctype html><title>${marker}</title><h1>${marker}</h1>\n`);
@@ -85,7 +84,7 @@ if (enabled) {
     assert.equal(session.serverInfo.name, "chrome_devtools", `unexpected server identity: ${JSON.stringify(session.serverInfo)}`);
     assert.ok(session.names.length > 0, "the server advertised its tools");
 
-    // ---- browser qualification: drive the provisioned browser through a real page ----------
+    // ---- browser qualification: drive the wired browser through a real page ----------------
     // Harness-only flags, recorded explicitly: `--headless` because a CI runner has no interactive
     // desktop, and `--isolated` so each run gets its own profile instead of contending for a shared
     // one. They are appended here, for this check only — the installed configuration asserted above
@@ -94,7 +93,7 @@ if (enabled) {
     // This phase also uses an ordinary environment rather than the austere one above. A browser
     // needs far more than PATH to start (on Windows, APPDATA/LOCALAPPDATA among others), and PATH
     // independence is already proven by the exact-command phase; what is under test here is that the
-    // provisioned browser actually renders a page.
+    // wired browser actually renders a page.
     // Every step is named as it starts, so a stall is reported as the operation that hung rather than
     // a bare timeout: listing pages needs the browser merely to be running, while opening one also
     // needs navigation. That distinction is the difference between "the browser never came up here"

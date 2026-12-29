@@ -71,12 +71,11 @@ async fn refresh(state: &Mutex<Cache>, client: &Client) -> Result<(), Error> {
 - **`unsafe` discipline**: use `unsafe` only as a last resort behind a minimal safe wrapper that validates preconditions. Every `unsafe` block and `unsafe impl` carries a `// SAFETY:` comment stating the exact invariant required and why it holds at that site.
 - **Lint attributes and residue**: scope `#[expect(..., reason = "...")]` (or `#[allow(...)]` on older MSRV) to the narrowest item; use module-level `#[allow(...)]` only for generated code. Leave no `todo!()`, `unimplemented!()`, `dbg!()`, or debug `println!()` in non-CLI library paths.
 
-## Clippy Config Baseline
+## Clippy Config
 
-Respect the repository's `Cargo.toml` and `clippy.toml`. When seeding strict lints for a new crate, deny `clippy::all` plus targeted panic/incomplete lints while allowing panics in tests via `clippy.toml`:
+Respect the repository's `Cargo.toml` and `clippy.toml`. When seeding strict lints for a new crate, add this table to `Cargo.toml`:
 
 ```toml
-# Cargo.toml
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 dbg_macro = "deny"
@@ -88,8 +87,9 @@ unimplemented = "deny"
 unwrap_used = "deny"
 ```
 
+and this `clippy.toml`, which lets tests use `unwrap` and `expect`:
+
 ```toml
-# clippy.toml
 allow-expect-in-tests = true
 allow-unwrap-in-tests = true
 ```

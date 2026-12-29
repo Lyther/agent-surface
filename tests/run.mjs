@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * agent-surface test runner — focused suites instead of one god file.
- * Order: cheap/static first, then build, then install, then workflow.
+ * Order: cheap/static first, then build, then install.
  */
 import { rmSync } from "node:fs";
 import path from "node:path";
@@ -16,14 +16,12 @@ function wipeDist() {
 
 const suites = [
   "roots.test.mjs",
-  "credentials.test.mjs",
   "mcp-env-launch.test.mjs",
   "mcp-shims.test.mjs",
   "mcp-build.test.mjs",
-  "mcp-credential-launch.test.mjs",
-  "provision.test.mjs",
-  "provision-exec.test.mjs",
-  "provision-install.test.mjs",
+  "mcp-wrapper-launch.test.mjs",
+  "prerequisites.test.mjs",
+  "prerequisites-install.test.mjs",
   "dependency-security.test.mjs",
   "hooks.test.mjs",
   "policy.test.mjs",
@@ -31,7 +29,6 @@ const suites = [
   "check.test.mjs",
   "notices.test.mjs",
   "build.test.mjs",
-  "runtime.test.mjs",
   "os-routes.test.mjs",
   "install.test.mjs",
   "ownership.test.mjs",
@@ -39,10 +36,8 @@ const suites = [
   "mcp-launch-resolve.test.mjs",
   "install-live.test.mjs",
   "skill-packages.test.mjs",
-  "workflow.test.mjs",
   // Opt-in networked acceptances (AGENT_SURFACE_LIVE_*); they skip by default so the suite stays offline.
   "live-launch.test.mjs",
-  "live-provision.test.mjs",
   "live-rea.test.mjs",
   "live-first-party.test.mjs",
 ];

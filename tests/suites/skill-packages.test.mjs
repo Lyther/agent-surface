@@ -8,10 +8,10 @@
 // The installer, the registry, and the skill sources are the real ones; only their location differs.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { root } from "../lib/helpers.mjs";
+import { root, withUmask } from "../lib/helpers.mjs";
 
 // Copy the working tree's tracked sources (not HEAD — the point is to exercise the current code),
 // minus the external submodules, which are large and read-only here and so are linked instead.
@@ -50,7 +50,7 @@ try {
   assert.ok(existsSync(companion), "the pilot directory command companion exists in the disposable checkout");
 
   const install = (target) => {
-    const result = spawnSync(process.execPath, [cli, "install", "--target", target, "--dest", dest], { cwd: checkout, encoding: "utf8" });
+    const result = spawnSync(process.execPath, [cli, "install", "--target", target, "--dest", dest, "--no-mcps"], { cwd: checkout, encoding: "utf8" });
     assert.equal(result.status, 0, `${target} install failed: ${result.stderr || result.stdout}`);
     return result.stdout;
   };
@@ -91,22 +91,16 @@ try {
     );
   }
 
-  // An executable companion keeps its execute bit through install, and mode changes reconcile.
+  // An executable companion keeps its execute bit through install.
   // Skipped on win32, which has no POSIX mode bits.
   if (process.platform !== "win32") {
     const script = path.join(sourceSkill, "references", "probe.sh");
     writeFileSync(script, "#!/bin/sh\necho companion-ran\n");
     chmodSync(script, 0o755);
 
-    install("codex");
+    withUmask(0o022, () => install("codex"));
     const installed = path.join(installedSkillDir("codex"), "references", "probe.sh");
     assert.equal(spawnSync(installed, { encoding: "utf8" }).stdout.trim(), "companion-ran", "an executable companion runs from where install put it");
-
-    // The mode is state to reconcile, not only to set: a source that loses its execute bit must stop
-    // being executable in an existing install, as it is in a fresh one.
-    chmodSync(script, 0o644);
-    install("codex");
-    assert.equal(statSync(installed).mode & 0o777, 0o644, "a companion that lost its execute bit loses it in an existing install");
 
     rmSync(script);
     install("codex");

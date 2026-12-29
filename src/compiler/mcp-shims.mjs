@@ -2,8 +2,10 @@
 //
 // Both MCPs need Node >=22.17 (node:sqlite). The shim bakes the absolute path of the Node the
 // installer version-gated, so a launch never depends on the host's PATH — a host with an older Node
-// first on PATH would otherwise crash deep inside node:sqlite — and re-checks the floor at launch,
-// because the pinned Node can be removed and the per-MCP override can point anywhere.
+// first on PATH would otherwise crash deep inside node:sqlite. That Node starts once, with no second
+// check: Synapse's hook runs after every tool call, and the check costs another Node start. Only a
+// Node the installer never saw is checked at launch: the per-MCP override, or the one on PATH once the
+// pinned Node is gone.
 //
 // POSIX gets a `#!/bin/sh` script. Windows has no shebang, so it gets the native equivalent: a
 // `.cmd` shim, the same shape npm installs for its own console entry points. That extension makes it
@@ -17,8 +19,8 @@ import path from "node:path";
 // The Node path an installer bakes in. Homebrew runs Node from a versioned Cellar directory that
 // `brew cleanup` deletes once an upgrade replaces it, and the PATH fallback that follows can find an
 // older Node (under launchd it found one below the floor). When the formula's opt link resolves to the
-// binary this installer validated, the launcher names that link instead: it moves with each upgrade,
-// and the shims below re-check the floor of whatever Node it reaches at launch.
+// binary this installer validated, the launcher names that link instead: each upgrade moves it to a newer
+// Node.
 export function pinnedNodePath(execPath = process.execPath) {
   const keg = /^(.+)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(execPath);
   if (!keg) return execPath;
@@ -41,13 +43,15 @@ const FLOOR_TEXT = "Node 22.17 or newer for node:sqlite";
 
 function posixShim({ name, nodeBin, entry, override }) {
   return `#!/bin/sh
-# ${name} launcher — pinned to the Node validated at install; re-checks the floor at launch.
+# ${name} launcher — runs the Node validated at install; any other Node must pass the floor check first.
 NODE="\${${override}:-${nodeBin}}"
-command -v "$NODE" >/dev/null 2>&1 || NODE=node
-"$NODE" -e '${FLOOR_CHECK}' || {
-  echo "${name}: needs ${FLOOR_TEXT}; $NODE is $("$NODE" -v 2>/dev/null || echo missing)" >&2
-  exit 1
-}
+if [ "$NODE" != "${nodeBin}" ] || [ ! -x "$NODE" ]; then
+  command -v "$NODE" >/dev/null 2>&1 || NODE=node
+  "$NODE" -e '${FLOOR_CHECK}' || {
+    echo "${name}: needs ${FLOOR_TEXT}; $NODE is $("$NODE" -v 2>/dev/null || echo missing)" >&2
+    exit 1
+  }
+fi
 exec "$NODE" "${entry}" "$@"
 `;
 }
@@ -63,12 +67,14 @@ exec "$NODE" "${entry}" "$@"
 function windowsShim({ name, nodeBin, entry, override }) {
   return [
     "@echo off",
-    `rem ${name} launcher — pinned to the Node validated at install; re-checks the floor at launch.`,
+    `rem ${name} launcher — runs the Node validated at install; any other Node must pass the floor check first.`,
     "setlocal",
     `set "NODE=${nodeBin}"`,
+    `if not defined ${override} if exist "%NODE%" goto run`,
     `if defined ${override} set "NODE=%${override}%"`,
     `"%NODE%" -e "${FLOOR_CHECK}" 2>nul`,
     "if errorlevel 1 goto floor",
+    ":run",
     `"%NODE%" "${entry}" %*`,
     "exit /b %ERRORLEVEL%",
     ":floor",

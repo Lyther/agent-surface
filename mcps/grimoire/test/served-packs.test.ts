@@ -79,7 +79,7 @@ test("indexerArgv forwards include_skills, exclude_skills, and root '.' index_ro
     mkdirSync(join(dir, "external", "filtered", "skills"), { recursive: true });
     const packs = servedPacksFromRegistry(dir, {
       services: {
-        "agent-surface-specialists": { kind: "source-pack", path: "mcps/grimoire", first_party: true, optional: false, served_by: ["grimoire"] },
+        "agent-surface-specialists": { kind: "source-pack", path: "mcps/grimoire", first_party: true, status: "required", served_by: ["grimoire"] },
         filtered: { kind: "source-pack", path: "external/filtered", index_root: ".", include_skills: ["a", "b"], exclude_skills: ["b"], served_by: ["grimoire"] },
       },
     });

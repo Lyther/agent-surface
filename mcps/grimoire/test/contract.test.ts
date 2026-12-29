@@ -8,7 +8,7 @@ import {
 import { decId, extId } from "../src/model.js";
 
 test("public contract version is pinned", () => {
-  assert.equal(CONTRACT_VERSION, "2.1.0");
+  assert.equal(CONTRACT_VERSION, "2.2.0");
 });
 
 test("id codec round-trips across packs and splits on the first colon", () => {
@@ -136,5 +136,5 @@ test("buildServerInstructions puts first-party specialists first and dynamically
 
   const externalOnly = buildServerInstructions(["docker-skills"]).split("\n")[0]!;
   assert.match(externalOnly, /\bdocker\b/);
-  assert.doesNotMatch(externalOnly, /\bworkflow\b/);
+  assert.doesNotMatch(externalOnly, /\bship\b/);
 });

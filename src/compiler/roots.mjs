@@ -33,14 +33,15 @@ export const installRootAntigravityCli = homeOnlyInstallRoot("antigravity-cli in
 export const antigravityCliStagedPlugin = path.join("antigravity-cli", "plugins", "agent-surface");
 export const installRootVsCode = homeOnlyInstallRoot("vscode install supports --scope user only unless --dest is supplied");
 
-function resolveRoot(value, context) {
+// An adapter gives an output root as a path or, where it depends on the scope, as a function.
+export function outputRootFor(value, context) {
   return typeof value === "function" ? value(context) : value;
 }
 
 // Common scope-aware directory layout shared by hosts whose user/project config directories hold
 // skills/, agents/, an instruction document, and config files.
 export function hostLayout(userRoot, projectRoot = userRoot, { userInstruction = "AGENTS.md", projectInstruction = "AGENTS.md" } = {}) {
-  const rootFor = (context) => (context.scope === "user" ? resolveRoot(userRoot, context) : resolveRoot(projectRoot, context));
+  const rootFor = (context) => (context.scope === "user" ? outputRootFor(userRoot, context) : outputRootFor(projectRoot, context));
   return {
     root: rootFor,
     skills: (context) => path.join(rootFor(context), "skills"),
@@ -91,10 +92,6 @@ export function codexInstructionPath(context) {
 
 export function droidInstructionPath(context) {
   return context.scope === "user" ? path.join(".factory", "AGENTS.md") : "AGENTS.md";
-}
-
-export function codexSkillOutputName(source) {
-  return path.join(source.name, "SKILL.md");
 }
 
 // Claude Code reads this through an @import in .claude/CLAUDE.md.

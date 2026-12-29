@@ -1,78 +1,15 @@
 #!/usr/bin/env node
-// MCP launch wrapper: load a credential env-file, then exec the real MCP server command with its
-// stdio protocol and working directory preserved. Secrets live only in the env-file (0600); they
-// never appear in host config, which references solely this launcher, the file PATH, and the real
-// command + args. Self-contained (node builtins only): an install copies it to a per-user path and
-// launches that copy, so it must run with no checkout beside it.
+// MCP launch wrapper: start the real MCP server command with the Node the installer validated first on
+// its PATH, keeping the stdio protocol and the working directory. Self-contained (node builtins only):
+// an install copies it to a per-user path and launches that copy, so it must run with no checkout
+// beside it.
 //
-// Invocation: agent-surface-mcp-env --as-env-file <path> -- <command> [args...]
-//   - `--as-env-file <path>` names the ONLY env-file loaded — the installer bakes the absolute path
-//     it resolved and validated, so there is no implicit cwd/home search (the launched process gets
-//     exactly the installer-selected credentials regardless of working directory). When absent or
-//     the file is missing, the command runs with the ambient environment unchanged; a file that
-//     exists but cannot be read stops the launch. The flag is namespaced (not Node's native
-//     `--env-file`) so Node does not intercept it during bootstrap.
-//   - Everything after `--` is the real command line, launched verbatim.
+// Invocation: agent-surface-mcp-env -- <command> [args...]
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import os from "node:os";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { parseEnv } from "node:util";
-
-// Split `--as-env-file <path> -- <command> [args...]`. The `--` terminator is required in practice
-// (callers always emit it) but we also tolerate a bare command so the wrapper degrades gracefully.
-export function parseLaunchArgs(argv) {
-  let envFile = null;
-  const rest = [];
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === "--as-env-file") {
-      envFile = argv[i + 1];
-      if (!envFile || envFile === "--") throw new Error("--as-env-file needs a path");
-      i += 1;
-      continue;
-    }
-    if (arg === "--") { rest.push(...argv.slice(i + 1)); break; }
-    rest.push(arg);
-  }
-  return { envFile, command: rest[0] ?? null, args: rest.slice(1) };
-}
-
-// A missing file yields no variables. Any other read failure throws, so a server never starts
-// silently without the credentials the installer selected. Parsing goes through Node's built-in
-// parseEnv, the same reader the installer uses, so values round-trip exactly (no shell-eval /
-// `$`-expansion footguns).
-export function loadEnvFile(file) {
-  if (!file) return {};
-  let text;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch (error) {
-    if (error.code === "ENOENT") return {};
-    throw new Error(`cannot read env-file ${file}: ${error.message}`, { cause: error });
-  }
-  return parseEnv(text);
-}
-
-// Expand leading ~/ for portable build configs or direct invocations because spawn(..., { shell: false }) does not expand tilde.
-export function expandHome(target, homedir = os.homedir()) {
-  if (target === "~") return homedir;
-  if (target.startsWith("~/")) return path.join(homedir, target.slice(2));
-  return target;
-}
-
-// dotenv precedence: a value already present in the ambient environment wins over the file, so an
-// operator-exported secret is never shadowed by a stale file entry. An empty ambient value is unset,
-// as the install's credential plan counts it, so it cannot mask a configured file value.
-export function mergedEnv(base, fileValues) {
-  const out = { ...base };
-  for (const [key, value] of Object.entries(fileValues)) {
-    if (!(key in out) || out[key] === "") out[key] = value;
-  }
-  return out;
-}
 
 // This wrapper always runs under the Node the installer validated (the ~/.local/bin stub execs it by
 // absolute path), so put that Node's directory at the front of the child's PATH. A host launches MCP
@@ -128,33 +65,19 @@ export function launchSpec(command, args, platform = process.platform, comSpec =
   };
 }
 
-// Launch the real command with the merged environment. `stdio: "inherit"` hands the host's stdio
-// pipes straight to the server (the MCP transport is untouched); no `cwd` is set, so the server
-// keeps the launcher's working directory (synapse derives project isolation from it). Signals are
-// forwarded and the child's exit status is propagated so the process tree settles cleanly.
+// `stdio: "inherit"` hands the host's stdio pipes straight to the server (the MCP transport is
+// untouched); no `cwd` is set, so the server keeps the launcher's working directory (synapse derives
+// project isolation from it). Signals are forwarded and the child's exit status is propagated so the
+// process tree settles cleanly.
 export function runLaunch(argv, { env = process.env, spawnFn = spawn, onExit = (code) => process.exit(code) } = {}) {
-  // Load ONLY the explicitly-selected env-file: the installer bakes the absolute --as-env-file it
-  // resolved and validated, so the launched process gets exactly those credentials regardless of the
-  // working directory. No implicit cwd/home search (which would depend on where the host launches).
-  let command;
-  let args;
-  let fileValues;
-  try {
-    const parsed = parseLaunchArgs(argv);
-    ({ command, args } = parsed);
-    if (!command) throw new Error("no command given (expected: --as-env-file <path> -- <command> [args...])");
-    fileValues = loadEnvFile(parsed.envFile);
-  } catch (error) {
-    process.stderr.write(`mcp-env-launch: ${error.message}\n`);
+  const [command, ...args] = argv[0] === "--" ? argv.slice(1) : argv;
+  if (!command) {
+    process.stderr.write("mcp-env-launch: no command given (expected: -- <command> [args...])\n");
     onExit(2);
     return null;
   }
-  const spec = launchSpec(expandHome(command), args);
-  const child = spawnFn(spec.file, spec.args, {
-    stdio: "inherit",
-    env: withRuntimePath(mergedEnv(env, fileValues)),
-    ...spec.options,
-  });
+  const spec = launchSpec(command, args);
+  const child = spawnFn(spec.file, spec.args, { stdio: "inherit", env: withRuntimePath(env), ...spec.options });
   const forwarded = ["SIGINT", "SIGTERM", "SIGHUP"];
   const listeners = forwarded.map((signal) => {
     const handler = () => { if (child.killed === false) child.kill(signal); };

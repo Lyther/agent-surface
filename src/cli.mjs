@@ -3,15 +3,13 @@
 import path from "node:path";
 import process from "node:process";
 import { check, checkCommands, checkGenerated, checkRules, checkSkills, commandPhases, exportableCatalog, exportableCommands } from "./compiler/check.mjs";
-import { commandPhaseFromName, readCommands } from "./compiler/commands.mjs";
 import { directDirectories, files } from "./compiler/fs-tree.mjs";
 import { build, install } from "./compiler/install.mjs";
+import { readCommands, readSkills } from "./compiler/procedures.mjs";
 import { readOptionalServices, root } from "./compiler/registry.mjs";
-import { readSkills } from "./compiler/skills.mjs";
 import { checkIgnores, checkSubagents } from "./compiler/source-primitives.mjs";
-import { commandRelativeOutput, skillRelativeOutput, targets } from "./compiler/targets.mjs";
+import { skillRelativeOutput, targets } from "./compiler/targets.mjs";
 import { argValue, fail, hasSwitch, helpRequested, rejectUnknownArgs } from "./compiler/util.mjs";
-import { workflow } from "./compiler/workflow.mjs";
 
 // Declared subcommands and flags for strict CLI argument validation.
 const COMMAND_FLAGS = {
@@ -27,15 +25,10 @@ const COMMAND_FLAGS = {
   "check subagents": {},
   build: { values: ["--target"], switches: ["--dry-run"] },
   install: {
-    values: ["--target", "--runtime", "--category", "--categories", "--service", "--scope", "--dest", "--agent", "--credentials-file"],
+    values: ["--target", "--runtime", "--category", "--categories", "--service", "--scope", "--dest", "--agent"],
     lists: ["--target", "--runtime", "--category", "--categories", "--service"],
-    switches: ["--allow-scope-root", "--dry-run", "--no-mcps", "-y"],
+    switches: ["--allow-scope-root", "--dry-run", "--no-mcps"],
   },
-  workflow: {},
-  "workflow init": { values: ["--run"] },
-  "workflow doctor": { values: ["--run"] },
-  "workflow apply": { values: ["--role", "--run", "--artifact"] },
-  "workflow close": { values: ["--run", "--state"] },
 };
 
 async function main() {
@@ -53,8 +46,7 @@ async function main() {
       printHelp();
       return;
     }
-    // An unknown workflow subcommand fails below with its own message.
-    if (!(key === "workflow" && args.length > 0)) rejectUnknownArgs(key, given, COMMAND_FLAGS[key]);
+    rejectUnknownArgs(key, given, COMMAND_FLAGS[key]);
   }
 
   if (command === "inventory") {
@@ -101,11 +93,6 @@ async function main() {
     return;
   }
 
-  if (command === "workflow") {
-    await workflow(args);
-    return;
-  }
-
   fail(`unknown command: ${command}`);
 }
 
@@ -124,11 +111,7 @@ Usage:
   agent-surface check ignores
   agent-surface check subagents
   agent-surface build --target <target|all> [--dry-run]
-  agent-surface install --target <target>[,<target>...] [--runtime <runtime>[,<runtime>...]] [--category <category>[,<category>...]] [--categories <category>[,<category>...]] [--service <id>[,<id>...]] [--scope project|user] [--dest <path>] [--agent <name>] [--credentials-file <path>] [--allow-scope-root] [--dry-run] [--no-mcps] [-y]
-  agent-surface workflow init --run <run_id>
-  agent-surface workflow doctor --run <run_id>
-  agent-surface workflow apply --role <role> --run <run_id> --artifact <path>
-  agent-surface workflow close --run <run_id> --state closed|quarantined|aborted
+  agent-surface install --target <target>[,<target>...] [--runtime <runtime>[,<runtime>...]] [--category <category>[,<category>...]] [--categories <category>[,<category>...]] [--service <id>[,<id>...]] [--scope project|user] [--dest <path>] [--agent <name>] [--allow-scope-root] [--dry-run] [--no-mcps]
 `);
 }
 
@@ -167,8 +150,7 @@ async function commandsList(args) {
 
   console.log(`commands: ${registry.count}${phase ? ` (phase: ${phase})` : ""}`);
   for (const command of registry.commands) {
-    const aliases = command.aliases.length > 0 ? ` aliases=${command.aliases.join(",")}` : "";
-    console.log(`${command.name} phase=${command.phase} source=${command.source}${aliases}`);
+    console.log(`${command.name} phase=${command.phase} source=${command.source}`);
   }
 }
 
@@ -178,7 +160,7 @@ async function skillsList(args) {
   if (phase && !commandPhases.has(phase)) fail(`unsupported skill phase: ${phase}`);
 
   let { skills } = await exportableCatalog();
-  if (phase) skills = skills.filter((skill) => commandPhaseFromName(skill.name) === phase);
+  if (phase) skills = skills.filter((skill) => skillPhase(skill.name) === phase);
   const registry = {
     count: skills.length,
     skills: skills.map((skill) => skillRegistryEntry(skill)),
@@ -206,11 +188,10 @@ function commandRegistryEntry(command) {
   return {
     name: command.metadata.name,
     source: command.relativePath,
-    aliases: command.metadata.aliases,
     phase: command.metadata.phase,
     description: command.metadata.description,
     model_invocation: false,
-    metadata_source: command.hasFrontmatter ? "frontmatter" : "inferred",
+    metadata_source: "frontmatter",
     lazy_body: {
       type: "file",
       path: command.relativePath,
@@ -219,16 +200,22 @@ function commandRegistryEntry(command) {
     targets: Object.fromEntries(
       Object.entries(targets)
         .filter(([, adapter]) => adapter.renderCommand)
-        .map(([name, adapter]) => [name, commandRelativeOutput(adapter, command, { target: name, scope: "user", mode: "registry" })]),
+        .map(([name, adapter]) => [name, skillRelativeOutput(adapter, command, { target: name, scope: "user", mode: "registry" })]),
     ),
   };
+}
+
+// A command declares its phase; a skill's follows from the prefix of its name.
+function skillPhase(name) {
+  const phases = { arch: "decide", boot: "observe", dev: "build", lint: "verify", ops: "improve", qa: "review", ship: "ship", verify: "verify" };
+  return phases[name.split("-")[0]] ?? "misc";
 }
 
 function skillRegistryEntry(skill) {
   return {
     name: skill.metadata.name,
     source: skill.relativePath,
-    phase: commandPhaseFromName(skill.name),
+    phase: skillPhase(skill.name),
     description: skill.metadata.description,
     model_invocation: true,
     metadata_source: "frontmatter",
@@ -239,7 +226,6 @@ function skillRegistryEntry(skill) {
     },
     targets: Object.fromEntries(
       Object.entries(targets)
-        .filter(([, adapter]) => adapter.renderSkill)
         .map(([name, adapter]) => [name, skillRelativeOutput(adapter, skill, { target: name, scope: "user", mode: "registry" })]),
     ),
   };

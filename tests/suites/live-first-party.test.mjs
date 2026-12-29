@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 // LIVE acceptance for the two first-party MCPs, through the product's own path, in five phases:
-//   1. INSTALL: agent-surface provisions synapse and grimoire by running their registry recipe on
-//      this platform (build, link the launcher, build grimoire's index) and wires the host config
+//   1. INSTALL: agent-surface builds synapse and grimoire with their own install.mjs on this platform
+//      (compile, build grimoire's index, link the launchers) and wires the host config
 //   2. STARTUP: launch each wired command UNCHANGED and require a real MCP session from the
 //      installed server — initialize plus tools/list
-//   3. CAPABILITY: call the tools, not just list them — a disposable memory write and recall, and a
-//      retrieval pass over the combined pack corpus including near-duplicates and a non-match
-//   4. REPEAT: install again; the prerequisites are already satisfied, so nothing is re-provisioned
-//      and the generated config is byte-identical
-//   5. LIFECYCLE: reinstall while a synapse session is open — the case Windows makes distinct,
-//      since a running process there can hold the files an install rewrites — then start again
+//   3. CAPABILITY: call the tools, not just list them — a disposable memory write and recall, the wired
+//      Synapse hooks handing over another session's records, and a retrieval pass over the combined pack
+//      corpus including near-duplicates and a non-match
+//   4. REPEAT: install again; both servers are there, so neither is rebuilt and the generated config is
+//      byte-identical
+//   5. LIFECYCLE: install after synapse's sources changed, while a synapse session is open — the case
+//      Windows makes distinct, since a running process there can hold the files an install rewrites —
+//      then start again
 //
 // Everything runs in a disposable home.
 //
@@ -17,7 +19,7 @@
 // this skips, so the default suite stays hermetic and offline.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,11 +47,13 @@ if (enabled) {
   delete installEnv.GRIMOIRE_DIR;
   delete installEnv.SYNAPSE_DB_DIR;
   const install = (label) => {
-    const result = spawnSync(process.execPath, [cli, "install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "synapse", "--service", "grimoire", "-y"], { encoding: "utf8", env: installEnv });
+    const result = spawnSync(process.execPath, [cli, "install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "synapse", "--service", "grimoire"], { encoding: "utf8", env: installEnv });
     console.log(result.stdout);
     assert.equal(result.status, 0, `${label} failed: ${result.stderr || result.stdout}`);
     return result.stdout;
   };
+
+  const builds = (stdout) => [...stdout.matchAll(/^mcp server (\S+): building it with /gm)].map((match) => match[1]);
 
   // Launch a wired server exactly as the generated config spells it, from another working directory
   // under a minimal PATH that is never repaired here.
@@ -93,11 +97,10 @@ if (enabled) {
     mkdirSync(home, { recursive: true });
     mkdirSync(dest, { recursive: true });
 
-    // ---- phase 1: install through the product's own provisioning ------------------------
-    // F030 live reproduction (POSIX non-root): an unwritable ~/.grimoire causes mcps/grimoire/install.mjs
-    // to create its launcher shim and then fail index construction. The root install must exit 1,
-    // wire working sibling synapse without wiring grimoire, and recover automatically on retry once
-    // ~/.grimoire is writable again.
+    // ---- phase 1: install through the product's own builds -------------------------------
+    // POSIX non-root: an unwritable ~/.grimoire fails Grimoire's index build. The install must exit 1 and
+    // wire Synapse alone, and no grimoire-server launcher may stay behind: a launcher counts as a finished
+    // build, so the next install would wire a server without an index instead of building it again.
     if (!windows && process.getuid?.() !== 0) {
       const grimoireDir = path.join(home, ".grimoire");
       mkdirSync(grimoireDir, { recursive: true, mode: 0o500 });
@@ -106,32 +109,25 @@ if (enabled) {
       try {
         partial = spawnSync(
           process.execPath,
-          [cli, "install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "synapse", "--service", "grimoire", "-y"],
+          [cli, "install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "synapse", "--service", "grimoire"],
           { encoding: "utf8", env: installEnv },
         );
       } finally {
         chmodSync(grimoireDir, 0o700);
       }
       console.log(partial.stdout);
-      assert.equal(partial.status, 1, `F030: unwritable ~/.grimoire must make root install exit 1:\n${partial.stdout}\n${partial.stderr}`);
-      assert.match(partial.stdout, /provisioning: ok agent-surface repo build \(mcps\/synapse\/install\.mjs\)/, "synapse built on initial run");
-      assert.match(partial.stdout, /provisioning: FAILED agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/, "grimoire recipe failure reported");
-      assert.match(partial.stdout, /provisioning: skipping config for grimoire/, "failed grimoire skipped from wiring");
-      assert.ok(existsSync(path.join(home, ".local", "bin", "grimoire-server")), "grimoire launcher exists after partial failure");
+      assert.equal(partial.status, 1, `an unwritable ~/.grimoire must make the install exit 1:\n${partial.stdout}\n${partial.stderr}`);
+      assert.deepEqual(builds(partial.stdout), ["grimoire", "synapse"]);
+      assert.match(partial.stdout, /^mcp prerequisites unmet: grimoire is not wired .*: mcps\/grimoire\/install\.mjs failed \(exit 1\)$/m);
+      assert.ok(!existsSync(path.join(home, ".local", "bin", "grimoire-server")), "a failed build leaves no launcher");
       assert.ok(!existsSync(path.join(grimoireDir, "index.sqlite")), "index.sqlite absent after unwritable failure");
       const partialServers = JSON.parse(readFileSync(configPath, "utf8")).mcpServers;
       assert.ok(Object.hasOwn(partialServers, "synapse"), "working sibling synapse was wired");
       assert.ok(!Object.hasOwn(partialServers, "grimoire"), "failed grimoire was not wired");
 
-      const first = install("recovery install");
-      assert.match(first, /synapse-bridge ok/, "synapse is reused on recovery install");
-      assert.match(first, /grimoire-server ok/, "existing grimoire launcher is detected");
-      assert.match(first, /grimoire-index MISSING/, "missing grimoire index triggers recovery");
-      assert.match(first, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/, "grimoire recovered on retry");
+      assert.deepEqual(builds(install("recovery install")), ["grimoire"], "only the failed build runs again");
     } else {
-      const first = install("install");
-      assert.match(first, /provisioning: ok agent-surface repo build \(mcps\/synapse\/install\.mjs\)/, "synapse was built by its registry recipe on this platform");
-      assert.match(first, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/, "grimoire was built by its registry recipe on this platform");
+      assert.deepEqual(builds(install("install")), ["grimoire", "synapse"]);
     }
 
     const servers = JSON.parse(readFileSync(configPath, "utf8")).mcpServers;
@@ -142,7 +138,6 @@ if (enabled) {
       assert.ok(path.isAbsolute(target) && existsSync(target), `${id}'s launch target is an absolute path that exists: ${target}`);
       // The shim is named in the platform's idiom; the registry still spells it without an extension.
       assert.match(path.basename(target), windows ? /^(synapse-bridge|grimoire-server)\.cmd$/ : /^(synapse-bridge|grimoire-server)$/, `unexpected launch target: ${target}`);
-      assert.ok(!(servers[id].args ?? []).includes("--as-env-file"), `${id} is keyless and is never handed a credential env-file`);
       console.log(`wired ${id}: ${servers[id].command} ${JSON.stringify(servers[id].args ?? [])}`);
     }
 
@@ -162,6 +157,27 @@ if (enabled) {
       callTool(call, "memory_recall", { query: "disposable record", tags: ["agent-surface-acceptance"], mode: "full" }));
     assert.ok(JSON.stringify(recalled).includes(fact), `a fresh session did not recall what the first one stored: ${JSON.stringify(recalled).slice(0, 400)}`);
     assert.ok(existsSync(path.join(home, ".synapse")), "and it was stored inside the disposable home");
+
+    // The wired hook commands, run through a shell as Droid runs them: a record another session stores
+    // arrives after the next tool call, and one stored after that call is announced before the stop.
+    const hookEvents = JSON.parse(readFileSync(path.join(dest, ".factory", "hooks.json"), "utf8"));
+    const runHook = (event) => {
+      const hook = spawnSync(hookEvents[event][0].hooks[0].command, {
+        shell: true,
+        encoding: "utf8",
+        cwd: os.tmpdir(),
+        env: minimalLaunchEnv(home),
+        input: JSON.stringify({ session_id: path.basename(dir), cwd: os.tmpdir(), hook_event_name: event }),
+      });
+      assert.equal(hook.status, 0, `the wired ${event} hook failed: ${hook.stderr}`);
+      return hook.stdout === "" ? null : JSON.parse(hook.stdout);
+    };
+    const remember = (content) => useServer(servers.synapse, ({ call }) => callTool(call, "memory_remember", { content }));
+    assert.equal(runHook("PostToolUse"), null, "a session's first hook run only sets where it starts");
+    await remember("stored while a tool ran");
+    assert.match(runHook("PostToolUse").hookSpecificOutput.additionalContext, /stored while a tool ran/);
+    await remember("stored after the last tool call");
+    assert.match(runHook("Stop").reason, /^Synapse: 1 new record /);
 
     // Grimoire: retrieval over the combined pack corpus. A pack that failed to index would still
     // answer tools/list, so the claim worth testing is that the right skill comes back and that its
@@ -191,24 +207,21 @@ if (enabled) {
     const duplicateIds = (retrieval.duplicates.hits ?? []).map((hit) => hit.id);
     for (const id of nearDuplicates) assert.ok(duplicateIds.includes(id), `${id} did not survive indexing alongside its near-duplicate: ${duplicateIds.join(", ")}`);
     assert.deepEqual(retrieval.absent.hits, [], `a query whose every word is absent from the index returned rows: ${JSON.stringify(retrieval.absent).slice(0, 300)}`);
-    console.log(`live-first-party: recalled the disposable record, ranked ${knownSkill} first and served its whole body, kept both near-duplicates, returned nothing for words absent from every pack`);
+    console.log(`live-first-party: recalled the disposable record, got new records from the wired hooks, ranked ${knownSkill} first and served its whole body, kept both near-duplicates, returned nothing for words absent from every pack`);
 
     // ---- phase 4: repeat install is idempotent -------------------------------------------
     const before = readFileSync(configPath, "utf8");
     const second = install("repeat install");
-    assert.doesNotMatch(second, /provisioning: ok agent-surface repo build/, "an already-satisfied prerequisite is not rebuilt");
-    assert.match(second, /synapse-bridge ok/, "synapse's launcher is detected as present on re-run");
-    assert.match(second, /grimoire-server ok/, "grimoire's launcher is detected as present on re-run");
+    assert.deepEqual(builds(second), [], "an installed server is not rebuilt");
     assert.equal(readFileSync(configPath, "utf8"), before, "the generated config is byte-identical on re-run");
 
-    // ---- phase 5: reinstall while a synapse session is open --------------------------------
+    // ---- phase 5: update while a synapse session is open -----------------------------------
     // The interesting platform is Windows, where a running process can hold the very files an
     // install rewrites. The session stays open across the rebuild and must keep answering, and a
-    // new session must start from the rebuilt files.
+    // new session must start from the rebuilt files. A pull leaves a changed file with a new date.
+    utimesSync(path.join(root, "mcps", "synapse", "src", "hook.ts"), new Date(), new Date());
     await useServer(servers.synapse, async ({ call }) => {
-      const third = spawnSync(process.execPath, [path.join(root, "mcps", "synapse", "install.mjs")], { encoding: "utf8", env: installEnv });
-      console.log(third.stdout.split("\n").slice(-6).join("\n"));
-      assert.equal(third.status, 0, `reinstall with a session open failed: ${third.stderr}`);
+      assert.deepEqual(builds(install("update with a session open")), ["synapse"], "only the server whose sources changed is rebuilt");
       const still = await callTool(call, "memory_recall", { query: "disposable record", tags: ["agent-surface-acceptance"], mode: "full" });
       assert.ok(JSON.stringify(still).includes(fact), "the open session still answers after the rebuild");
     });

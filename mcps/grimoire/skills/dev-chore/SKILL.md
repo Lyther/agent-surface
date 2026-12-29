@@ -11,9 +11,8 @@ A `dev-chore` PASS means the inspected increment meets these gates; it is not in
 
 ## Modes
 
-- **Routed worker**: BOSS selected route `chore` for an explicit, bounded quality-maintenance task. `dev-chore` owns the worker artifact via `workflow-worker` and edits only inside assigned AC and FILESCOPE.
-- **Embedded checkpoint**: `dev-feature`, `dev-fix`, or `dev-refactor` runs `dev-chore` during its task. Inspect the delta and return findings/decisions; the caller keeps code, patch, evidence, and worker-artifact ownership (never write a `dev-chore` worker artifact or advance the ledger).
-- **Direct**: invoked outside an active workflow. Make only bounded corrections preserving the accepted product contract, report changed files and checks, and do not auto-commit.
+- **Embedded checkpoint**: `dev-feature`, `dev-fix`, or `dev-refactor` runs `dev-chore` during its task. Inspect the delta and return findings/decisions; the caller keeps ownership of the code, patch, and evidence.
+- **Direct**: invoked on its own. Make only bounded corrections preserving the accepted product contract, report changed files and checks, and do not auto-commit.
 
 ## Triggers
 
@@ -32,7 +31,7 @@ Run the loop at the start of a meaningful increment and whenever one of these ap
 
 `dev-chore` replaces duplicates with semantically matching existing implementations; removes speculative indirection, unused config, dead paths, and unnecessary local machinery; pivots implementation strategy inside an accepted contract; fixes local UX already implied by AC; and performs bounded dependency/config/format/generated-metadata maintenance.
 
-Route instead: new behavior/contract → `dev-feature` or `workflow-boss`; proven runtime/security defect needing regression proof → `dev-fix`; broad behavior-preserving restructuring → `dev-refactor`; repo-wide debt audit/prune → `/ops-clean`; unproven root cause/dataflow/race/trust boundary → `qa-trace`; independent broad review → `qa-review`; unsettled product/architecture/security-vs-feature trade-offs → `workflow-boss` or human decision. Never grow a local correction into an opportunistic repo rewrite.
+Route instead: new behavior/contract → `dev-feature`; proven runtime/security defect needing regression proof → `dev-fix`; broad behavior-preserving restructuring → `dev-refactor`; repo-wide debt audit/prune → `/ops-clean`; unproven root cause/dataflow/race/trust boundary → `qa-trace`; independent broad review → `qa-review`; unsettled product/architecture/security-vs-feature trade-offs → human decision. Never grow a local correction into an opportunistic repo rewrite.
 
 ## Quality Loop
 
@@ -40,15 +39,15 @@ Route instead: new behavior/contract → `dev-feature` or `workflow-boss`; prove
 
 1. State the user/developer outcome in one sentence and the planned item it advances. If the slice works and the increment neither advances a planned item nor fixes an observed defect, stop and propose the next item.
 2. Check the implementation premise against task AC, repository contracts, current code, and latest real execution evidence.
-3. If the premise is false, stop extending it and return `CORRECTED` (bounded repair keeping design/AC), `PIVOTED` (new local strategy keeping AC), `ROUTE_REQUIRED` (product/contract/filescope/architecture must change), or `BLOCKED` (missing evidence/dependency/env/credential/human action). Passing tests never rescue a broken premise.
+3. If the premise is false, stop extending it and return `CORRECTED` (bounded repair keeping design/AC), `PIVOTED` (new local strategy keeping AC), `ROUTE_REQUIRED` (product/contract/scope/architecture must change), or `BLOCKED` (missing evidence/dependency/env/credential/human action). Passing tests never rescue a broken premise.
 
 ### Gate 2: Reuse Before Construction
 
-Search the repository by concept, behavior, symbols, routes, schemas, errors, config keys, and tests (not only the proposed name), then stdlib, framework primitives, and installed dependencies. Compare semantics, failure behavior, lifecycle, ownership, and operational cost; add something new only after recording the concrete gap (and reviewing dependency risk per [references/workflow-and-checklists.md](references/workflow-and-checklists.md)).
+Search the repository by concept, behavior, symbols, routes, schemas, errors, config keys, and tests (not only the proposed name), then stdlib, framework primitives, and installed dependencies. Compare semantics, failure behavior, lifecycle, ownership, and operational cost; add something new only after recording the concrete gap (and reviewing dependency risk per [references/checklists.md](references/checklists.md)).
 
 ### Gate 3: Single Ownership
 
-Trace each changed invariant to one authoritative owner. Eliminate parallel implementations, sync-glued duplicate sources of truth, overlapping generic wrappers, copy-pasted error/API/UI paths, and consumerless compatibility wrappers inside FILESCOPE (details in [references/workflow-and-checklists.md](references/workflow-and-checklists.md)).
+Trace each changed invariant to one authoritative owner. Eliminate parallel implementations, sync-glued duplicate sources of truth, overlapping generic wrappers, copy-pasted error/API/UI paths, and consumerless compatibility wrappers inside the task's scope (details in [references/checklists.md](references/checklists.md)).
 
 ### Gate 4: Proportional Design
 
@@ -66,15 +65,11 @@ When a required safeguard and requested feature genuinely conflict, quietly drop
 
 ### Gate 6: User and Operator Outcome
 
-UX and operability are functional quality, not polish. Exercise the changed path through its real entry point against accepted requirements, including reachable failures (UI, CLI/API, and service/operations matrix in [references/workflow-and-checklists.md](references/workflow-and-checklists.md)). Report out-of-scope gaps instead of turning them into new acceptance gates.
+UX and operability are functional quality, not polish. Exercise the changed path through its real entry point against accepted requirements, including reachable failures (UI, CLI/API, and service/operations matrix in [references/checklists.md](references/checklists.md)). Report out-of-scope gaps instead of turning them into new acceptance gates.
 
 ### Gate 7: Small Increments
 
 Make one bounded correction at a time, run the cheapest meaningful check after each, and re-run the affected real entry-point scenario when practical. Stop and route when the correction exceeds task scope.
-
-## Workflow Mode & Helpers
-
-Routed worker mode is ON only when `.agent-surface/workflows/<run_id>/run.json` is active, BOSS uses `schema_version: workflow.v3`, `boss.workflow.route = "chore"`, and `run.json.workflow_next_skill = "dev-chore"`. Pair with `workflow-worker` (set `worker` and `workflow.owner` to `dev-chore`), keep autofix/generated refreshes inside FILESCOPE, pivot rather than retrying a disproven premise twice, and consult [references/workflow-and-checklists.md](references/workflow-and-checklists.md) (`grimoire_get({ id: "dev-chore", path: "references/workflow-and-checklists.md" })`) for the helper catalog and `tasks_processed[]` JSON shape.
 
 ## Safety
 
@@ -96,5 +91,4 @@ Changed: <files or none>
 Size: <lines added/removed in code, tests, and docs>
 Checks: <command/scenario -> passed/failed/not run>
 Remaining: <real issue or none>
-Workflow: <worker path and next skill when routed worker mode is active>
 ```

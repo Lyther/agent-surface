@@ -7,8 +7,6 @@
 ```bash
 git submodule update --init --recursive
 npm ci
-npm run install:mcps
-node src/cli.mjs install --target droid --dest "$(mktemp -d)" --category mcps --service openosint,chrome-devtools -y
 npm run check && npm test
 ```
 
@@ -16,7 +14,7 @@ Tooling requirements:
 
 - Compile and `npm run check`: Node `>= 20.12` and initialized submodules.
 - `npm run install:mcps` and MCP package suites (`npm --prefix mcps/synapse test`, `npm --prefix mcps/grimoire test`): Node `>= 22.17` (`node:sqlite`).
-- Offline `npm test`: `python3 >= 3.11` on `PATH` (for stdlib `tomllib` checks), provisioned `openosint==2.27.0` with provider extras (installed by the `-y` command above), and `xdg-user-dir` (`xdg-user-dirs`) on Linux. On headless Linux without Google's Chrome package repo, `--service openosint -y` is enough for offline `npm test`.
+- Offline `npm test` requires `python3 >= 3.11` on `PATH` for stdlib `tomllib` checks and `xdg-user-dir` (`xdg-user-dirs`) on Linux.
 - Live networked acceptances stay skipped during `npm test` unless enabled with `AGENT_SURFACE_LIVE_*=1`.
 
 ## Development loop
@@ -30,7 +28,7 @@ Tooling requirements:
 
 Put new sources under `rules/`, `skills/<name>/SKILL.md`, `commands/`, `subagents/`, or `mcps/grimoire/skills/`, and register skills, commands, or subagents in the matching `src/registry/*-assets.json`. Subagents can exclude specific hosts with `exclude_targets` (valid IDs live in `src/compiler/source-primitives.mjs`).
 
-To add a target, implement the adapter and `generatedOutputMinimums` entry in `src/compiler/targets.mjs`, renderers in `src/compiler/render.mjs`, roots in `src/compiler/roots.mjs`, and smoke checks in `validateGeneratedTarget` (`src/compiler/check.mjs`). Any new MCP merge format in `src/compiler/merge.mjs` must preserve sibling keys and comments, block on ambiguous shapes instead of corrupting config, and include merge tests. Update `docs/targets.md` and snapshot tests.
+To add a target, implement the adapter in `src/compiler/targets.mjs`, renderers in `src/compiler/render.mjs`, roots in `src/compiler/roots.mjs`, and smoke checks in `validateGeneratedTarget` (`src/compiler/check.mjs`). Any new MCP merge format in `src/compiler/merge.mjs` must preserve sibling keys and comments, block on ambiguous shapes instead of corrupting config, and include merge tests. Update `docs/targets.md` and snapshot tests.
 
 To add an external pack, pin a git submodule under `external/` and declare it in `src/registry/optional-services.json` with the exact same `commit` SHA (`npm run check` fails on pin drift). Native packs use `kind: "skill-pack"` with `skill_roots`; large or specialist catalogs stay `kind: "source-pack"` with `served_by: ["grimoire"]`.
 

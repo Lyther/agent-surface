@@ -4,11 +4,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { readCommands } from "../../src/compiler/commands.mjs";
+import { readCommands, readSkills } from "../../src/compiler/procedures.mjs";
 import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
-import { readSkills } from "../../src/compiler/skills.mjs";
 import { subagentOutputs } from "../../src/compiler/source-primitives.mjs";
-import { codexOpenAiAgentPolicyOutput, externalSkillOutputs, produceSkillOutputs, targets } from "../../src/compiler/targets.mjs";
+import { codexOpenAiAgentPolicyOutput, targetProducers, targets } from "../../src/compiler/targets.mjs";
 import {
   assertCodexAgentTomlParses,
   disposableCheckout,
@@ -18,10 +17,10 @@ import {
   hasLocalPentestInitCommand,
   hasLocalPentestReportCommand,
   hasLocalPentestVulnCtfSkill,
-  ownTempRoot, root, run, status,
+  ownTempRoot, root, run, status, withUmask,
 } from "../lib/helpers.mjs";
 
-const buildAll = run(["build", "--target", "all"]);
+run(["build", "--target", "all"]);
 const generated = files(path.join(root, "dist"));
 // Served hack-skills pack must not leak into host skill catalogs.
 assert.equal(generated.some((file) => file.includes(`${path.sep}agent-surface-cybersecurity${path.sep}`)), false);
@@ -167,10 +166,16 @@ for (const target of [
     const pentestReportProfiles = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-report${path.sep}references${path.sep}report-profiles.md`));
     assert.ok(pentestReport, `${target}: private pentest-report command missing`);
     assert.ok(pentestReportProfiles, `${target}: private pentest-report companion missing`);
+    const report = readFileSync(pentestReport, "utf8");
+    const profiles = readFileSync(pentestReportProfiles, "utf8");
+    assert.match(report, /exactly one self-contained file/i);
+    assert.match(report, /no internal links/i);
+    assert.match(report, /in the section that relies on them/i);
+    assert.match(report, /nested references/i);
+    assert.match(profiles, /^## Appendix — Supporting material$/m);
+    assert.doesNotMatch(report + profiles, /peer#\d+\/|reference external artifact paths|full capture at/i);
   }
   for (const servedSkill of [
-    "workflow-boss",
-    "workflow-orchestrator",
     "dev-converge",
     "dev-pr-iterate",
     "ops-db-migrate",
@@ -342,8 +347,8 @@ for (const [target, adapter] of Object.entries(targets)) {
 const roleNames = async (target) => (await subagentOutputs(targets[target])).map((output) => path.basename(output.source, ".md")).sort();
 // Droid's built-in explorer and worker run on its light and medium subagent models, and a custom droid of
 // the same name replaces the built-in and runs on the parent's model (droid 1.12.1), so neither is generated.
-assert.deepEqual(await roleNames("droid"), ["researcher", "reviewer", "specifier", "verifier"]);
-assert.deepEqual(await roleNames("deepagents"), ["explorer", "researcher", "reviewer", "specifier", "verifier", "worker"]);
+assert.deepEqual(await roleNames("droid"), ["researcher", "reviewer", "specifier"]);
+assert.deepEqual(await roleNames("deepagents"), ["explorer", "researcher", "reviewer", "specifier", "worker"]);
 
 // First-party MCP auto-wire across host config families (sample of each shape).
 const mcpAbs = {
@@ -485,7 +490,7 @@ run(["build", "--target", "all"]);
   // The executable bit is part of "preserve the file", and it is decided by the producer rather than
   // at write time — so it is asserted where it is decided. No shipped companion is executable today,
   // which is exactly why this uses constructed inputs rather than claiming an end-to-end script.
-  const adapter = targets.codex;
+  const skillsProducer = targetProducers(targets.codex).find((producer) => producer.id === "skills");
   const probe = {
     name: "probe-skill", relativePath: "skills/probe-skill/SKILL.md", text: "", body: "", metadata: { description: "d" },
     resources: [
@@ -493,13 +498,13 @@ run(["build", "--target", "all"]);
       { relativePath: "skills/probe-skill/scripts/run.sh", resourcePath: "scripts/run.sh", text: "#!/bin/sh\n", executable: true },
     ],
   };
-  const produced = await produceSkillOutputs(adapter, [probe], { scope: "user", mode: "build", categoryFilter: null });
+  const produced = await skillsProducer.produce({ skills: [probe] }, { scope: "user", mode: "build", categoryFilter: null });
   const byOutput = new Map(produced.map((output) => [output.relativeOutput, output]));
   const skillDir = path.join(".agents", "skills", "probe-skill");
   assert.ok(byOutput.has(path.join(skillDir, "SKILL.md")), "the skill itself is still produced");
   assert.equal(byOutput.get(path.join(skillDir, "references", "note.md"))?.content, "note", "a companion is emitted beside its skill with its own content");
-  assert.equal(byOutput.get(path.join(skillDir, "references", "note.md"))?.mode, 0o644, "an ordinary companion declares 0644 so a lost execute bit is reset");
-  assert.equal(byOutput.get(path.join(skillDir, "scripts", "run.sh"))?.mode, 0o755, "an executable companion declares the mode that keeps it runnable");
+  assert.equal(byOutput.get(path.join(skillDir, "references", "note.md"))?.executable, false);
+  assert.equal(byOutput.get(path.join(skillDir, "scripts", "run.sh"))?.executable, true, "an executable companion stays runnable");
 
   // A metadata sidecar is not a skill directory: Codex's agents/openai.yaml gets no companions.
   assert.ok(
@@ -532,8 +537,8 @@ run(["build", "--target", "all"]);
   assert.equal(parseYaml(folded.content).interface.short_description, "First line second line", "surrounding and interior whitespace folds to single spaces");
 }
 
-// An external pack's executable companion keeps its bit through both writers: a 0755 source that
-// lands 0644 fails with EACCES when run. Skipped on win32, which has no POSIX mode bits.
+// An external pack's executable companion stays runnable through both writers, and its documents do not
+// become executable. Skipped on win32, which has no POSIX mode bits.
 const externalScriptRoot = path.join(root, "external", "archify", "archify");
 if (process.platform !== "win32" && existsSync(externalScriptRoot)) {
   const executableSource = path.join(externalScriptRoot, "bin", "archify.mjs");
@@ -541,24 +546,19 @@ if (process.platform !== "win32" && existsSync(externalScriptRoot)) {
   assert.notEqual(statSync(executableSource).mode & 0o111, 0, "the pack source is executable");
   assert.equal(statSync(plainSource).mode & 0o111, 0, "and its SKILL.md is not");
   const skillTail = path.join("skills", "archify");
-  const modeOf = (file) => statSync(file).mode & 0o777;
+  const executeBits = (skill, file) => statSync(path.join(skill, file)).mode & 0o111;
   const builtSkill = path.join(root, "dist", "antigravity-cli", "antigravity-cli", "plugins", "agent-surface", skillTail);
-  assert.equal(modeOf(path.join(builtSkill, "bin", "archify.mjs")), 0o755, "a built external companion stays executable");
-  assert.equal(modeOf(path.join(builtSkill, "SKILL.md")), 0o644, "a built external document stays 0644");
-  // The producer declares the non-executable mode too, so an install over a copy that was once
-  // executable resets it instead of keeping the stale bit.
-  const externalOutputs = await externalSkillOutputs(targets["antigravity-cli"], { scope: "user", mode: "build", categoryFilter: null });
-  const declared = (suffix) => externalOutputs.find((output) => output.relativeOutput.endsWith(path.join(skillTail, suffix)))?.mode;
-  assert.equal(declared(path.join("bin", "archify.mjs")), 0o755, "an executable external companion declares 0755");
-  assert.equal(declared("SKILL.md"), 0o644, "a non-executable external file declares 0644");
+  assert.notEqual(executeBits(builtSkill, "bin/archify.mjs"), 0, "a built external companion stays executable");
+  assert.equal(executeBits(builtSkill, "SKILL.md"), 0);
 
   const installDest = ownTempRoot("external-mode")("dest");
-  const installed = status(["install", "--target", "antigravity-cli", "--dest", installDest, "--scope", "user", "--category", "external"]);
+  const installed = withUmask(0o022, () => status(["install", "--target", "antigravity-cli", "--dest", installDest, "--scope", "user", "--category", "external"]));
   assert.equal(installed.status, 0, `${installed.stdout}${installed.stderr}`);
-  const installedSkill = files(installDest).find((file) => file.endsWith(path.join(skillTail, "bin", "archify.mjs")));
-  assert.ok(installedSkill, "the external skill installs under --dest");
-  assert.equal(modeOf(installedSkill), 0o755, "an installed external companion stays executable");
-  assert.equal(modeOf(path.join(path.dirname(path.dirname(installedSkill)), "SKILL.md")), 0o644, "an installed external document stays 0644");
+  const installedHelper = files(installDest).find((file) => file.endsWith(path.join(skillTail, "bin", "archify.mjs")));
+  assert.ok(installedHelper, "the external skill installs under --dest");
+  const installedSkill = path.dirname(path.dirname(installedHelper));
+  assert.equal(executeBits(installedSkill, "bin/archify.mjs"), 0o111, "an installed external companion stays executable");
+  assert.equal(executeBits(installedSkill, "SKILL.md"), 0);
 }
 
 // An installed Archify skill must pass its own doctor check and attach a story end-to-end

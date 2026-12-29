@@ -11,7 +11,7 @@ Trace a defect back to where the invariant first corrupts, lock an equivalence-c
 
 1. **No Production Edits Before Causal Proof**: Never touch production code until you can name the exact broken invariant and trace `Defect Origin -> First Infected State -> Failure Site`.
 2. **True Meaning of "Minimal"**: Minimal means *the smallest invariant-restoring change at the causal origin with zero unrelated churn*—NEVER *"the fewest lines of defensive `if`/fallback/catch glue at the crash site."*
-3. **Workflow & `FILESCOPE` Escape Rule**: Write `worker.json` and run `agent-surface workflow apply` **only** when `.agent-surface/workflows/current.json` names a non-null `run_id` whose `run.json` is active and dispatches `dev-fix` (or `workflow-worker` paired with it) as `workflow_next_skill`; in that case, pair execution with `workflow-worker` in Grimoire (`grimoire_get`, pack `agent-surface-specialists`, when wired) to honor `FILESCOPE`, store `evidence_refs`, write `worker.json`, and advance the ledger. **Critical**: If root-cause tracing proves the true defect origin or an unguarded sibling path lives *outside* `FILESCOPE`, **never apply a downstream symptom band-aid inside `FILESCOPE` to stay in bounds**—record the exact out-of-scope file/symbol proof in `worker.json` and pause/escalate (`rules/hitl.md`) to expand scope.
+3. **Assigned Scope Rule**: If root-cause tracing proves that the true defect origin or an unguarded sibling path lies outside the files the task lets you edit, **never apply a downstream symptom band-aid to stay in bounds**—name the exact file/symbol with the proof and ask to widen the scope (`rules/hitl.md`).
 
 ## Complexity Tiers & Subagent Routing
 
@@ -26,7 +26,7 @@ Trace a defect back to where the invariant first corrupts, lock an equivalence-c
 3. **Hypothesis Falsification (`Tier M/L`, when causal uncertainty remains)**: Formulate and test competing causal hypotheses via read-only probes, temporary boundary logs, working-vs-broken path diffs, or `git log -S` inspection (`references/root-cause-methodology.md`). Remove any temporary diagnostic logs/probes **before** locking the Phase 2 RED baseline so they never contaminate pre-patch behavior. Do not manufacture implausible filler theories once direct trace and reproduction already prove the exact mechanism.
 4. **Sibling & Blast-Radius Census**: Search the repository for sibling call sites, alternate entrypoints (CLI, HTTP/RPC, batch, background worker, retry/resume), symmetric serializers/deserializers, and config modes sharing the same broken assumption. Use configured LSP / symbol references first when available, `ast-grep` (always invoke the full binary name `ast-grep`, never `sg`) for structural bug patterns, and `rg` as fallback. Mark each `in-fix` or `already-guarded (file:line)`.
 
-*Gate 1 Check*: Do not proceed until `Defect Origin`, `Broken Invariant`, `Sibling Census`, and `FILESCOPE` coverage are established.
+*Gate 1 Check*: Do not proceed until `Defect Origin`, `Broken Invariant`, and `Sibling Census` are established and the assigned scope covers them.
 
 ## Phase 2: Lock Equivalence-Class Spec Matrix (RED Before Patch)
 

@@ -97,10 +97,6 @@ export function renderCodexSubagent(source) {
   ].join("\n");
 }
 
-export async function renderVanillaSkill(source) {
-  return source.text;
-}
-
 export async function renderManualClaudeSkill(source) {
   return renderSkillMarkdown(source, {
     invocationPrefix: "/",

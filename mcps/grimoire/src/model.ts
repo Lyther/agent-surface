@@ -1,8 +1,9 @@
 // grimoire — row entities + mappers + the id codec + the canonical runtime schema
 // (mirrors schema.sql). Pure: no node:sqlite, no fs, no Date.
-import { SLUG_RE, type FileManifestEntry, type SkillFull, type SkillHit } from "./contract.js";
+import { z } from "zod";
+import { CatalogType, SLUG_RE, type FileManifestEntry, type SkillFull, type SkillHit } from "./contract.js";
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 const HAS_HAN_RE = /\p{Script=Han}/u;
 const CJK_HAN_RE = /\p{Script=Han}/gu;
@@ -31,7 +32,7 @@ export const CATEGORIES = new Set([
   "collecting", "deploying", "implementing", "performing", "hunting", "exploiting",
   "reverse", "hardening", "investigating", "monitoring", "responding", "scanning",
   "testing", "writing", "creating", "designing", "managing", "reviewing",
-  "arch", "boot", "ctf", "dev", "lint", "ops", "qa", "ship", "verify", "workflow",
+  "arch", "boot", "ctf", "dev", "lint", "ops", "qa", "ship", "verify",
 ]);
 export const CATEGORY_ALIASES: ReadonlyMap<string, string> = new Map([["re", "reverse"], ["solve", "ctf"]]);
 
@@ -48,6 +49,7 @@ CREATE TABLE IF NOT EXISTS skills (
   pack            TEXT NOT NULL,
   name            TEXT NOT NULL,
   description     TEXT NOT NULL,
+  type            TEXT NOT NULL DEFAULT 'skill' CHECK (type IN ('skill', 'mcp', 'tool')),
   body            TEXT NOT NULL,
   files_index     TEXT NOT NULL DEFAULT '',
   category        TEXT NOT NULL,
@@ -75,17 +77,17 @@ CREATE VIRTUAL TABLE IF NOT EXISTS skills_files_fts USING fts5(
 CREATE TABLE IF NOT EXISTS index_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
-export interface SkillRow {
-  id: string; pack: string; name: string; description: string; body: string;
+export interface SkillRow extends SkillHit {
+  pack: string; name: string; body: string;
   files_index?: string;
   category: string; category_source: string;
 }
 export interface SkillFileRow { skill_id: string; rel_path: string; content: string; size: number }
 
-export type HitRow = Pick<SkillRow, "id" | "description">;
+const hitFields = z.object({ id: z.string(), description: z.string(), type: CatalogType });
 
-export function rowToHit(r: HitRow): SkillHit {
-  return { id: r.id, description: r.description };
+export function rowToHit(r: unknown): SkillHit {
+  return hitFields.parse(r);
 }
 
 export function rowToFull(
@@ -94,7 +96,7 @@ export function rowToFull(
   manifestMeta?: { totalFiles: number; nextFilesOffset: number },
 ): SkillFull {
   return {
-    id: r.id, pack: r.pack, name: r.name, description: r.description,
+    ...rowToHit(r), pack: r.pack, name: r.name,
     bodyBytes: Buffer.byteLength(r.body, "utf8"),
     body: r.body,
     category: r.category, categorySource: "derived", files,

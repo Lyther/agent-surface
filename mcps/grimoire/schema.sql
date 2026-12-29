@@ -1,10 +1,11 @@
 -- grimoire — canonical read-only index schema (mirrored by src/model.ts SCHEMA_SQL).
--- SCHEMA_VERSION = 6. Built write-once from the checked-out pack trees; rebuilt, never migrated.
+-- SCHEMA_VERSION = 7. Built write-once from the checked-out pack trees; rebuilt, never migrated.
 CREATE TABLE IF NOT EXISTS skills (
   id              TEXT PRIMARY KEY,                 -- "<pack>:<skillName>"
   pack            TEXT NOT NULL,
   name            TEXT NOT NULL,                    -- skill slug; column name MUST equal the FTS column 'name'
   description     TEXT NOT NULL,                    -- parsed frontmatter description, capped at 1024 chars
+    type            TEXT NOT NULL DEFAULT 'skill' CHECK (type IN ('skill', 'mcp', 'tool')),
   body            TEXT NOT NULL,                    -- SKILL.md body after frontmatter separation
   files_index     TEXT NOT NULL DEFAULT '',         -- supporting-file paths and Markdown headings for search
   category        TEXT NOT NULL,                    -- derived from name prefix
