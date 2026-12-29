@@ -84,9 +84,9 @@ lint: ## Check formatting, lint, and type-check
 	uv run ruff check .
 	uv run pyright
 
-fmt: ## Format and apply safe lint fixes
+fmt: ## Apply safe lint fixes and format
+	uv run ruff check --fix-only .
 	uv run ruff format .
-	uv run ruff check --fix .
 
 check: ## Run the format, lint, type, and test checks
 	$(MAKE) lint test
