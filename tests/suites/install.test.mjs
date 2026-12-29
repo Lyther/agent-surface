@@ -1641,13 +1641,13 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
 
   // Pruning the server removes only its hook entries; a file they alone needed loses its hooks key.
   const prune = [{ entries: [], removeMcpServers: ["synapse"] }];
-  const pruned = await planSynapseHook({ target: "claude-code", installRoot: claudeDest, configMerges: prune });
-  assert.equal(pruned.change, "remove");
+  const [pruned] = await planSynapseHook({ target: "claude-code", installRoot: claudeDest, configMerges: prune });
+  assert.deepEqual(pruned.removed, ["PostToolUse", "Stop"]);
   assert.match(pruned.content, /\/\/ the user's formatter/);
   assert.deepEqual(parseJsonc(pruned.content, "pruned").hooks, { PostToolUse: [userPostToolUse], PreToolUse: [userPreToolUse] });
   writeFileSync(claudeSettingsPath, '{\n  "model": "keep"\n}\n');
   installSynapse("claude-code", claudeDest);
-  const alone = await planSynapseHook({ target: "claude-code", installRoot: claudeDest, configMerges: prune });
+  const [alone] = await planSynapseHook({ target: "claude-code", installRoot: claudeDest, configMerges: prune });
   assert.deepEqual(parseJsonc(alone.content, "alone"), { model: "keep" });
   rmSync(claudeDest, { recursive: true, force: true });
 
@@ -1663,23 +1663,83 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
   assert.deepEqual(JSON.parse(readFileSync(codexHooks, "utf8")), { hooks: synapseHooks });
   rmSync(codexDest, { recursive: true, force: true });
 
-  // Droid reads settings.json's hooks only while hooks.json is absent, so the entry joins them there.
-  const droidDest = ownTmp("synapse-hook-droid");
-  rmSync(droidDest, { recursive: true, force: true });
-  mkdirSync(path.join(droidDest, ".factory"), { recursive: true });
-  writeFileSync(path.join(droidDest, ".factory", "settings.json"), `${JSON.stringify({ model: "keep", hooks: { PreToolUse: [userPreToolUse] } }, null, 2)}\n`);
-  installSynapse("droid", droidDest);
-  assert.equal(existsSync(path.join(droidDest, ".factory", "hooks.json")), false, "a new hooks.json would hide the settings.json hooks");
-  assert.deepEqual(JSON.parse(readFileSync(path.join(droidDest, ".factory", "settings.json"), "utf8")), {
-    model: "keep",
-    hooks: { PreToolUse: [userPreToolUse], ...synapseHooks },
-  });
-  rmSync(droidDest, { recursive: true, force: true });
-  const freshDroidDest = ownTmp("synapse-hook-droid-fresh");
-  rmSync(freshDroidDest, { recursive: true, force: true });
+  // Droid takes an event from hooks.json when that file defines it, even as an empty list, and from
+  // settings.json otherwise; hooks/hooks.json counts only while hooks.json is absent
+  // (docs.factory.com/harness/hooks). What a user had in effect must stay so beside Synapse's entry.
+  const droidHookFiles = ["settings.json", "hooks.json", path.join("hooks", "hooks.json")].map((file) => path.join(".factory", file));
+  const [settingsFile, hooksFile, olderHooksFile] = droidHookFiles;
+  const group = (...commands) => [{ matcher: "*", hooks: commands.map((command) => ({ type: "command", command })) }];
+  const droidProject = (files) => {
+    const dest = mkdtempSync(ownTmp("synapse-hook-droid-"));
+    for (const [file, content] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dest, file)), { recursive: true });
+      writeFileSync(path.join(dest, file), `${JSON.stringify(content, null, 2)}\n`);
+    }
+    return dest;
+  };
+  const textsIn = (dest) => droidHookFiles.map((file) => (existsSync(path.join(dest, file)) ? readFileSync(path.join(dest, file), "utf8") : null));
+  const commandsInEffect = (dest) => {
+    const [settings, hooks, olderHooks] = textsIn(dest).map((text) => text && JSON.parse(text));
+    return Object.fromEntries(
+      Object.entries({ ...settings?.hooks, ...(hooks ?? olderHooks) })
+        .map(([event, groups]) => [event, groups.flatMap((item) => item.hooks.map((entry) => entry.command))]),
+    );
+  };
+  const freshDroidDest = droidProject({});
   installSynapse("droid", freshDroidDest);
-  assert.deepEqual(JSON.parse(readFileSync(path.join(freshDroidDest, ".factory", "hooks.json"), "utf8")), synapseHooks);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(freshDroidDest, hooksFile), "utf8")), synapseHooks);
   rmSync(freshDroidDest, { recursive: true, force: true });
+  const droidDest = droidProject({ [settingsFile]: { model: "keep", hooks: { Stop: group("notify-me") } }, [hooksFile]: { PreToolUse: group("guard") } });
+  installSynapse("droid", droidDest);
+  assert.deepEqual(commandsInEffect(droidDest), { PreToolUse: ["guard"], PostToolUse: [hookCommand], Stop: ["notify-me", hookCommand] });
+  assert.equal(JSON.parse(readFileSync(path.join(droidDest, settingsFile), "utf8")).model, "keep");
+  rmSync(droidDest, { recursive: true, force: true });
+
+  const wire = [{ entries: [["synapse", {}]] }];
+  for (const [name, files, inEffect] of [
+    ["hooks in settings.json alone",
+      { [settingsFile]: { hooks: { PreToolUse: group("guard") } } },
+      { PreToolUse: ["guard"], PostToolUse: [hookCommand], Stop: [hookCommand] }],
+    ["hooks in the older hooks/hooks.json",
+      { [olderHooksFile]: { PreToolUse: group("guard"), Stop: group("notify-me") } },
+      { PreToolUse: ["guard"], PostToolUse: [hookCommand], Stop: ["notify-me", hookCommand] }],
+    ["a Stop hook in settings.json, after an install that wired PostToolUse alone",
+      { [settingsFile]: { hooks: { Stop: group("notify-me") } }, [hooksFile]: { PostToolUse: group(hookCommand) } },
+      { PostToolUse: [hookCommand], Stop: ["notify-me", hookCommand] }],
+    ["a formatter in settings.json that an earlier install hid",
+      { [settingsFile]: { hooks: { PostToolUse: group("format-on-edit") } }, [hooksFile]: { PostToolUse: group(hookCommand) } },
+      { PostToolUse: ["format-on-edit", hookCommand], Stop: [hookCommand] }],
+    ["a Stop hook in hooks.json that replaces the one in settings.json",
+      { [settingsFile]: { hooks: { Stop: group("replaced") } }, [hooksFile]: { Stop: group("notify-me") } },
+      { PostToolUse: [hookCommand], Stop: ["notify-me", hookCommand] }],
+    ["a Stop hook in settings.json that hooks.json clears",
+      { [settingsFile]: { hooks: { Stop: group("notify-me") } }, [hooksFile]: { Stop: [] } },
+      { PostToolUse: [hookCommand], Stop: [] }],
+    ["an empty list that clears nothing",
+      { [hooksFile]: { PostToolUse: [] } },
+      { PostToolUse: [hookCommand], Stop: [hookCommand] }],
+    ["an empty hooks object in settings.json",
+      { [settingsFile]: { hooks: {} } },
+      { PostToolUse: [hookCommand], Stop: [hookCommand] }],
+  ]) {
+    const dest = droidProject(files);
+    const plan = async (configMerges) => {
+      for (const edit of await planSynapseHook({ target: "droid", installRoot: dest, configMerges })) writeFileSync(edit.output, edit.content);
+    };
+    const usersOwn = (effect) => Object.fromEntries(
+      Object.entries(effect).map(([event, commands]) => [event, commands.filter((command) => command !== hookCommand)]).filter(([, commands]) => commands.length > 0),
+    );
+    await plan(wire);
+    assert.deepEqual(commandsInEffect(dest), inEffect, name);
+    const wired = textsIn(dest);
+    assert.deepEqual(droidHookFiles.filter((_, index) => wired[index] !== null), droidHookFiles.filter((file) => file in files), `${name}: no other hook file appears`);
+    await plan(wire);
+    assert.deepEqual(textsIn(dest), wired, `${name}: a rerun changes nothing`);
+    await plan(prune);
+    assert.deepEqual(usersOwn(commandsInEffect(dest)), usersOwn(inEffect), `${name}: a prune leaves the user's hooks as they were`);
+    assert.equal(textsIn(dest).some((text) => text?.includes("synapse-hook")), false, `${name}: and no entry of Synapse's`);
+    rmSync(dest, { recursive: true, force: true });
+  }
 
   // Removal from a single-line hook file leaves valid JSON with the user's hooks intact.
   const userGroup = { matcher: "Bash", hooks: [{ type: "command", command: "a" }] };
@@ -1738,7 +1798,7 @@ rmSync(existingCodexMcpDest, { recursive: true, force: true });
   rmSync(codexRoot, { recursive: true, force: true });
   mkdirSync(codexRoot, { recursive: true });
   const codexToml = '[mcp_servers.synapse]\ncommand = "x"\nargs = []\n\n[mcp_servers.synapse.env]\nSYNAPSE_DB_DIR = "/data/syn"\nSYNAPSE_AGENT_ID = "me"\n';
-  const codexPlan = await planSynapseHook({ target: "codex", installRoot: codexRoot, home: "/home/a", configMerges: [{ entries: [["synapse", {}]], format: "codex-toml", relativeOutput: ".codex/config.toml", content: codexToml }] });
+  const [codexPlan] = await planSynapseHook({ target: "codex", installRoot: codexRoot, home: "/home/a", configMerges: [{ entries: [["synapse", {}]], format: "codex-toml", relativeOutput: ".codex/config.toml", content: codexToml }] });
   assert.equal(JSON.parse(codexPlan.content).hooks.PostToolUse[0].hooks[0].command, "SYNAPSE_DB_DIR=/data/syn /home/a/.local/bin/synapse-hook");
   rmSync(codexRoot, { recursive: true, force: true });
 }
@@ -2721,7 +2781,7 @@ try {
   const pruneSettingsPath = path.join(mcpsDest, ".claude", "settings.json");
   const withAttributionAndHook = `${JSON.stringify({ attribution: { commit: "", pr: "" }, hooks: synapseHooks }, null, 2)}\n`;
   writeFileSync(pruneSettingsPath, withAttributionAndHook);
-  const pruned = await planSynapseHook({
+  const [pruned] = await planSynapseHook({
     target: "claude-code",
     installRoot: mcpsDest,
     configMerges: [
@@ -2729,7 +2789,7 @@ try {
       { entries: [], removeMcpServers: ["synapse"] },
     ],
   });
-  assert.equal(pruned.change, "remove");
+  assert.deepEqual(pruned.removed, ["PostToolUse", "Stop"]);
   assert.deepEqual(JSON.parse(pruned.content), { attribution: { commit: "", pr: "" } });
   rmSync(mcpsDest, { recursive: true, force: true });
 

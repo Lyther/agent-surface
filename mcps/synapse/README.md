@@ -9,7 +9,7 @@ npm run install:synapse        # compile and link synapse-bridge + synapse-hook 
 npm --prefix mcps/synapse test # unit, server, roots-routing, multiprocess, and hook suites
 ```
 
-`agent-surface install` wires `~/.local/bin/synapse-bridge` across all 23 MCP-capable targets and registers `synapse-hook` for `PostToolUse` and `Stop` in Claude Code (`.claude/settings.json`), Codex (`.codex/hooks.json`, each entry requires one-time `/hooks` trust), and Droid (`.factory/hooks.json`, or `.factory/settings.json` when it holds Droid's hooks). To verify live hook delivery after a host major upgrade, run `node mcps/synapse/scripts/host-acceptance.mjs [claude] [codex] [droid]`.
+`agent-surface install` wires `~/.local/bin/synapse-bridge` across all 23 MCP-capable targets and registers `synapse-hook` for `PostToolUse` and `Stop` in Claude Code (`.claude/settings.json`), Codex (`.codex/hooks.json`, each entry requires one-time `/hooks` trust), and Droid (`.factory/hooks.json`, or the file that holds your own hooks for the event: a list in `hooks.json` replaces the one in `.factory/settings.json`). To verify live hook delivery after a host major upgrade, run `node mcps/synapse/scripts/host-acceptance.mjs [claude] [codex] [droid]`.
 
 ## Tools
 

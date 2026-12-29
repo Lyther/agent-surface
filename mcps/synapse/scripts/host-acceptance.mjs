@@ -24,7 +24,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { whichSync } from "../../../src/compiler/prerequisites.mjs";
-import { mergeSynapseHook, synapseHookRoute } from "../../../src/compiler/synapse-hook.mjs";
+import { mergeSynapseHook, synapseHookFiles } from "../../../src/compiler/synapse-hook.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_JS = path.join(here, "..", "dist", "src", "server.js");
@@ -146,9 +146,9 @@ async function runHost(name, model) {
   const wrapper = path.join(dir, "synapse-hook");
   writeFileSync(wrapper, `#!/bin/sh\nSYNAPSE_DB_DIR=${shellQuote(dbDir)} exec ${shellQuote(process.execPath)} ${shellQuote(HOOK_JS)}\n`);
   chmodSync(wrapper, 0o755);
-  const route = await synapseHookRoute(host.target, project);
-  mkdirSync(path.dirname(path.join(project, route.relativeOutput)), { recursive: true });
-  writeFileSync(path.join(project, route.relativeOutput), mergeSynapseHook(null, route.hooksPath, { launcher: wrapper, command: wrapper }, true, route.relativeOutput));
+  const [hookFile] = await synapseHookFiles(host.target, project);
+  mkdirSync(path.dirname(path.join(project, hookFile.relativeOutput)), { recursive: true });
+  writeFileSync(path.join(project, hookFile.relativeOutput), mergeSynapseHook(null, hookFile.hooksPath, { launcher: wrapper, command: wrapper }, true, hookFile.relativeOutput));
   const run = { project, trustKey: realpathSync(project), model, emptyMcpConfig: path.join(dir, "no-mcp.json"), promptFile: path.join(dir, "prompt.txt") };
   writeFileSync(run.emptyMcpConfig, "{\"mcpServers\":{}}\n");
   writeFileSync(run.promptFile, `${PROMPT}\n`);

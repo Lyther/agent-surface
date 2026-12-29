@@ -11,7 +11,7 @@ All 24 targets support `build` and `install`. Paths below are user-scope relativ
 | `copilot` | `.copilot/skills/*/SKILL.md` | CLI + VS Code profile instructions | 5 `.copilot/agents/*.agent.md` | `.copilot/mcp-config.json` (project: `.mcp.json`) |
 | `cursor` (home-only) | `.cursor/skills/*/SKILL.md` | 8 `.cursor/rules/agent-surface-*.mdc` | 5 `.cursor/agents/*.md` | `.cursor/mcp.json`, `.cursorignore` |
 | `deepagents` | `.deepagents/agent/skills/*/SKILL.md` | `.deepagents/agent/AGENTS.md` | 5 `.deepagents/agent/agents/*/AGENTS.md` | `.deepagents/.mcp.json` |
-| `droid` | `.agents/skills/*/SKILL.md` | `.factory/AGENTS.md` | 3 `.factory/droids/*.md` | `.factory/mcp.json`, Synapse hooks in `.factory/hooks.json` |
+| `droid` | `.agents/skills/*/SKILL.md` | `.factory/AGENTS.md` | 3 `.factory/droids/*.md` | `.factory/mcp.json`, Synapse hooks in `.factory/hooks.json` or beside your own hooks |
 | `dsh` | `.dsh/skills/*/SKILL.md` (skills only) | None | None | `--category external` ships `archify` only |
 | `goose` | `.agents/skills/*/SKILL.md` | None | None | `.config/goose/config.yaml` (Win: `AppData/Roaming/Block/goose/config`) |
 | `grok-build` | `.grok/skills/*/SKILL.md` | `.grok/AGENTS.md` (project: `AGENTS.md`) | 5 `.grok/agents/*.md` | `.grok/config.toml` |
@@ -31,7 +31,7 @@ All 24 targets support `build` and `install`. Paths below are user-scope relativ
 
 ## Shared conventions
 
-All 23 command-capable hosts receive the 13 manual workflows as explicit-only Agent Skills (`disable-model-invocation: true`, plus `allow_implicit_invocation: false` in Codex `agents/openai.yaml` and `type: flow` + `disableModelInvocation: true` on Kimi Code); whether a host enforces that flag at runtime depends on the host. Subagents omit `tools`, `model`, and permission keys so they inherit the parent session everywhere except Kiro, which sets `tools: ["*"]`, an allow-all capability rule, and `skill://` resources. Claude Code, Codex, and Droid also receive the Synapse `PostToolUse` hook; other hosts poll via `memory_recall({ since })`.
+All 23 command-capable hosts receive the 13 manual workflows as explicit-only Agent Skills (`disable-model-invocation: true`, plus `allow_implicit_invocation: false` in Codex `agents/openai.yaml` and `type: flow` + `disableModelInvocation: true` on Kimi Code); whether a host enforces that flag at runtime depends on the host. Subagents omit `tools`, `model`, and permission keys so they inherit the parent session everywhere except Kiro, which sets `tools: ["*"]`, an allow-all capability rule, and `skill://` resources. Claude Code, Codex, and Droid also receive the Synapse `PostToolUse` and `Stop` hooks; other hosts poll via `memory_recall({ since })`.
 
 ## Host quirks
 
