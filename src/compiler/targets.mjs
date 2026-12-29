@@ -9,13 +9,13 @@ import path from "node:path";
 import { directDirectories, filesUnder } from "./fs-tree.mjs";
 import { mcpLauncherInvocation, optionalServiceMcpServers, renderMcpConfig } from "./merge.mjs";
 import { normalizeExternalSkillFile } from "./postprocess.mjs";
-import { assetCategoryAllowed, assetCategoryFor, packageVersion, readAssetCategories, readOptionalServices, relative, root, selectedAssetCategories } from "./registry.mjs";
-import { firstHeading, foldedBlockScalar, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderCodexSubagent, renderCursorSubagent, renderInstructionDocument, renderKiloRuleDocument, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderOpenCodeSubagent, renderVanillaSkill, renderVsCodeInstructionDocument } from "./render.mjs";
+import { assetCategoryAllowed, assetCategoryFor, readAssetCategories, readOptionalServices, relative, root, selectedAssetCategories } from "./registry.mjs";
+import { firstHeading, foldedBlockScalar, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderCodexSubagent, renderCursorSubagent, renderInstructionDocument, renderKiloRuleDocument, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderOpenCodeSubagent, renderVsCodeInstructionDocument } from "./render.mjs";
 import {
   antigravityCliStagedPlugin, claudeMcpPath, claudeRulesDocument, claudeSettingsPath,
   clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot,
   clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, codexInstructionPath,
-  codexSkillOutputName, copilotLayout, copilotMcpPath, deepagentsLayout, deepagentsMcpPath,
+  copilotLayout, copilotMcpPath, deepagentsLayout, deepagentsMcpPath,
   deepagentsSubagentOutputName, droidInstructionPath, gooseMcpPath, grokBuildLayout,
   installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode,
   installRootUserOrProject, installRootVsCode, kiloConfigPath, kiloLayout, kimiCodeLayout,
@@ -33,48 +33,19 @@ import { exists, expandHome, fail, isPathInside, isSafeRelativePath } from "./ut
 // per-editor file once). Per-editor routes are written only where the extension is installed.
 const CLINE_EXTENSION = { extensionId: "saoudrizwan.claude-dev" };
 
-function normalizeMcpConfig(cfg) {
-  return { ...cfg, defaultEnabled: cfg.defaultEnabled ?? (cfg.includeServices !== false) };
+function defineTargets(adapters) {
+  return Object.fromEntries(Object.entries(adapters).map(([name, adapter]) => [name, {
+    installRoot: installRootUserOrProject,
+    ...(adapter.subagentOutputRoot ? { subagentTarget: name, renderSubagent: renderMarkdownSubagent } : {}),
+    ...adapter,
+  }]));
 }
 
-function defineTargets(rawTargets) {
-  return Object.fromEntries(
-    Object.entries(rawTargets).map(([name, adapter]) => {
-      const hasSkills = Boolean(adapter.skillOutputRoot);
-      const hasCommands = Boolean(adapter.renderCommand || (adapter.additionalCommandOutputs?.length ?? 0) > 0);
-      const hasSubagents = Boolean(adapter.subagentOutputRoot);
-      return [name, {
-        ...adapter,
-        installRoot: adapter.installRoot ?? installRootUserOrProject,
-        ...(hasSkills ? {
-          skillRenders: adapter.skillRenders ?? ["skills"],
-          skillOutputName: adapter.skillOutputName ?? codexSkillOutputName,
-          renderSkill: adapter.renderSkill ?? renderVanillaSkill,
-        } : {}),
-        ...(hasCommands ? {
-          commandRenders: adapter.commandRenders ?? ["skills"],
-          commandOutputRoot: adapter.commandOutputRoot ?? adapter.skillOutputRoot,
-          commandOutputName: adapter.commandOutputName ?? codexSkillOutputName,
-        } : {}),
-        ...(hasSubagents ? {
-          subagentRenders: adapter.subagentRenders ?? ["subagents"],
-          subagentTarget: adapter.subagentTarget ?? name,
-          renderSubagent: adapter.renderSubagent ?? renderMarkdownSubagent,
-        } : {}),
-        ...(adapter.staticOutputs ? { staticRenders: adapter.staticRenders ?? ["rules"] } : {}),
-        ...(adapter.mcpConfig ? { mcpConfig: normalizeMcpConfig(adapter.mcpConfig) } : {}),
-        ...(adapter.mcpConfigs ? { mcpConfigs: adapter.mcpConfigs.map(normalizeMcpConfig) } : {}),
-      }];
-    }),
-  );
-}
-
-function rulesStaticOutputs({ title, label, relativeOutput, renderKind = "rules" }) {
+function rulesStaticOutputs({ title, label, relativeOutput }) {
   return (_commands, context) => rulesDocumentOutputs(context, {
     title,
     label,
     relativeOutput: outputRootFor(relativeOutput, context),
-    renderKind,
   });
 }
 
@@ -220,7 +191,6 @@ export const targets = defineTargets({
       title: "agent-surface Cline global rules",
       label: "Cline rules",
       relativeOutput: (context) => path.join(clineRuleRoot(context), "agent-surface.md"),
-      renderKind: null,
     }),
     userDocumentsOutputs: clineDocumentsOutputs,
     relocatedRoutes: clineRelocatedRoutes,
@@ -340,7 +310,6 @@ export const targets = defineTargets({
   "antigravity-cli": {
     label: "Antigravity CLI plugin",
     subagentOutputRoot: path.join(antigravityCliStagedPlugin, "agents"),
-    staticRenders: ["plugins", "rules"],
     skillOutputRoot: path.join(antigravityCliStagedPlugin, "skills"),
     renderCommand: renderManualSlashSkill,
     installRoot: installRootAntigravityCli,
@@ -390,7 +359,6 @@ export const targets = defineTargets({
     subagentOutputName: (source) => `${source.metadata.name}.agent.md`,
     skillOutputRoot: copilotLayout.skills,
     renderCommand: renderManualSlashSkill,
-    staticRenders: ["instructions"],
     staticOutputs: copilotStaticOutputs,
     // Earlier user installs wrote the VS Code profile document to Code/User/instructions, which VS
     // Code does not scan, under a Copilot-specific name.
@@ -407,7 +375,6 @@ export const targets = defineTargets({
     // Emit manual commands as Agent Skills (~/.agents/skills with disable-model-invocation: true) rather than legacy .prompt.md files.
     skillOutputRoot: sharedAgentSkillRoot,
     renderCommand: renderManualPortableSkill,
-    staticRenders: ["instructions"],
     installRoot: installRootVsCode,
     staticOutputs: vscodeStaticOutputs,
     // Earlier installs wrote the profile document to Code/User/instructions, which VS Code does not scan.
@@ -432,7 +399,6 @@ export const targets = defineTargets({
       title: "AGENTS.md - agent-surface global OpenCode rules",
       label: "OpenCode global instructions",
       relativeOutput: opencodeLayout.instruction,
-      renderKind: null,
     }),
     mcpConfig: {
       relativeOutput: opencodeLayout.file("opencode.json"),
@@ -543,30 +509,40 @@ export const MAX_EXTERNAL_TOTAL_BYTES = 200_000_000;
 export const MAX_EXTERNAL_FILES = 50_000;
 
 export function targetProducers(adapter) {
-  const producers = [];
-  if (adapter.renderSkill || (adapter.additionalSkillOutputs?.length ?? 0) > 0) {
-    producers.push({ id: "skills", sourceKind: "skills", emits: adapter.skillRenders ?? ["skills"], produce: (catalog, context) => produceSkillOutputs(adapter, catalog.skills, context) });
-  }
-  if (adapter.renderCommand || (adapter.additionalCommandOutputs?.length ?? 0) > 0) {
-    producers.push({ id: "commands", sourceKind: "commands", emits: adapter.commandRenders ?? ["commands"], produce: (catalog, context) => produceCommandOutputs(adapter, catalog.commands, context) });
+  const producers = [{
+    id: "skills",
+    sourceKind: "skills",
+    renderKind: "skills",
+    produce: (catalog, context) => procedureOutputs(adapter, context, {
+      kind: "skills", procedures: catalog.skills, render: (skill) => skill.text, metadataOutputs: adapter.additionalSkillOutputs,
+    }),
+  }];
+  if (adapter.renderCommand) {
+    producers.push({
+      id: "commands",
+      sourceKind: "commands",
+      renderKind: "skills",
+      produce: (catalog, context) => procedureOutputs(adapter, context, {
+        kind: "commands", procedures: catalog.commands, render: adapter.renderCommand, metadataOutputs: adapter.additionalCommandOutputs,
+      }),
+    });
   }
   if (adapter.staticOutputs) {
-    producers.push({ id: "static", sourceKind: "rules", emits: adapter.staticRenders ?? [], produce: (catalog, context) => adapter.staticOutputs(catalog, context) });
+    producers.push({ id: "static", sourceKind: "rules", renderKind: "rules", produce: adapter.staticOutputs });
   }
-  if (adapter.externalSkillOutputRoot || adapter.skillOutputRoot) {
-    producers.push({ id: "external-skills", sourceKind: "external", emits: ["external"], produce: (_commands, context) => externalSkillOutputs(adapter, context) });
-  }
-  if (adapter.subagentOutputRoot && adapter.renderSubagent) {
-    producers.push({ id: "subagents", sourceKind: "subagents", emits: adapter.subagentRenders ?? ["subagents"], produce: (commands, context) => subagentOutputs(adapter, context) });
+  producers.push({ id: "external-skills", sourceKind: "external", renderKind: "external", produce: (_catalog, context) => externalSkillOutputs(adapter, context) });
+  if (adapter.subagentOutputRoot) {
+    producers.push({ id: "subagents", sourceKind: "subagents", renderKind: "subagents", produce: (_catalog, context) => subagentOutputs(adapter, context) });
   }
   if (adapter.ignoreFilename) {
-    producers.push({ id: "ignores", sourceKind: "ignores", emits: ["ignores"], produce: () => ignoreOutputs(adapter) });
+    producers.push({ id: "ignores", sourceKind: "ignores", renderKind: "ignores", produce: () => ignoreOutputs(adapter) });
   }
   if (adapterMcpConfigs(adapter).length > 0) {
-    producers.push({ id: "mcps", sourceKind: "external", emits: ["mcps"], produce: (_commands, context) => optionalMcpOutputs(adapter, context) });
+    producers.push({ id: "mcps", sourceKind: "external", renderKind: "mcps", produce: (_catalog, context) => optionalMcpOutputs(adapter, context) });
   }
   return producers;
 }
+
 export async function targetOutputs(adapter, catalog, context) {
   const outputs = [];
   for (const producer of targetProducers(adapter)) {
@@ -580,7 +556,7 @@ export async function targetOutputs(adapter, catalog, context) {
         ...output,
         producerId: producer.id,
         sourceKind,
-        renderKind: output.renderKind ?? producerDefaultRenderKind(producer),
+        renderKind: output.renderKind ?? producer.renderKind,
         assetCategory: isRule ? null : output.assetCategory ?? undefined,
         ...(isRule ? { requiredForAssetCategories: true } : {}),
       };
@@ -604,81 +580,26 @@ export async function targetOutputs(adapter, catalog, context) {
   return placed.sort((left, right) => left.relativeOutput.localeCompare(right.relativeOutput));
 }
 
-export function producerEmitsFor(adapter) {
-  const emits = new Set();
-  for (const producer of targetProducers(adapter)) {
-    for (const token of producer.emits ?? []) emits.add(token);
-  }
-  return emits;
-}
-
-export function producerDefaultRenderKind(producer) {
-  return producer.emits?.length === 1 ? producer.emits[0] : producer.id;
-}
-
-export async function produceCommandOutputs(adapter, commands, context) {
-  // Some adapters restrict where their command artifacts may be installed. Build
-  // (dist inspection) is never gated; only live install writes are.
-  if (adapter.commandInstallScopes && context.mode === "install" && !adapter.commandInstallScopes.includes(context.scope)) {
-    return [];
-  }
+// Skills and commands both land as a skill directory: SKILL.md, the companion files beside it so that
+// its relative links resolve, and any metadata file the host reads there (Codex's agents/openai.yaml).
+async function procedureOutputs(adapter, context, { kind, procedures, render, metadataOutputs = [] }) {
   const outputs = [];
   const categories = await readAssetCategories();
-  for (const command of commands) {
-    const assetCategory = assetCategoryFor(categories, "commands", command.name);
+  for (const procedure of procedures) {
+    const assetCategory = assetCategoryFor(categories, kind, procedure.name);
     if (!assetCategoryAllowed(context, assetCategory)) continue;
-    if (adapter.renderCommand) {
-      const relativeOutput = commandRelativeOutput(adapter, command, context);
+    const relativeOutput = skillRelativeOutput(adapter, procedure, context);
+    outputs.push({ source: procedure.relativePath, relativeOutput, content: await render(procedure), assetCategory });
+    for (const resource of procedure.resources ?? []) {
       outputs.push({
-        source: command.relativePath,
-        relativeOutput,
-        content: await adapter.renderCommand(command, context),
+        source: resource.relativePath,
+        relativeOutput: path.join(path.dirname(relativeOutput), resource.resourcePath),
+        content: resource.text,
+        mode: resource.executable ? 0o755 : 0o644,
         assetCategory,
       });
-      outputs.push(...skillCompanionOutputs(command, relativeOutput, assetCategory));
     }
-
-    for (const buildOutput of adapter.additionalCommandOutputs ?? []) {
-      outputs.push({ ...await buildOutput(command, context), assetCategory });
-    }
-  }
-  return outputs;
-}
-
-// Emit companion files beside directory-shaped SKILL.md outputs so relative links resolve when installed.
-function skillCompanionOutputs(skill, relativeOutput, assetCategory) {
-  if (path.basename(relativeOutput) !== "SKILL.md") return [];
-  const skillDirectory = path.dirname(relativeOutput);
-  return (skill.resources ?? []).map((resource) => ({
-    source: resource.relativePath,
-    relativeOutput: path.join(skillDirectory, resource.resourcePath),
-    content: resource.text,
-    mode: resource.executable ? 0o755 : 0o644,
-    assetCategory,
-  }));
-}
-
-export async function produceSkillOutputs(adapter, skills, context) {
-  const outputs = [];
-  const categories = await readAssetCategories();
-  for (const skill of skills) {
-    const assetCategory = assetCategoryFor(categories, "skills", skill.name);
-    if (!assetCategoryAllowed(context, assetCategory)) continue;
-    if (adapter.renderSkill) {
-      const relativeOutput = skillRelativeOutput(adapter, skill, context);
-      outputs.push({
-        source: skill.relativePath,
-        relativeOutput,
-        content: await adapter.renderSkill(skill, context),
-        assetCategory,
-      });
-      outputs.push(...skillCompanionOutputs(skill, relativeOutput, assetCategory));
-    }
-    // An additional output is metadata beside the skill (Codex's agents/openai.yaml), not a second
-    // skill directory, so it carries no companions.
-    for (const buildOutput of adapter.additionalSkillOutputs ?? []) {
-      outputs.push({ ...await buildOutput(skill, context), assetCategory });
-    }
+    for (const metadataOutput of metadataOutputs) outputs.push({ ...await metadataOutput(procedure), assetCategory });
   }
   return outputs;
 }
@@ -698,8 +619,6 @@ function externalFileContent(file, relativeFile, skillName, options = {}) {
 }
 
 export async function externalSkillOutputs(adapter, context) {
-  const externalOutputRoot = adapter.externalSkillOutputRoot ?? adapter.skillOutputRoot;
-  if (!externalOutputRoot) return [];
   // Uncategorized required packs are part of the default distribution. Optional general
   // packs and categorized packs require their matching category; build mode keeps the full
   // superset for generated-output validation.
@@ -715,7 +634,7 @@ export async function externalSkillOutputs(adapter, context) {
     || Boolean(context.categoryFilter?.has("external"))
     || selectedAssetCategories(context.categoryFilter).size > 0;
   const roots = await externalSkillRoots({ includeOptional, context });
-  const outputRoot = outputRootFor(externalOutputRoot, context);
+  const outputRoot = outputRootFor(adapter.skillOutputRoot, context);
   const supportsCommands = Boolean(adapter.renderCommand);
   const kimiFlow = adapter.renderCommand === renderManualKimiCodeSkill;
   const emitCodexManualPolicy = Boolean(adapter.additionalCommandOutputs?.includes(codexManualOpenAiAgentOutput));
@@ -799,16 +718,17 @@ export async function externalSkillOutputs(adapter, context) {
 }
 
 export async function optionalMcpOutputs(adapter, context) {
+  // An install merges MCP entries into the user's own config files instead (install.mjs).
+  if (context.mode === "install") return [];
   const outputs = [];
   const categories = await readAssetCategories();
   for (const mcpConfig of adapterMcpConfigs(adapter)) {
     if (mcpConfig.emitOutput === false) continue;
-    if (context.mode === "install" && mcpConfig.installMode !== "write") continue;
     if (!mcpConfigScopeAllows(mcpConfig, context.scope)) continue;
 
     const entries = mcpConfig.includeServices === false
       ? []
-      : withMcpServerOverrides(await selectedMcpServiceEntries(mcpConfig.defaultEnabled, context), mcpConfig, context);
+      : withMcpServerOverrides(await selectedMcpServiceEntries(context), mcpConfig, context);
     const rootProperties = mcpConfigRootProperties(mcpConfig);
     if (entries.length === 0 && Object.keys(rootProperties).length === 0) continue;
     const entryCategories = [...new Set(entries.map(([id]) => assetCategoryFor(categories, "services", id)).filter(Boolean))];
@@ -850,12 +770,9 @@ export function withMcpServerOverrides(entries, mcpConfig, context) {
   });
 }
 
-export async function selectedMcpServiceEntries(defaultEnabled, context) {
+export async function selectedMcpServiceEntries(context) {
   const selectedCategories = selectedAssetCategories(context.categoryFilter);
   const fullProfile = context.fullProfile === true;
-  const explicitMcp = context.categoryFilter?.has("mcps") || context.optionalServices || selectedCategories.size > 0;
-  if (!defaultEnabled && !explicitMcp) return [];
-
   const registry = await readOptionalServices();
   const categories = await readAssetCategories();
   // `--category mcps` selects first-party MCPs only. Non-first-party MCPs require
@@ -949,18 +866,17 @@ function launchNeedsRuntimePath(id, context) {
   return platform === "win32" ? /\.(cmd|bat)$/i.test(resolved) : usesEnvShebang(resolved);
 }
 
-export async function externalSkillRoots({ includeOptional = true, context = { mode: "build", categoryFilter: null } } = {}) {
+async function externalSkillRoots({ includeOptional, context }) {
   const registry = await readOptionalServices();
   const categories = await readAssetCategories();
   const candidates = [];
   const declaredPacks = [];
 
   for (const [serviceName, service] of Object.entries(registry.services)) {
-    if (!["skill-pack", "behavior-pack"].includes(service.kind)) continue;
+    if (service.kind !== "skill-pack") continue;
     const assetCategory = assetCategoryFor(categories, "services", serviceName);
     if (!assetCategoryAllowed(context, assetCategory)) continue;
-    const required = service.optional === false || service.status === "required";
-    if (!required && !includeOptional) continue;
+    if (service.status !== "required" && !includeOptional) continue;
     declaredPacks.push(serviceName);
     const licenseFile = service.license_file === undefined ? null : packFile(serviceName, service, "license_file", service.license_file);
     const noticeFiles = (service.notice_files ?? []).map((file) => packFile(serviceName, service, "notice_files", file));
@@ -972,7 +888,7 @@ export async function externalSkillRoots({ includeOptional = true, context = { m
         const skillName = path.basename(dir);
         if (includeSkills && !includeSkills.has(skillName)) continue;
         if (excludeSkills.has(skillName)) continue;
-        candidates.push({ root: dir, serviceName, required, assetCategory, licenseFile, noticeFiles, explicitOnly });
+        candidates.push({ root: dir, serviceName, assetCategory, licenseFile, noticeFiles, explicitOnly });
       }
     }
   }
@@ -994,12 +910,7 @@ export async function externalSkillRoots({ includeOptional = true, context = { m
       );
     }
   }
-  // Required packs first so a total-size cap can never silently drop a required
-  // pack in favor of an optional one; ties resolved by path for determinism.
-  return existing.sort(
-    (left, right) =>
-      Number(right.required) - Number(left.required) || relative(left.root).localeCompare(relative(right.root)),
-  );
+  return existing;
 }
 
 const SKILL_LICENSE_RE = /^(?:LICEN[CS]E|COPYING)(?:[.-][A-Za-z0-9.-]+)?$/i;
@@ -1034,12 +945,10 @@ export function outputRootFor(value, context) {
 
 // The directories a target writes skills, commands and subagents into. A prune removes emptied
 // directories only beneath one of them (install.mjs removeEmptiedDirs).
-const ASSET_ROOT_FIELDS = ["skillOutputRoot", "externalSkillOutputRoot", "commandOutputRoot", "subagentOutputRoot"];
 export function targetAssetRoots(adapter, context) {
-  return ASSET_ROOT_FIELDS
-    .filter((field) => adapter[field] !== undefined)
-    .map((field) => outputRootFor(adapter[field], context))
-    .filter((value) => typeof value === "string" && value !== "");
+  return [adapter.skillOutputRoot, adapter.subagentOutputRoot]
+    .map((assetRoot) => outputRootFor(assetRoot, context))
+    .filter(Boolean);
 }
 
 export function outputAppliesToScope(output, scope, sourceKindsConfig) {
@@ -1075,12 +984,8 @@ export function ruleFileName(name, extension = ".md") {
   return `agent-surface-${name}${extension}`;
 }
 
-export function commandRelativeOutput(adapter, command, context) {
-  return path.join(outputRootFor(adapter.commandOutputRoot, context), adapter.commandOutputName ? adapter.commandOutputName(command, context) : path.basename(command.file));
-}
-
-export function skillRelativeOutput(adapter, skill, context) {
-  return path.join(outputRootFor(adapter.skillOutputRoot, context), adapter.skillOutputName ? adapter.skillOutputName(skill, context) : path.basename(skill.file));
+export function skillRelativeOutput(adapter, procedure, context) {
+  return path.join(outputRootFor(adapter.skillOutputRoot, context), procedure.name, "SKILL.md");
 }
 
 export async function codexOpenAiAgentOutput(source) {
@@ -1169,12 +1074,10 @@ export async function antigravityCliStaticOutputs() {
 // a host's own config root (Kimi Code's) is not shared and keeps its host header.
 const SHARED_AGENTS_DOCUMENT = { title: "AGENTS.md - agent-surface rules", label: "Project instructions" };
 
-async function rulesDocumentOutputs(context, { title, label, relativeOutput, renderKind = "rules" }) {
+async function rulesDocumentOutputs(context, { title, label, relativeOutput }) {
   const shared = context.scope === "project" && relativeOutput === "AGENTS.md";
   const header = shared ? SHARED_AGENTS_DOCUMENT : { title, label };
-  const document = { source: "rules/*.md", relativeOutput, content: await renderInstructionDocument(header.title, header.label) };
-  if (renderKind) document.renderKind = renderKind;
-  return [document];
+  return [{ source: "rules/*.md", relativeOutput, content: await renderInstructionDocument(header.title, header.label) }];
 }
 
 // Cline's pre-SDK extension (3.x and most 4.x installs) reads user rules under the OS
@@ -1276,7 +1179,7 @@ export async function cursorStaticOutputs(_commands, _context) {
 
 export async function kiloStaticOutputs(_commands, context) {
   const rules = await readRules();
-  const firstPartyMcpEntries = await selectedMcpServiceEntries(true, {
+  const firstPartyMcpEntries = await selectedMcpServiceEntries({
     categoryFilter: null,
     optionalServices: null,
   });

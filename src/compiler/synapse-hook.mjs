@@ -76,8 +76,6 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const ROUTING_PREFIX = new RegExp(`^(?:(?:${SYNAPSE_ROUTING_ENV.join("|")})=(?:'(?:[^']|'\\\\'')*'|[^\\s'"]*) )*`);
 const runsLauncher = (hook, launcher) => isObject(hook) && typeof hook.command === "string"
   && [shellWord(launcher), launcher].includes(hook.command.replace(ROUTING_PREFIX, ""));
-const holdsLauncher = (groups, launcher) =>
-  Array.isArray(groups) && groups.some((group) => Array.isArray(group?.hooks) && group.hooks.some((hook) => runsLauncher(hook, launcher)));
 
 /**
  * Add (`enabled`) or remove the entry that runs `hook.launcher` after every tool. Matching is by

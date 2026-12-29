@@ -19,7 +19,7 @@ sources (rules/, skills/, commands/, subagents/, ignores/)
   pending manifests -> file writes -> config/hook merges -> final manifests
 ```
 
-`src/compiler/targets.mjs` declares the 24 target adapters; registries under `src/registry/` declare artifact/source kinds, optional services, and asset categories. `src/schemas/` holds the Draft 2020-12 JSON Schemas for registries and subagents.
+`src/compiler/targets.mjs` declares the 24 target adapters; registries under `src/registry/` declare source kinds, optional services, and asset categories. `src/schemas/` holds the Draft 2020-12 JSON Schemas for registries and subagents.
 
 ## Target identity and scopes
 

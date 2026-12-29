@@ -121,7 +121,7 @@ export async function install(args) {
   const planContext = { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, excludeServices, noMcps, catalog };
   let plans = await buildInstallPlans(planContext);
 
-  const allSelectedServices = await selectedMcpServiceEntries(true, {
+  const allSelectedServices = await selectedMcpServiceEntries({
     mode: "install", scope, categoryFilter, fullProfile, optionalServices, agentName, excludeServices,
   });
   // Only check prerequisites for MCP services this install actually wires into at least one
@@ -445,15 +445,11 @@ function exclusiveAll(values, flag) {
 function selectedInstallTargets(args) {
   const values = splitArgValues(args, "--target", "--runtime");
   if (values.length === 0) fail("missing required --target or --runtime");
-  // An export format has no install destination of its own: its package is handed to the host's own
-  // plugin manager, which decides where it lives. `--target all` therefore skips these rather than
-  // inventing a location, and naming one explicitly says so instead of failing obscurely later.
-  if (exclusiveAll(values, "--target")) return Object.keys(targets).filter((target) => !targets[target].buildOnly);
+  if (exclusiveAll(values, "--target")) return Object.keys(targets);
   const selected = uniqueStrings(values);
   for (const target of selected) {
     if (!isSafeTargetName(target)) fail(`unsafe install target: ${target}`);
     if (!Object.hasOwn(targets, target)) fail(`unsupported install target: ${target}`);
-    if (targets[target].buildOnly) fail(`${target} is an export format, not an install target: build it, then register the package with the host's own plugin manager`);
   }
   return selected;
 }
@@ -553,11 +549,7 @@ async function selectedPackProvisioningEntries({ categoryFilter, fullProfile, no
     .filter(([, service]) => {
       if (!service.provisioning) return false;
       if (service.kind === "source-pack") return !noMcps;
-      if (["skill-pack", "behavior-pack"].includes(service.kind)) {
-        const required = service.optional === false || service.status === "required";
-        return required || includeOptionalSkillPacks;
-      }
-      return false;
+      return service.kind === "skill-pack" && (service.status === "required" || includeOptionalSkillPacks);
     })
     .filter(([id]) => assetCategoryAllowed(selection, assetCategoryFor(categories, "services", id)));
 }
@@ -992,7 +984,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     }))
     .filter((route) => route.relativeOutput);
   const categorySelectsMcp = selectedCategories.size > 0 && (
-    (await selectedMcpServiceEntries(true, configRouteContext)).length > 0
+    (await selectedMcpServiceEntries(configRouteContext)).length > 0
     || previousConfigEntries.some((entry) => entry.ids.some(
       (id) => selectedCategories.has(configEntryAssetCategory(entry, id, categoryRegistry)),
     ))
@@ -1965,7 +1957,7 @@ async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
   const includeServices = mcpConfig.includeServices !== false;
   const entries = !includeServices
     ? []
-    : withMcpServerOverrides(await selectedMcpServiceEntries(mcpConfig.defaultEnabled, context), mcpConfig, { ...context, scope, installRoot });
+    : withMcpServerOverrides(await selectedMcpServiceEntries(context), mcpConfig, { ...context, scope, installRoot });
   const relativeOutput = outputRootFor(mcpConfig.relativeOutput, { ...context, scope });
   const absoluteOutput = path.isAbsolute(relativeOutput);
   const allowExternalUserRoots = scope === "user" && !context.relocateExternalRoutes;
@@ -2167,7 +2159,7 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
     ]
     : retiredRuleNames.map((name) => `${ruleRoot}/${name}.md`);
   const mcpEntries = includeMcp
-    ? await selectedMcpServiceEntries(true, {
+    ? await selectedMcpServiceEntries({
       mode: "install",
       categoryFilter: options.categoryFilter ?? null,
       fullProfile: options.fullProfile === true,

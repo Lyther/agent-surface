@@ -19,18 +19,18 @@ const dir = mkdtempSync(path.join(os.tmpdir(), "as-prov-install-"));
 
 // REA is selected by name, never by a general or asset-category install.
 for (const categories of [undefined, ["mcps"], ["development"], ["cybersecurity"]]) {
-  const entries = await selectedMcpServiceEntries(true, {
+  const entries = await selectedMcpServiceEntries({
     mode: "build", scope: "user", categoryFilter: categories && new Set(categories),
   });
   assert.ok(!entries.some(([id]) => id === "rea"), "REA stays opt-in");
 }
 // The full profile wires the first-party baseline and every categorized service, and still not REA.
-const fullProfileIds = (await selectedMcpServiceEntries(true, {
+const fullProfileIds = (await selectedMcpServiceEntries({
   mode: "install", scope: "user", categoryFilter: null, fullProfile: true,
 })).map(([id]) => id);
 assert.deepEqual(fullProfileIds, ["chrome-devtools", "grimoire", "synapse"]);
 assert.ok(!fullProfileIds.includes("rea"), "REA stays opt-in under the full profile");
-const reaEntries = await selectedMcpServiceEntries(true, {
+const reaEntries = await selectedMcpServiceEntries({
   mode: "build", scope: "user", categoryFilter: new Set(["mcps"]), optionalServices: new Set(["rea"]),
 });
 assert.deepEqual(reaEntries.map(([id]) => id), ["rea"]);
@@ -41,9 +41,9 @@ assert.deepEqual(reaEntries[0][1].mcp.server, { type: "stdio", command: "rea", a
 // a "missing" explicitly-requested service (exclusion happens after the request is validated).
 {
   const ctx = (extra) => ({ mode: "install", scope: "project", optionalServices: new Set(["playwright"]), ...extra });
-  const included = await selectedMcpServiceEntries(true, ctx());
+  const included = await selectedMcpServiceEntries(ctx());
   assert.deepEqual(included.map(([id]) => id), ["playwright"], "the requested service is selected");
-  const excluded = await selectedMcpServiceEntries(true, ctx({ excludeServices: new Set(["playwright"]) }));
+  const excluded = await selectedMcpServiceEntries(ctx({ excludeServices: new Set(["playwright"]) }));
   assert.deepEqual(excluded.map(([id]) => id), [], "excludeServices drops the service and does not raise a missing-service error");
 }
 
@@ -163,7 +163,7 @@ try {
   }
 
   // ---- launch_arg wiring: the resolved browser path reaches the generated launch command ----
-  const wired = await selectedMcpServiceEntries(true, {
+  const wired = await selectedMcpServiceEntries({
     mode: "install", scope: "project", optionalServices: new Set(["chrome-devtools"]),
     launchWiring: { "chrome-devtools": { command: "/abs/bin/npx", args: ["--executablePath", "/usr/bin/chromium"] } },
   });
@@ -179,7 +179,7 @@ try {
   if (process.platform !== "win32") {
     const envShebangCmd = path.join(dir, "npx-like");
     writeFileSync(envShebangCmd, "#!/usr/bin/env node\n", { mode: 0o755 });
-    const shebangWired = await selectedMcpServiceEntries(true, {
+    const shebangWired = await selectedMcpServiceEntries({
       mode: "install", scope: "project", optionalServices: new Set(["chrome-devtools"]),
       launchWiring: { "chrome-devtools": { command: envShebangCmd, args: ["--executablePath", "/usr/bin/chromium"] } },
     });
@@ -196,7 +196,7 @@ try {
   // for the same reason: it is the install-pinned node.exe plus the launcher module.
   const winCmd = "C:\\Program Files\\nodejs\\npx.cmd";
   const winChrome = "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe";
-  const winWired = await selectedMcpServiceEntries(true, {
+  const winWired = await selectedMcpServiceEntries({
     mode: "install", scope: "project", platform: "win32", optionalServices: new Set(["chrome-devtools"]),
     launchWiring: { "chrome-devtools": { command: winCmd, args: ["--executablePath", winChrome] } },
   });
@@ -208,7 +208,7 @@ try {
   assert.equal(winSvc.mcp.server.args.filter((a) => a === "--executablePath").length, 1);
 
   // A Windows .exe launch binary is self-sufficient: no shim, no PATH lookup → direct launch.
-  const winExeWired = await selectedMcpServiceEntries(true, {
+  const winExeWired = await selectedMcpServiceEntries({
     mode: "install", scope: "project", platform: "win32", optionalServices: new Set(["chrome-devtools"]),
     launchWiring: { "chrome-devtools": { command: "C:\\tools\\thing.exe" } },
   });
@@ -220,7 +220,7 @@ try {
   // Expanding the registry text would point at a file that does not exist there, so the path
   // provisioning actually detected must win over the registry spelling.
   const winShim = "C:\\Users\\dev\\.local\\bin\\synapse-bridge.cmd";
-  const fpWin = await selectedMcpServiceEntries(true, {
+  const fpWin = await selectedMcpServiceEntries({
     mode: "install", scope: "project", platform: "win32", // no optionalServices: the default first-party selection
     launchWiring: { synapse: { command: winShim } },
   });
@@ -231,7 +231,7 @@ try {
   if (process.platform !== "win32") {
     const posixShim = path.join(dir, "synapse-bridge");
     writeFileSync(posixShim, "#!/bin/sh\n", { mode: 0o755 });
-    const fpPosix = await selectedMcpServiceEntries(true, {
+    const fpPosix = await selectedMcpServiceEntries({
       mode: "install", scope: "project",
       launchWiring: { synapse: { command: posixShim } },
     });
@@ -241,14 +241,14 @@ try {
 
   // dist/build must stay machine-agnostic: no host Node path and no platform baked in.
   const fixtureTargets = await import(pathToFileURL(path.join(fixture.root, "src", "compiler", "targets.mjs")));
-  const built = await fixtureTargets.selectedMcpServiceEntries(true, { mode: "build", scope: "project", platform: "win32", optionalServices: new Set(["demo"]) });
+  const built = await fixtureTargets.selectedMcpServiceEntries({ mode: "build", scope: "project", platform: "win32", optionalServices: new Set(["demo"]) });
   assert.deepEqual(built.find(([id]) => id === "demo")[1].mcp.server, { type: "stdio", command: "surface-demo", args: [] }, "build output keeps the registry's command (never a host's node.exe)");
 
   // A launch binary that is NOT an env-shebang script keeps its direct launch path (no wrapper) —
   // this is why synapse/grimoire (`#!/bin/sh`, absolute interpreter) are untouched.
   const plainCmd = path.join(dir, "plain-bin");
   writeFileSync(plainCmd, "#!/bin/sh\n", { mode: 0o755 });
-  const plainWired = await selectedMcpServiceEntries(true, {
+  const plainWired = await selectedMcpServiceEntries({
     mode: "install", scope: "project", optionalServices: new Set(["chrome-devtools"]),
     launchWiring: { "chrome-devtools": { command: plainCmd } },
   });

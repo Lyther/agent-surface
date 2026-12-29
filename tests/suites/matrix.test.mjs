@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readCommands } from "../../src/compiler/commands.mjs";
 import { readSkills } from "../../src/compiler/skills.mjs";
-import { targetOutputs, targetProducers, targets } from "../../src/compiler/targets.mjs";
+import { targetOutputs, targets } from "../../src/compiler/targets.mjs";
 import {
   hasLocalOpsServerSkill,
   hasLocalPentestInitCommand,
@@ -32,12 +32,6 @@ const catalog = { commands: publishableCommands, skills: publishableSkills };
 const localCatalog = { commands: allCommands, skills: allSkills };
 const canonicalDevFeature = publishableSkills.find((skill) => skill.name === "dev-feature").text;
 for (const [target, adapter] of Object.entries(targets)) {
-  if (adapter.renderSkill) {
-    assert.ok(
-      targetProducers(adapter).some((producer) => producer.id === "external-skills"),
-      `${target}: native skill root also receives configured external skill packs`,
-    );
-  }
   const outputs = await targetOutputs(adapter, catalog, {
     target,
     scope: "user",

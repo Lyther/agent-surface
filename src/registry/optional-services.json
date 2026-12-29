@@ -4,7 +4,6 @@
       "status": "required",
       "first_party": true,
       "kind": "mcp",
-      "optional": false,
       "mcp": {
         "server": {
           "type": "stdio",
@@ -24,7 +23,6 @@
         "The installer runs under Node on every platform, so native Windows uses the same recipe as POSIX. It writes the launcher in the platform idiom: a `#!/bin/sh` script on POSIX and a `.cmd` shim on Windows, where there is no shebang — hence the second detect path. Both pin the absolute Node the installer version-gated and re-check the floor at launch."
       ],
       "provisioning": {
-        "runtime": { "node": ">=22.17.0" },
         "prerequisites": [
           {
             "id": "node-runtime",
@@ -68,7 +66,6 @@
       "status": "required",
       "first_party": true,
       "kind": "mcp",
-      "optional": false,
       "mcp": {
         "server": {
           "type": "stdio",
@@ -86,7 +83,6 @@
         "The installer runs under Node on every platform, so native Windows uses the same recipe as POSIX. It writes the launcher in the platform idiom: a `#!/bin/sh` script on POSIX and a `.cmd` shim on Windows, where there is no shebang — hence the second detect path. Both pin the absolute Node the installer version-gated and re-check the floor at launch."
       ],
       "provisioning": {
-        "runtime": { "node": ">=22.17.0" },
         "prerequisites": [
           {
             "id": "node-runtime",
@@ -131,7 +127,6 @@
       "first_party": true,
       "path": "mcps/grimoire",
       "kind": "source-pack",
-      "optional": false,
       "served_by": [
         "grimoire"
       ],
@@ -145,7 +140,6 @@
       "path": "external/sanyuan-skills",
       "commit": "08b6572ef108f22d4e8a3ecf9182a4bbef097744",
       "kind": "skill-pack",
-      "optional": true,
       "invocation": "explicit",
       "skill_roots": [
         "external/sanyuan-skills/skills/*"
@@ -165,7 +159,6 @@
       "path": "external/archify",
       "commit": "9045d28304f325409b5170198633bb653fc203b9",
       "kind": "skill-pack",
-      "optional": true,
       "skill_roots": [
         "external/archify/archify"
       ],
@@ -214,7 +207,6 @@
       "path": "external/rev-skills",
       "commit": "bc7fac97f5898c5714e74ac18823fece715f48a9",
       "kind": "source-pack",
-      "optional": false,
       "index_root": ".claude/skills",
       "served_by": [
         "grimoire"
@@ -231,7 +223,6 @@
       "path": "external/open-code-review",
       "commit": "90457245bcd4a0af3ad32856c8a4f03051c43e5f",
       "kind": "source-pack",
-      "optional": true,
       "served_by": [
         "grimoire"
       ],
@@ -261,7 +252,6 @@
       "path": "external/no-ai-slop",
       "commit": "000650b156983f5159695b441477f4e63b25dc85",
       "kind": "skill-pack",
-      "optional": true,
       "invocation": "explicit",
       "skill_roots": [
         "external/no-ai-slop/skills/no-ai-slop"
@@ -278,7 +268,6 @@
       "path": "external/diagram-design",
       "commit": "1bb5245b95b6c61cc66e616e13005cb8ded7ad36",
       "kind": "source-pack",
-      "optional": true,
       "served_by": [
         "grimoire"
       ],
@@ -293,7 +282,6 @@
       "path": "external/supabase-agent-skills",
       "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
       "kind": "source-pack",
-      "optional": true,
       "served_by": [
         "grimoire"
       ],
@@ -307,7 +295,6 @@
       "path": "external/vercel-agent-skills",
       "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
       "kind": "source-pack",
-      "optional": true,
       "served_by": [
         "grimoire"
       ],
@@ -328,7 +315,6 @@
       "path": "external/impeccable",
       "commit": "a4be6920a90d3ae8ac2e25fbc8e8395e99bbb329",
       "kind": "source-pack",
-      "optional": true,
       "index_root": "plugin/skills",
       "served_by": [
         "grimoire"
@@ -343,7 +329,6 @@
       "path": "external/anthropics-skills",
       "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
       "kind": "source-pack",
-      "optional": true,
       "served_by": [
         "grimoire"
       ],
@@ -364,7 +349,6 @@
       "path": "external/playwright-cli",
       "commit": "57a222af808cdabefb76413a8f4f10f8562e4ca2",
       "kind": "source-pack",
-      "optional": true,
       "served_by": [
         "grimoire"
       ],
@@ -400,7 +384,6 @@
       "path": "external/getsentry-skills",
       "commit": "a582c51ee29d0f35e6ac321340796f77d43da733",
       "kind": "source-pack",
-      "optional": true,
       "served_by": [
         "grimoire"
       ],
@@ -424,7 +407,6 @@
       "path": "external/cloudflare-skills",
       "commit": "47dfc2ce969bf62acf8bc231198ade4bb02712e0",
       "kind": "source-pack",
-      "optional": true,
       "served_by": [
         "grimoire"
       ],
@@ -438,7 +420,6 @@
       "path": "external/docker-skills",
       "commit": "bf9c0dc190bfe4bcca366e6efa53c3f6fa9deb23",
       "kind": "source-pack",
-      "optional": true,
       "served_by": [
         "grimoire"
       ],
@@ -452,7 +433,6 @@
       "path": "external/about-security",
       "commit": "032ed0cd846917c5699369ddff02d697d806d7e0",
       "kind": "source-pack",
-      "optional": true,
       "served_by": [
         "grimoire"
       ],
@@ -467,7 +447,6 @@
       "path": "external/hack-skills",
       "commit": "b10dc8f87bfa323278bceb0260093ffbf819bf3b",
       "kind": "source-pack",
-      "optional": false,
       "served_by": [
         "grimoire"
       ],
@@ -480,7 +459,6 @@
       "status": "optional",
       "source_url": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
       "kind": "mcp",
-      "optional": true,
       "mcp": {
         "server": {
           "type": "stdio",
@@ -540,7 +518,6 @@
       "status": "optional",
       "source_url": "https://github.com/microsoft/playwright-mcp",
       "kind": "mcp",
-      "optional": true,
       "mcp": {
         "server": {
           "type": "stdio",
@@ -587,7 +564,6 @@
       "status": "optional",
       "source_url": "https://github.com/mozilla/firefox-devtools-mcp",
       "kind": "mcp",
-      "optional": true,
       "mcp": {
         "server": {
           "type": "stdio",
@@ -650,7 +626,6 @@
       "path": "external/rea",
       "commit": "5fde39454e5457448c87b107c0fc034d1674a74b",
       "kind": "mcp",
-      "optional": true,
       "provisioning": {
         "prerequisites": [
           {
@@ -689,7 +664,6 @@
       "source_url": "https://github.com/mrexodia/ida-pro-mcp",
       "commit": "3c97954d74d70063ba076411570a33118a9d691f",
       "kind": "mcp",
-      "optional": true,
       "provisioning": {
         "prerequisites": [
           {
@@ -719,7 +693,6 @@
       "status": "optional-caution",
       "source_url": "https://github.com/0xSteph/pentest-ai",
       "kind": "mcp",
-      "optional": true,
       "provisioning": {
         "prerequisites": [
           {

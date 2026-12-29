@@ -9,7 +9,6 @@ import { DEFAULT_SKILLS_REL, resolveSkillsRel } from "./indexer.js";
 export interface RegistryService {
   kind?: string;
   path?: string;
-  optional?: boolean;
   first_party?: boolean;
   status?: string;
   served_by?: string[];
@@ -49,7 +48,7 @@ export function servedPacksFromRegistry(repoRoot: string, registry?: RegistryFil
       path: service.path,
       absPath: join(repoRoot, service.path),
       skillsRel: resolveSkillsRel(service.index_root ?? DEFAULT_SKILLS_REL),
-      required: service.optional === false || service.status === "required",
+      required: service.status === "required",
       firstParty: service.first_party === true,
       ...(Array.isArray(service.include_skills) ? { includeSkills: service.include_skills } : {}),
       ...(Array.isArray(service.exclude_skills) ? { excludeSkills: service.exclude_skills } : {}),

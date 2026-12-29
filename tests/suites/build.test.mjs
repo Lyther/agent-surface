@@ -8,7 +8,7 @@ import { readCommands } from "../../src/compiler/commands.mjs";
 import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
 import { readSkills } from "../../src/compiler/skills.mjs";
 import { subagentOutputs } from "../../src/compiler/source-primitives.mjs";
-import { codexOpenAiAgentPolicyOutput, externalSkillOutputs, produceSkillOutputs, targets } from "../../src/compiler/targets.mjs";
+import { codexOpenAiAgentPolicyOutput, externalSkillOutputs, targetProducers, targets } from "../../src/compiler/targets.mjs";
 import {
   assertCodexAgentTomlParses,
   disposableCheckout,
@@ -21,7 +21,7 @@ import {
   ownTempRoot, root, run, status, withUmask,
 } from "../lib/helpers.mjs";
 
-const buildAll = run(["build", "--target", "all"]);
+run(["build", "--target", "all"]);
 const generated = files(path.join(root, "dist"));
 // Served hack-skills pack must not leak into host skill catalogs.
 assert.equal(generated.some((file) => file.includes(`${path.sep}agent-surface-cybersecurity${path.sep}`)), false);
@@ -491,7 +491,7 @@ run(["build", "--target", "all"]);
   // The executable bit is part of "preserve the file", and it is decided by the producer rather than
   // at write time — so it is asserted where it is decided. No shipped companion is executable today,
   // which is exactly why this uses constructed inputs rather than claiming an end-to-end script.
-  const adapter = targets.codex;
+  const skillsProducer = targetProducers(targets.codex).find((producer) => producer.id === "skills");
   const probe = {
     name: "probe-skill", relativePath: "skills/probe-skill/SKILL.md", text: "", body: "", metadata: { description: "d" },
     resources: [
@@ -499,7 +499,7 @@ run(["build", "--target", "all"]);
       { relativePath: "skills/probe-skill/scripts/run.sh", resourcePath: "scripts/run.sh", text: "#!/bin/sh\n", executable: true },
     ],
   };
-  const produced = await produceSkillOutputs(adapter, [probe], { scope: "user", mode: "build", categoryFilter: null });
+  const produced = await skillsProducer.produce({ skills: [probe] }, { scope: "user", mode: "build", categoryFilter: null });
   const byOutput = new Map(produced.map((output) => [output.relativeOutput, output]));
   const skillDir = path.join(".agents", "skills", "probe-skill");
   assert.ok(byOutput.has(path.join(skillDir, "SKILL.md")), "the skill itself is still produced");

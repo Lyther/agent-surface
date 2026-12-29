@@ -634,7 +634,7 @@ assert.doesNotMatch(
 rmSync(syncDest, { recursive: true, force: true });
 
 // A pruned managed file removes the directories it leaves empty only beneath an asset root (targets.mjs
-// ASSET_ROOT_FIELDS): `.claude/skills/ghost-only` goes with its single file while `.claude/skills` stays, a
+// targetAssetRoots): `.claude/skills/ghost-only` goes with its single file while `.claude/skills` stays, a
 // file that sits directly in the `.claude/agents` root empties that root, which stays, a directory outside
 // every root stays, and so does a directory that still holds a user's file.
 {
@@ -1281,7 +1281,7 @@ if (process.platform !== "win32") {
         PATH: [missing.bin, withMgrBin, noRecipePath].join(path.delimiter),
       };
 
-      const [, chromeService] = (await selectedMcpServiceEntries(true, {
+      const [, chromeService] = (await selectedMcpServiceEntries({
         mode: "install", scope: "project", optionalServices: new Set(["chrome-devtools"]),
       })).find(([id]) => id === "chrome-devtools");
       const syntheticUnavailable = {
@@ -2681,7 +2681,7 @@ for (const required of [
 }
 // A category install fails when a registered skill pack or its license is absent, so every one ships.
 for (const [id, service] of Object.entries(JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services)) {
-  if (!["skill-pack", "behavior-pack"].includes(service.kind)) continue;
+  if (service.kind !== "skill-pack") continue;
   for (const skillRoot of service.skill_roots) {
     const shipped = skillRoot.endsWith("/*")
       ? [...packedPaths].some((file) => file.startsWith(skillRoot.slice(0, -1)) && file.endsWith("/SKILL.md"))
@@ -2812,17 +2812,10 @@ const allTargetsDest = mkdtempSync(path.join(os.tmpdir(), "agent-surface-all-tar
 try {
   const allTargetsInstall = run(["install", "--target", "all", "--scope", "user", "--dest", allTargetsDest]);
   const manifestRoot = path.join(allTargetsDest, ".agent-surface");
-  // `--target all` covers every INSTALLABLE target. An export format has no install destination of
-  // its own — its package is handed to the host's own plugin manager — so it is skipped rather than
-  // written somewhere invented. Asserted explicitly so the skip stays deliberate.
   const planTargets = (output) => [...output.matchAll(/^target: (\S+)$/gm)].map((match) => match[1]);
   const runtimeAllPlan = run(["install", "--runtime", "all", "--scope", "user", "--dest", allTargetsDest, "--dry-run"]);
   assert.deepEqual(planTargets(runtimeAllPlan), planTargets(allTargetsInstall), "the --runtime alias selects the same set");
-  for (const [target, adapter] of Object.entries(targets)) {
-    if (adapter.buildOnly) {
-      assert.ok(!existsSync(path.join(manifestRoot, `${target}-manifest.json`)), `${target}: not installed by --target all`);
-      continue;
-    }
+  for (const target of Object.keys(targets)) {
     const manifest = JSON.parse(
       readFileSync(path.join(manifestRoot, `${target}-manifest.json`), "utf8"),
     );
@@ -3036,9 +3029,8 @@ try {
   const unknownCategory = status(["install", "--target", "qwen-code", "--dest", ownTmp("modding-gone"), "--category", "modding", "--dry-run"]);
   assert.notEqual(unknownCategory.status, 0, "the removed category is no longer selectable");
   assert.match(unknownCategory.stderr, /unsupported install category: modding/);
-  const installable = Object.entries(targets).filter(([, adapter]) => !adapter.buildOnly).map(([id]) => id);
   const checked = [];
-  for (const target of installable) {
+  for (const target of Object.keys(targets)) {
     const dest = ownTmp(`modding-prune-${target}`);
     rmSync(dest, { recursive: true, force: true });
     const seed = status(["install", "--target", target, "--dest", dest, "--category", "development"]);

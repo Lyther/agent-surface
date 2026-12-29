@@ -93,10 +93,6 @@ export function droidInstructionPath(context) {
   return context.scope === "user" ? path.join(".factory", "AGENTS.md") : "AGENTS.md";
 }
 
-export function codexSkillOutputName(source) {
-  return path.join(source.name, "SKILL.md");
-}
-
 // Claude Code reads this through an @import in .claude/CLAUDE.md.
 export const claudeRulesDocument = path.join(".claude", "agent-surface", "rules.md");
 

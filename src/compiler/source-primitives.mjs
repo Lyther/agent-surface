@@ -91,7 +91,7 @@ export async function subagentValidationErrors() {
 }
 
 export async function subagentOutputs(adapter, context = {}) {
-  if (!adapter.subagentOutputRoot || !adapter.renderSubagent) return [];
+  if (!adapter.subagentOutputRoot) return [];
   const subagents = await readSubagents();
   const errors = await validateSubagents(subagents);
   if (errors.length > 0) {
@@ -100,22 +100,19 @@ export async function subagentOutputs(adapter, context = {}) {
 
   const outputs = [];
   const categories = await readAssetCategories();
-  const resolvedRoot = resolveOutputRoot(adapter.subagentOutputRoot, context);
-  const outputRoots = Array.isArray(resolvedRoot) ? resolvedRoot : [resolvedRoot];
+  const outputRoot = resolveOutputRoot(adapter.subagentOutputRoot, context);
   for (const subagent of subagents) {
     const assetCategory = assetCategoryFor(categories, "subagents", subagent.metadata.name);
     if (!assetCategoryAllowed(context, assetCategory)) continue;
     if ((subagent.metadata.exclude_targets ?? []).includes(adapter.subagentTarget)) continue;
     const extension = adapter.subagentOutputExtension ?? ".md";
-    const outputName = adapter.subagentOutputName ? adapter.subagentOutputName(subagent, context) : `${subagent.metadata.name}${extension}`;
-    for (const outputRoot of outputRoots) {
-      outputs.push({
-        source: subagent.relativePath,
-        relativeOutput: path.join(outputRoot, outputName),
-        content: adapter.renderSubagent(subagent),
-        assetCategory,
-      });
-    }
+    const outputName = adapter.subagentOutputName ? adapter.subagentOutputName(subagent) : `${subagent.metadata.name}${extension}`;
+    outputs.push({
+      source: subagent.relativePath,
+      relativeOutput: path.join(outputRoot, outputName),
+      content: adapter.renderSubagent(subagent),
+      assetCategory,
+    });
   }
   return outputs;
 }

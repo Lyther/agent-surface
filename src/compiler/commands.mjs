@@ -172,7 +172,6 @@ export function commandPhaseFromName(name) {
     arch: "decide",
     boot: "observe",
     dev: "build",
-    flow: "decide",
     lint: "verify",
     ops: "improve",
     qa: "review",

@@ -1,41 +1,35 @@
 {
   "source_kinds": {
     "skills": {
-      "source_dir": "skills",
       "install_scopes": [
         "user",
         "project"
       ]
     },
     "commands": {
-      "source_dir": "commands",
       "install_scopes": [
         "user",
         "project"
       ]
     },
     "rules": {
-      "source_dir": "rules",
       "install_scopes": [
         "user",
         "project"
       ]
     },
     "subagents": {
-      "source_dir": "subagents",
       "install_scopes": [
         "user",
         "project"
       ]
     },
     "ignores": {
-      "source_dir": "ignores",
       "install_scopes": [
         "project"
       ]
     },
     "external": {
-      "source_dir": "external",
       "install_scopes": [
         "user",
         "project"

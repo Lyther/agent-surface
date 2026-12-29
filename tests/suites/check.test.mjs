@@ -22,7 +22,7 @@ import { gitIgnoredPaths } from "../../src/compiler/proc.mjs";
 import { grokBuildLayout, kiloConfigPath, traeRuleFolder, vsCodeUserRoot } from "../../src/compiler/roots.mjs";
 import { readRules } from "../../src/compiler/source-primitives.mjs";
 import { parseSkill } from "../../src/compiler/skills.mjs";
-import { antigravityCliStaticOutputs, producerEmitsFor, targets } from "../../src/compiler/targets.mjs";
+import { antigravityCliStaticOutputs, targets } from "../../src/compiler/targets.mjs";
 import {
   disposableCheckout,
   expectedCommandCount,
@@ -139,10 +139,6 @@ assert.match(run(["check", "skills"]), /skills check: ok/);
     /git check-ignore failed.*fatal: bad repo/,
   );
 }
-assert.deepEqual(
-  [...producerEmitsFor(targets.cline)].sort(),
-  ["external", "ignores", "mcps", "rules", "skills", "subagents"],
-);
 assert.equal(grokBuildLayout.instruction({ scope: "user" }), path.join(".grok", "AGENTS.md"));
 assert.equal(grokBuildLayout.instruction({ scope: "project" }), "AGENTS.md");
 assert.equal(traeRuleFolder(), path.join(".trae", "rules"));
@@ -413,12 +409,11 @@ const optionalServicesPath = path.join(sandbox.root, "src", "registry", "optiona
 const optionalServicesOriginal = readFileSync(optionalServicesPath, "utf8");
 try {
   const mutatedServices = JSON.parse(optionalServicesOriginal);
-  mutatedServices.services["hack-skills"].optional = true;
+  mutatedServices.services["hack-skills"].status = "mandatory";
   writeFileSync(optionalServicesPath, `${JSON.stringify(mutatedServices, null, 2)}\n`);
-  const inconsistentService = sandbox.status(["check"]);
-  assert.equal(inconsistentService.status, 1);
-  assert.match(`${inconsistentService.stdout}${inconsistentService.stderr}`, /src\/registry\/optional-services\.json/);
-  assert.match(`${inconsistentService.stdout}${inconsistentService.stderr}`, /optional/);
+  const unknownStatus = sandbox.status(["check"]);
+  assert.equal(unknownStatus.status, 1);
+  assert.match(`${unknownStatus.stdout}${unknownStatus.stderr}`, /src\/registry\/optional-services\.json: .*hack-skills\/status/);
 } finally {
   writeFileSync(optionalServicesPath, optionalServicesOriginal);
 }

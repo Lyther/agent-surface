@@ -1,4 +1,4 @@
-// The validation layer behind the `check` command: registry/schema/producer coherence,
+// The validation layer behind the `check` command: registry/schema coherence,
 // source-kind + capability drift, external pins, served_by invariants, and generated-output
 // well-formedness. Imports the data (targets/commands/rules/registry) it validates; the CLI
 // dispatch calls check/checkGenerated/checkRules/checkCommands from here.
@@ -14,7 +14,7 @@ import { readAssetCategories, readOptionalServices, readSourceKinds, root } from
 import { vsCodeUserRoot, zedInstructionPath } from "./roots.mjs";
 import { localSkillOverlays, readPackSkills, readSkills } from "./skills.mjs";
 import { ignoreValidationErrors, readRules, readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
-import { generatedOutputMinimums, producerEmitsFor, ruleFileName, sourceKindPolicy, targetOutputs, targetProducers, targets } from "./targets.mjs";
+import { generatedOutputMinimums, ruleFileName, sourceKindPolicy, targetOutputs, targets } from "./targets.mjs";
 import { argValue, exists, fail, isSafeTargetName, readFileIfExists } from "./util.mjs";
 
 export const commandMetadataFields = new Set(["name", "aliases", "phase", "description"]);
@@ -46,19 +46,7 @@ export const outOfScopeTargets = new Set([
   "xcode",
 ]);
 
-const validRenderTokens = new Set([
-  "skills",
-  "subagents",
-  "rules",
-  "instructions",
-  "ignores",
-  "plugins",
-  "external",
-  "mcps",
-]);
-
 export const registrySchemaFiles = [
-  { schema: "artifacts.schema.json", file: "src/registry/artifacts.json" },
   { schema: "source-kinds.schema.json", file: "src/registry/source-kinds.json" },
   { schema: "optional-services.schema.json", file: "src/registry/optional-services.json" },
   { schema: "asset-category.schema.json", file: "src/registry/development-assets.json" },
@@ -72,8 +60,6 @@ export async function check() {
   const skills = await readSkills();
   const commandFiles = commands.map((command) => command.file);
   const ruleFiles = await files("rules", [".md"]);
-  const artifactsConfig = JSON.parse(await readFile(path.join(root, "src", "registry", "artifacts.json"), "utf8"));
-  const sourceKindsConfig = await readSourceKinds();
 
   if (commandFiles.length === 0) errors.push("commands/ is empty");
   if (skills.length === 0) errors.push("skills/ is empty");
@@ -106,25 +92,11 @@ export async function check() {
     }
   }
 
-  for (const [name, adapter] of Object.entries(targets)) {
+  for (const name of Object.keys(targets)) {
     if (targetsDoc !== null && !documentedTargets.has(name)) {
       errors.push(`docs/targets.md missing target: ${name}`);
     }
-    if (!adapter.buildOnly && typeof adapter.installRoot !== "function") {
-      errors.push(`target ${name} missing installRoot`);
-    }
-    const declared = producerEmitsFor(adapter);
-    if (declared.size === 0) {
-      errors.push(`target ${name} emits no render tokens`);
-    }
-    for (const token of declared) {
-      if (!validRenderTokens.has(token)) {
-        errors.push(`producer for ${name} emits unknown render token: ${token}`);
-      }
-    }
   }
-
-  checkSourceKinds(sourceKindsConfig, artifactsConfig, errors);
 
   await checkRegistrySchemas(errors);
   await checkAssetCategories(commands, skills, errors);
@@ -366,7 +338,7 @@ export async function checkExternalServicePins(errors) {
   const staged = gitStagedGitlinkMap();
   for (const [name, service] of Object.entries(registry.services)) {
     if (typeof service.path !== "string" || typeof service.commit !== "string") continue;
-    const required = service.optional === false || service.status === "required";
+    const required = service.status === "required";
     const pin = service.commit.slice(0, 8);
     const submoduleSha = submodules.get(service.path);
     const stagedSha = staged.get(service.path);
@@ -506,7 +478,7 @@ export async function checkServedBy(errors) {
   const services = registry.services;
   const catalogPacks = new Set(
     Object.entries(services)
-      .filter(([, s]) => ["skill-pack", "behavior-pack"].includes(s.kind) && Array.isArray(s.skill_roots))
+      .filter(([, s]) => s.kind === "skill-pack" && Array.isArray(s.skill_roots))
       .map(([id]) => id),
   );
   for (const [id, service] of Object.entries(services)) {
@@ -524,28 +496,6 @@ export async function checkServedBy(errors) {
       const server = services[serverId];
       if (!server) errors.push(`served pack ${id} references unknown server "${serverId}" in served_by`);
       else if (server.kind !== "mcp" || server.first_party !== true) errors.push(`served pack ${id} server "${serverId}" must be a first-party mcp service`);
-    }
-  }
-}
-
-export function checkSourceKinds(sourceKindsConfig, artifactsConfig, errors) {
-  const sourceKinds = new Set(Object.keys(sourceKindsConfig.source_kinds));
-  for (const [name, policy] of Object.entries(sourceKindsConfig.source_kinds)) {
-    if (!artifactsConfig.source_types.includes(policy.source_dir)) {
-      errors.push(`source kind ${name} points at source_dir missing from src/registry/artifacts.json: ${policy.source_dir}`);
-    }
-    if (!Array.isArray(policy.install_scopes) || policy.install_scopes.length === 0) {
-      errors.push(`source kind ${name} must declare at least one install scope`);
-    }
-  }
-
-  for (const [targetName, adapter] of Object.entries(targets)) {
-    for (const producer of targetProducers(adapter)) {
-      if (!producer.sourceKind) {
-        errors.push(`target ${targetName} producer ${producer.id} has no source kind`);
-      } else if (!sourceKinds.has(producer.sourceKind)) {
-        errors.push(`target ${targetName} producer ${producer.id} has unknown source kind: ${producer.sourceKind}`);
-      }
     }
   }
 }
@@ -715,11 +665,8 @@ export function validateGeneratedTarget(target, outputs) {
 
   if (outputs.length === 0) errors.push("no outputs generated");
   const posixSource = (output) => output.source.replaceAll("\\", "/");
-  // Full-catalog (non-buildOnly) targets must distribute optional external skill packs.
-  for (const optionalPack of targets[target]?.buildOnly ? [] : ["external/archify/"]) {
-    if (!outputs.some((output) => posixSource(output).startsWith(optionalPack))) {
-      errors.push(`optional skill pack is not distributed: ${optionalPack}`);
-    }
+  if (!outputs.some((output) => posixSource(output).startsWith("external/archify/"))) {
+    errors.push("optional skill pack is not distributed: external/archify/");
   }
 
   if (target === "claude-code") {

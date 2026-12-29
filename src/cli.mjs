@@ -9,7 +9,7 @@ import { build, install } from "./compiler/install.mjs";
 import { readOptionalServices, root } from "./compiler/registry.mjs";
 import { readSkills } from "./compiler/skills.mjs";
 import { checkIgnores, checkSubagents } from "./compiler/source-primitives.mjs";
-import { commandRelativeOutput, skillRelativeOutput, targets } from "./compiler/targets.mjs";
+import { skillRelativeOutput, targets } from "./compiler/targets.mjs";
 import { argValue, fail, hasSwitch, helpRequested, rejectUnknownArgs } from "./compiler/util.mjs";
 
 // Declared subcommands and flags for strict CLI argument validation.
@@ -203,7 +203,7 @@ function commandRegistryEntry(command) {
     targets: Object.fromEntries(
       Object.entries(targets)
         .filter(([, adapter]) => adapter.renderCommand)
-        .map(([name, adapter]) => [name, commandRelativeOutput(adapter, command, { target: name, scope: "user", mode: "registry" })]),
+        .map(([name, adapter]) => [name, skillRelativeOutput(adapter, command, { target: name, scope: "user", mode: "registry" })]),
     ),
   };
 }
@@ -223,7 +223,6 @@ function skillRegistryEntry(skill) {
     },
     targets: Object.fromEntries(
       Object.entries(targets)
-        .filter(([, adapter]) => adapter.renderSkill)
         .map(([name, adapter]) => [name, skillRelativeOutput(adapter, skill, { target: name, scope: "user", mode: "registry" })]),
     ),
   };

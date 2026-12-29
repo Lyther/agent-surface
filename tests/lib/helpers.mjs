@@ -212,7 +212,7 @@ export function demoServiceCheckout() {
     source: "local demo launcher",
   };
   registry.services.demo = {
-    status: "optional", kind: "mcp", optional: true,
+    status: "optional", kind: "mcp",
     source_url: "https://github.com/Lyther/agent-surface",
     notes: ["Test-only launcher for the checkout's Grimoire server."],
     mcp: {

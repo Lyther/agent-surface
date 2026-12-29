@@ -39,7 +39,7 @@ function seedBin(home, name, body = "#!/bin/sh\nexit 0\n") {
 
 // The real detector checks Synapse's Node floor.
 async function serviceIsProvisionable(id, homedir) {
-  const entries = (await selectedMcpServiceEntries(true, { mode: "install", scope: "project", optionalServices: new Set([id]) })).filter(([entryId]) => entryId === id);
+  const entries = (await selectedMcpServiceEntries({ mode: "install", scope: "project", optionalServices: new Set([id]) })).filter(([entryId]) => entryId === id);
   const status = provisioningStatus(entries, { homedir });
   const unmet = status.flatMap((service) => service.prerequisites.filter((prereq) => !prereq.satisfied && !prereq.optional).map((prereq) => prereq.id));
   return { ok: unmet.length === 0, unmet };
