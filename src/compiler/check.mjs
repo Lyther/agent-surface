@@ -176,7 +176,8 @@ export async function exportableCatalog() {
   return { commands, skills };
 }
 
-const COMPANION_REF_PATTERN = /(?:\]\(|`)(references?\/[^)`\s#?*]+)(?:[#?][^)`\s]*)?(?:\)|`)/g;
+// A path into another procedure's folder counts as well: that one may not be installed.
+const COMPANION_REF_PATTERN = /(?:\]\(|`)((?:[\w-]+\/)?references?\/[^)`\s#?*]+)(?:[#?][^)`\s]*)?(?:\)|`)/g;
 
 export function checkProcedureCompanionReferences(procedure, errors, { allowSiblingCommandPrefix = false } = {}) {
   const body = procedure.body ?? "";

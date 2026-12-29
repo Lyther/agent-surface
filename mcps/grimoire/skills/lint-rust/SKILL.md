@@ -73,7 +73,26 @@ async fn refresh(state: &Mutex<Cache>, client: &Client) -> Result<(), Error> {
 
 ## Clippy Config
 
-Respect the repository's `Cargo.toml` and `clippy.toml`. When seeding strict lints for a new crate, use the lint table and test exceptions from `/boot-new` (`boot-new/references/software.md`).
+Respect the repository's `Cargo.toml` and `clippy.toml`. When seeding strict lints for a new crate, add this table to `Cargo.toml`:
+
+```toml
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+dbg_macro = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+undocumented_unsafe_blocks = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+```
+
+and this `clippy.toml`, which lets tests use `unwrap` and `expect`:
+
+```toml
+allow-expect-in-tests = true
+allow-unwrap-in-tests = true
+```
 
 ## Procedure and Toolchain Gate
 

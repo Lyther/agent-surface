@@ -75,7 +75,16 @@ async def handle(job: Job) -> None:
 
 ## Ruff Config
 
-Keep configuration in `pyproject.toml` or `ruff.toml` as the single source of truth, pinning `line-length` and `target-version` (or `requires-python`) and excluding generated files and test fixtures. When seeding a repository without Ruff config, use the curated rule set from `/boot-new` (`boot-new/references/software.md`) rather than `["ALL"]` or bare `E/F`.
+Keep configuration in `pyproject.toml` or `ruff.toml` as the single source of truth, pinning `line-length` and `target-version` (or `requires-python`) and excluding generated files and test fixtures. When seeding a repository without Ruff config, use this curated rule set rather than `["ALL"]` or bare `E/F`:
+
+```toml
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "C4", "SIM", "PIE", "PT", "TID", "PGH", "PLE", "DTZ", "RUF", "S"]
+ignore = ["S101", "PT011", "PT018", "SIM102"]
+```
 
 ## Procedure and Toolchain Gate
 

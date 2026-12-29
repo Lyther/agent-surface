@@ -1,6 +1,6 @@
 # Software blueprints
 
-Run the generator, then reshape its output. A `prototype` leaves out the items marked `mvp` and up and the `lint`, `fmt`, and `check` targets. The `lint-python`, `lint-rust`, `lint-go`, and `lint-typescript` skills take their configs from here.
+Run the generator, then reshape its output. A `prototype` leaves out the items marked `mvp` and up and the `lint`, `fmt`, and `check` targets. Linter and `tsconfig.json` configs come from the `lint-python`, `lint-rust`, `lint-go`, and `lint-typescript` skills in Grimoire (`agent-surface-specialists`); where Grimoire is not wired, use the tool's recommended preset.
 
 ## Layout
 
@@ -40,16 +40,9 @@ Run the generator, then reshape its output. A `prototype` leaves out the items m
 - CI setup step: `astral-sh/setup-uv`; `make setup` then installs the Python version in `.python-version`.
 - Optional `audit` target: `uv add --dev pip-audit`, then run `uv run pip-audit`.
 
-`pyproject.toml` additions (`mvp` and up; Ruff takes its target Python version from `requires-python`):
+`pyproject.toml` additions (`mvp` and up): the Ruff config from `lint-python`, which takes its target Python version from `requires-python`, and
 
 ```toml
-[tool.ruff]
-line-length = 100
-
-[tool.ruff.lint]
-select = ["E", "W", "F", "I", "UP", "B", "C4", "SIM", "PIE", "PT", "TID", "PGH", "PLE", "DTZ", "RUF", "S"]
-ignore = ["S101", "PT011", "PT018", "SIM102"]
-
 [tool.pyright]
 include = ["src", "tests"]
 ```
@@ -106,26 +99,7 @@ clean: ## Remove generated files
 - CI setup step: `rustup toolchain install`, which installs the toolchain that `rust-toolchain.toml` names.
 - Optional `audit` target: `cargo audit` (requires `cargo-audit`).
 
-`Cargo.toml` lint table (`mvp` and up):
-
-```toml
-[lints.clippy]
-all = { level = "deny", priority = -1 }
-dbg_macro = "deny"
-expect_used = "deny"
-panic = "deny"
-todo = "deny"
-undocumented_unsafe_blocks = "deny"
-unimplemented = "deny"
-unwrap_used = "deny"
-```
-
-`clippy.toml` (with the lint table), which lets tests use `unwrap` and `expect`:
-
-```toml
-allow-expect-in-tests = true
-allow-unwrap-in-tests = true
-```
+At `mvp` and up, add the Clippy table and `clippy.toml` from `lint-rust`.
 
 `.gitignore` language block:
 
@@ -165,36 +139,7 @@ clean: ## Remove build output
 - Requirements: Go; `golangci-lint` v2 (`mvp` and up).
 - Generate: `go mod init <module-path>`, using the repository path (`github.com/<owner>/<name>`) when the host is known, otherwise `<name>` plus an open item.
 - Layout (<https://go.dev/doc/modules/layout>): one command keeps `main.go` at the root; supporting packages go in `internal/<package>/`; several commands, or commands beside importable packages, use `cmd/<command>/main.go`; a library keeps its package at the root. Tests sit beside the code as `*_test.go`. Add `pkg/` or `src/` only when the repository already uses them. Commit `go.sum` once dependencies exist.
-- Seed `.golangci.yml` using the v2 baseline below (`mvp` and up), and validate with `golangci-lint config verify` (`golangci-lint run` checks formatting and lint rules; `golangci-lint fmt` fixes formatting):
-
-```yaml
-version: "2"
-run:
-  modules-download-mode: readonly
-linters:
-  enable:
-    - bodyclose
-    - contextcheck
-    - errcheck
-    - errorlint
-    - exhaustive
-    - gocritic
-    - gosec
-    - govet
-    - ineffassign
-    - nilerr
-    - nilnil
-    - rowserrcheck
-    - sqlclosecheck
-    - staticcheck
-    - unconvert
-    - unused
-issues:
-  max-issues-per-linter: 0
-  max-same-issues: 0
-formatters:
-  enable: [gofumpt, goimports]
-```
+- Seed `.golangci.yml` with the baseline from `lint-go` (`mvp` and up), and validate with `golangci-lint config verify` (`golangci-lint run` checks formatting and lint rules; `golangci-lint fmt` fixes formatting).
 - CI setup steps: `actions/setup-go` with `go-version-file: go.mod`, then `golangci/golangci-lint-action` with a pinned `version` and `install-only: true`, so the shared `make check` step runs lint and tests once.
 - Optional `audit` target: `go get -tool golang.org/x/vuln/cmd/govulncheck@latest`, then `go tool govulncheck ./...`.
 
@@ -243,65 +188,7 @@ clean: ## Remove build output
 - CI setup step: `actions/setup-node` with `node-version-file: package.json`.
 - Optional `audit` script: `"audit": "npm audit --omit=dev"`.
 
-`tsconfig.json` (`mvp` and up). `noEmit`, `allowImportingTsExtensions`, and `erasableSyntaxOnly` are for code Node runs directly; leave them out of projects that emit JavaScript or rely on enums or parameter properties:
-
-```json
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "types": ["node"],
-    "noEmit": true,
-    "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true,
-    "strict": true,
-    "verbatimModuleSyntax": true,
-    "noUncheckedIndexedAccess": true,
-    "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true,
-    "skipLibCheck": true
-  },
-  "include": ["src", "test"]
-}
-```
-
-A library that publishes JavaScript adds a `tsconfig.build.json` that emits `dist/` with declarations and `rewriteRelativeImportExtensions`, and points `exports` at `dist/`.
-
-`eslint.config.js` (`mvp` and up; the `node:test` entry lets tests call `test()` without awaiting it):
-
-```js
-import js from "@eslint/js";
-import { defineConfig } from "eslint/config";
-import tseslint from "typescript-eslint";
-
-export default defineConfig(
-  js.configs.recommended,
-  tseslint.configs.strictTypeChecked,
-  {
-    languageOptions: {
-      parserOptions: { projectService: true },
-    },
-    rules: {
-      "@typescript-eslint/no-floating-promises": [
-        "error",
-        {
-          allowForKnownSafeCalls: [
-            {
-              from: "package",
-              package: "node:test",
-              name: ["describe", "it", "suite", "test"],
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["**/*.js"],
-    extends: [tseslint.configs.disableTypeChecked],
-  },
-);
-```
+At `mvp` and up, add the `tsconfig.json` and `eslint.config.js` from `lint-typescript`. A library that publishes JavaScript adds a `tsconfig.build.json` that emits `dist/` with declarations and `rewriteRelativeImportExtensions`, and points `exports` at `dist/`.
 
 `package.json` scripts:
 

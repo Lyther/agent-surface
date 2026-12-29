@@ -465,14 +465,20 @@ try {
 }
 assert.equal(sandbox.run(["check"]).trim(), "check: ok");
 
-// Companion link & presence validation: singular `reference/` or a deleted companion must fail check and check:skills.
+// Companion link & presence validation: singular `reference/`, another procedure's file, or a deleted
+// companion must fail check and check:skills.
 const devSpecPath = path.join(sandbox.root, "skills", "dev-spec", "SKILL.md");
 const devSpecOriginal = readFileSync(devSpecPath, "utf8");
 try {
-  writeFileSync(devSpecPath, devSpecOriginal.replace("references/combo-handoff-protocol.md", "reference/combo-handoff-protocol.md"));
-  const singularRes = sandbox.status(["check", "skills"]);
-  assert.equal(singularRes.status, 1, "singular reference/ path in a skill body must fail check:skills");
-  assert.match(`${singularRes.stdout}${singularRes.stderr}`, /singular companion path "reference\/combo-handoff-protocol\.md"/);
+  for (const [ref, finding] of [
+    ["reference/combo-handoff-protocol.md", 'singular companion path "reference/combo-handoff-protocol.md"'],
+    ["boot-new/references/software.md", 'referenced companion "boot-new/references/software.md" is missing from carried resources'],
+  ]) {
+    writeFileSync(devSpecPath, devSpecOriginal.replace("references/combo-handoff-protocol.md", ref));
+    const wrongRef = sandbox.status(["check", "skills"]);
+    assert.equal(wrongRef.status, 1, `${ref} in a skill body must fail check:skills`);
+    assert.ok(`${wrongRef.stdout}${wrongRef.stderr}`.includes(finding), `${wrongRef.stdout}${wrongRef.stderr}`);
+  }
 } finally {
   writeFileSync(devSpecPath, devSpecOriginal);
 }

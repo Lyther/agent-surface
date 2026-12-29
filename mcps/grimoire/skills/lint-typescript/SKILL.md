@@ -90,7 +90,65 @@ When `.tsx` or frontend UI files change, verify before toolchain gates:
 
 ## `tsconfig.json` and ESLint Config
 
-When seeding a greenfield project, use the `tsconfig.json` and ESLint config from `/boot-new` (`boot-new/references/software.md`), preserving any stricter flags already present.
+When seeding a greenfield project, use these two files, preserving any stricter flags already present. `noEmit`, `allowImportingTsExtensions`, and `erasableSyntaxOnly` are for code Node runs directly; leave them out of projects that emit JavaScript or rely on enums or parameter properties.
+
+`tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "test"]
+}
+```
+
+`eslint.config.js` (the `node:test` entry lets tests call `test()` without awaiting it):
+
+```js
+import js from "@eslint/js";
+import { defineConfig } from "eslint/config";
+import tseslint from "typescript-eslint";
+
+export default defineConfig(
+  js.configs.recommended,
+  tseslint.configs.strictTypeChecked,
+  {
+    languageOptions: {
+      parserOptions: { projectService: true },
+    },
+    rules: {
+      "@typescript-eslint/no-floating-promises": [
+        "error",
+        {
+          allowForKnownSafeCalls: [
+            {
+              from: "package",
+              package: "node:test",
+              name: ["describe", "it", "suite", "test"],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["**/*.js"],
+    extends: [tseslint.configs.disableTypeChecked],
+  },
+);
+```
 
 ## Procedure and Toolchain Gate
 
