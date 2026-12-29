@@ -389,7 +389,6 @@ function installCategoryFilter(args) {
     "skills",
     "rules",
     "instructions",
-    "subagents",
     "ignores",
     "plugins",
     "external",

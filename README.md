@@ -41,7 +41,7 @@ node src/cli.mjs build --target <target|all> [--dry-run]
 node src/cli.mjs install --target <target|all> --scope <user|project> [--category <list>] [--service <list>] [--dry-run]
 ```
 
-`install` accepts comma-separated or repeated `--target` (or `--runtime`), `--category`, and `--service` flags. Do not mix output selectors (`commands`, `skills`, `rules`, `instructions`, `subagents`, `ignores`, `plugins`, `external`, `mcps`) with asset categories (`development`, `cybersecurity`, `private`) in one command.
+`install` accepts comma-separated or repeated `--target` (or `--runtime`), `--category`, and `--service` flags. Do not mix output selectors (`commands`, `skills`, `rules`, `instructions`, `ignores`, `plugins`, `external`, `mcps`) with asset categories (`development`, `cybersecurity`, `private`) in one command.
 
 | Selector | Installs | Behavior |
 |---|---|---|
