@@ -18,7 +18,7 @@ import {
   hasLocalPentestInitCommand,
   hasLocalPentestReportCommand,
   hasLocalPentestVulnCtfSkill,
-  ownTempRoot, root, run, status,
+  ownTempRoot, root, run, status, withUmask,
 } from "../lib/helpers.mjs";
 
 const buildAll = run(["build", "--target", "all"]);
@@ -167,6 +167,14 @@ for (const target of [
     const pentestReportProfiles = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-report${path.sep}references${path.sep}report-profiles.md`));
     assert.ok(pentestReport, `${target}: private pentest-report command missing`);
     assert.ok(pentestReportProfiles, `${target}: private pentest-report companion missing`);
+    const report = readFileSync(pentestReport, "utf8");
+    const profiles = readFileSync(pentestReportProfiles, "utf8");
+    assert.match(report, /exactly one self-contained file/i);
+    assert.match(report, /no internal links/i);
+    assert.match(report, /in the section that relies on them/i);
+    assert.match(report, /nested references/i);
+    assert.match(profiles, /^## Appendix — Supporting material$/m);
+    assert.doesNotMatch(report + profiles, /peer#\d+\/|reference external artifact paths|full capture at/i);
   }
   for (const servedSkill of [
     "workflow-boss",
@@ -553,7 +561,7 @@ if (process.platform !== "win32" && existsSync(externalScriptRoot)) {
   assert.equal(declared("SKILL.md"), 0o644, "a non-executable external file declares 0644");
 
   const installDest = ownTempRoot("external-mode")("dest");
-  const installed = status(["install", "--target", "antigravity-cli", "--dest", installDest, "--scope", "user", "--category", "external"]);
+  const installed = withUmask(0o022, () => status(["install", "--target", "antigravity-cli", "--dest", installDest, "--scope", "user", "--category", "external"]));
   assert.equal(installed.status, 0, `${installed.stdout}${installed.stderr}`);
   const installedSkill = files(installDest).find((file) => file.endsWith(path.join(skillTail, "bin", "archify.mjs")));
   assert.ok(installedSkill, "the external skill installs under --dest");

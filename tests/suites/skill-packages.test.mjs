@@ -11,7 +11,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { root } from "../lib/helpers.mjs";
+import { root, withUmask } from "../lib/helpers.mjs";
 
 // Copy the working tree's tracked sources (not HEAD — the point is to exercise the current code),
 // minus the external submodules, which are large and read-only here and so are linked instead.
@@ -98,7 +98,7 @@ try {
     writeFileSync(script, "#!/bin/sh\necho companion-ran\n");
     chmodSync(script, 0o755);
 
-    install("codex");
+    withUmask(0o022, () => install("codex"));
     const installed = path.join(installedSkillDir("codex"), "references", "probe.sh");
     assert.equal(spawnSync(installed, { encoding: "utf8" }).stdout.trim(), "companion-ran", "an executable companion runs from where install put it");
 

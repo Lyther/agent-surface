@@ -64,6 +64,16 @@ export const clineUserMcpRoutes = [
 // JSON lists every packaged file; both outgrow Node's 1 MiB default capture.
 export const MAX_CAPTURE_BYTES = 64 * 1024 * 1024;
 
+// Exact creation-mode assertions need a known mask, independent of the caller's shell.
+export function withUmask(mask, runSync) {
+  const previous = process.umask(mask);
+  try {
+    return runSync();
+  } finally {
+    process.umask(previous);
+  }
+}
+
 export function run(args, options = {}) {
   return execFileSync(process.execPath, [cli, ...args], {
     cwd: root,

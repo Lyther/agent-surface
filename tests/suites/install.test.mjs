@@ -29,6 +29,7 @@ import {
   root,
   run, status,
   writeFirstPartyLaunchers,
+  withUmask,
   useDisposableHome,
 } from "../lib/helpers.mjs";
 
@@ -1083,7 +1084,7 @@ if (process.platform !== "win32") {
       const dest = ownTmp(`mode-drift-${target}`);
       rmSync(dest, { recursive: true, force: true });
       const args = ["install", "--target", target, "--scope", scope, "--dest", dest];
-      run(args);
+      withUmask(0o022, () => run(args));
       const installed = path.join(dest, relative);
       assert.equal(statSync(installed).mode & 0o777, 0o755, `${target} installs the companion executable`);
       // 0644 loses every execute bit; 0655 loses only the owner's, which still reads as executable to
