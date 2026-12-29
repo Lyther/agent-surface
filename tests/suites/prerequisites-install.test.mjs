@@ -206,8 +206,10 @@ writeShims({ binDir: path.join(os.homedir(), ".local", "bin"), nodeBin: process.
     // A launcher that names another folder, such as the one this checkout was moved from, may start nothing
     // or a build that doesn't know the hooks this install writes.
     const bridge = path.join(home, ".local", "bin", shimFileName("synapse-bridge"));
-    writeFileSync(bridge, readFileSync(bridge, "utf8").replaceAll(checkout.root, `${checkout.root}-before`));
-    assert.deepEqual(builds(install(...args)), ["synapse"], "the servers come from the checkout that installs");
+    for (const other of [`${checkout.root}-before`, `/before${checkout.root}`]) {
+      writeFileSync(bridge, readFileSync(bridge, "utf8").replaceAll(checkout.root, other));
+      assert.deepEqual(builds(install(...args)), ["synapse"], `the servers come from the checkout that installs, not from ${other}`);
+    }
 
     // Nothing is looked up or built for a host without MCP servers, or a selection without them.
     const none = machine("no-servers", checkout.status);
