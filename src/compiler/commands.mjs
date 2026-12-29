@@ -178,7 +178,6 @@ export function commandPhaseFromName(name) {
     qa: "review",
     ship: "ship",
     verify: "verify",
-    workflow: "arbitrate",
   };
   return map[prefix] ?? "misc";
 }

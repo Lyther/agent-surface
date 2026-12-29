@@ -32,7 +32,7 @@ export const CATEGORIES = new Set([
   "collecting", "deploying", "implementing", "performing", "hunting", "exploiting",
   "reverse", "hardening", "investigating", "monitoring", "responding", "scanning",
   "testing", "writing", "creating", "designing", "managing", "reviewing",
-  "arch", "boot", "ctf", "dev", "lint", "ops", "qa", "ship", "verify", "workflow",
+  "arch", "boot", "ctf", "dev", "lint", "ops", "qa", "ship", "verify",
 ]);
 export const CATEGORY_ALIASES: ReadonlyMap<string, string> = new Map([["re", "reverse"], ["solve", "ctf"]]);
 

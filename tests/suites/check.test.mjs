@@ -594,7 +594,7 @@ for (const name of ["dev-feature", "dev-fix", "dev-refactor", "dev-spec", "lint-
 }
 for (const retiredOrDemoted of [
   "ops-flow", "ops-ask", "dev-chore", "dev-plan", "dev-pr-iterate", "ops-docs",
-  "arch-contract", "workflow-boss", "workflow-orchestrator", "verify-readiness",
+  "arch-contract", "verify-readiness",
   "ops-pentest-report", "ship-deploy", "qa-sec", "verify-spec",
 ]) {
   assert.equal(skillRegistry.skills.find((skill) => skill.name === retiredOrDemoted), undefined, `${retiredOrDemoted} is not in canonical skills/`);

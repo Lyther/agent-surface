@@ -47,7 +47,6 @@ export async function readFileIfExists(file) {
 const DEFAULT_VALUE_OPTIONS = [
   "--phase", "--target", "--runtime", "--category", "--categories", "--service",
   "--scope", "--dest", "--agent", "--credentials-file",
-  "--run", "--role", "--artifact", "--state",
 ];
 
 // Tokenize raw argv into ordered flag/value and positional tokens.
@@ -120,10 +119,6 @@ export function splitArgValues(args, ...names) {
   }));
 }
 
-export function requiredArgValue(args, name) {
-  return argValue(args, name) ?? fail(`missing required ${name}`);
-}
-
 export function uniqueStrings(values) {
   return [...new Set(values)].sort();
 }
@@ -143,8 +138,4 @@ export function canonicalJson(value) {
     return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
   }
   return JSON.stringify(value);
-}
-
-export function safeFilename(value) {
-  return value.replace(/[^A-Za-z0-9_.-]/g, "_");
 }

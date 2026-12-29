@@ -136,5 +136,5 @@ test("buildServerInstructions puts first-party specialists first and dynamically
 
   const externalOnly = buildServerInstructions(["docker-skills"]).split("\n")[0]!;
   assert.match(externalOnly, /\bdocker\b/);
-  assert.doesNotMatch(externalOnly, /\bworkflow\b/);
+  assert.doesNotMatch(externalOnly, /\bship\b/);
 });

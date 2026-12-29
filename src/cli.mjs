@@ -11,7 +11,6 @@ import { readSkills } from "./compiler/skills.mjs";
 import { checkIgnores, checkSubagents } from "./compiler/source-primitives.mjs";
 import { commandRelativeOutput, skillRelativeOutput, targets } from "./compiler/targets.mjs";
 import { argValue, fail, hasSwitch, helpRequested, rejectUnknownArgs } from "./compiler/util.mjs";
-import { workflow } from "./compiler/workflow.mjs";
 
 // Declared subcommands and flags for strict CLI argument validation.
 const COMMAND_FLAGS = {
@@ -31,11 +30,6 @@ const COMMAND_FLAGS = {
     lists: ["--target", "--runtime", "--category", "--categories", "--service"],
     switches: ["--allow-scope-root", "--dry-run", "--no-mcps", "-y"],
   },
-  workflow: {},
-  "workflow init": { values: ["--run"] },
-  "workflow doctor": { values: ["--run"] },
-  "workflow apply": { values: ["--role", "--run", "--artifact"] },
-  "workflow close": { values: ["--run", "--state"] },
 };
 
 async function main() {
@@ -53,8 +47,7 @@ async function main() {
       printHelp();
       return;
     }
-    // An unknown workflow subcommand fails below with its own message.
-    if (!(key === "workflow" && args.length > 0)) rejectUnknownArgs(key, given, COMMAND_FLAGS[key]);
+    rejectUnknownArgs(key, given, COMMAND_FLAGS[key]);
   }
 
   if (command === "inventory") {
@@ -101,11 +94,6 @@ async function main() {
     return;
   }
 
-  if (command === "workflow") {
-    await workflow(args);
-    return;
-  }
-
   fail(`unknown command: ${command}`);
 }
 
@@ -125,10 +113,6 @@ Usage:
   agent-surface check subagents
   agent-surface build --target <target|all> [--dry-run]
   agent-surface install --target <target>[,<target>...] [--runtime <runtime>[,<runtime>...]] [--category <category>[,<category>...]] [--categories <category>[,<category>...]] [--service <id>[,<id>...]] [--scope project|user] [--dest <path>] [--agent <name>] [--credentials-file <path>] [--allow-scope-root] [--dry-run] [--no-mcps] [-y]
-  agent-surface workflow init --run <run_id>
-  agent-surface workflow doctor --run <run_id>
-  agent-surface workflow apply --role <role> --run <run_id> --artifact <path>
-  agent-surface workflow close --run <run_id> --state closed|quarantined|aborted
 `);
 }
 

@@ -157,6 +157,7 @@ Notable changes to agent-surface and its first-party MCP services. Format: [Keep
 
 ### Removed
 
+- **Formal workflow** (`src/compiler/workflow.mjs`, `src/schemas/workflow.*`, `mcps/grimoire/skills/workflow-*`) - the `workflow` CLI command, its ledger schemas, the nine role playbooks and the "Formal workflow" line in `rules/task.md` are gone, along with the `ajv-formats` dependency that only those schemas used. Grimoire keeps `17` first-party specialists. Existing `.agent-surface/workflows/` run folders are left as they are.
 - **Evaluation lab** (`evals/`) - the Python lab, its CI job and its ignore rules are gone. Git history keeps the code and the earlier results stay recorded in this file.
 - **Direct Fenjing and OpenOSINT installation** — Both names remain in the private Grimoire MCP list. The installer no longer selects or provisions either service. CI exercises credential delivery with a local test launcher.
 

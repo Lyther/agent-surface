@@ -136,7 +136,7 @@
         "grimoire"
       ],
       "notes": [
-        "First-party specialist workflows, architecture, verification, language lint baselines, shipping, and formal-ledger role playbooks kept in mcps/grimoire/skills and served on demand via Grimoire."
+        "First-party specialist workflows, architecture, verification, language lint baselines, and shipping kept in mcps/grimoire/skills and served on demand via Grimoire."
       ]
     },
     "sanyuan-skills": {

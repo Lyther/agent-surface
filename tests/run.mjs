@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * agent-surface test runner — focused suites instead of one god file.
- * Order: cheap/static first, then build, then install, then workflow.
+ * Order: cheap/static first, then build, then install.
  */
 import { rmSync } from "node:fs";
 import path from "node:path";
@@ -39,7 +39,6 @@ const suites = [
   "mcp-launch-resolve.test.mjs",
   "install-live.test.mjs",
   "skill-packages.test.mjs",
-  "workflow.test.mjs",
   // Opt-in networked acceptances (AGENT_SURFACE_LIVE_*); they skip by default so the suite stays offline.
   "live-launch.test.mjs",
   "live-provision.test.mjs",

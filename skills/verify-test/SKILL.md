@@ -17,8 +17,6 @@ Expose false-green illusions ("tests green, crashes on first real run"), identif
 
 Missing required external tooling, services, or credentials for a touched imperative boundary keeps that acceptance layer `BLOCKED` or `PARTIALLY_VERIFIED` (recording the verified lower layers and unavailable boundary honestly)—never fake a `PASS` with an in-memory mock. (Pure functional/algorithmic modules with zero external I/O dependencies are NOT `BLOCKED` by absent infra.)
 
-If an active formal workflow run exists (`.agent-surface/workflows/current.json` has a non-null `run_id` whose `run.json` is active), respect `FILESCOPE` (never mutating files outside it) and return verification receipts as `evidence_refs` to the owning implementation worker—`verify-test` never writes `worker.json` or runs `agent-surface workflow apply`.
-
 ## Procedure
 
 ### 1. Clean-Room Layered & Seam-Parity Run

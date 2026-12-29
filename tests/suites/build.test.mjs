@@ -177,8 +177,6 @@ for (const target of [
     assert.doesNotMatch(report + profiles, /peer#\d+\/|reference external artifact paths|full capture at/i);
   }
   for (const servedSkill of [
-    "workflow-boss",
-    "workflow-orchestrator",
     "dev-converge",
     "dev-pr-iterate",
     "ops-db-migrate",

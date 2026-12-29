@@ -2,7 +2,6 @@
 // don't repeat encoding/cwd/error handling.
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import path from "node:path";
 import { root } from "./registry.mjs";
 
 export function gitSubmoduleStatusMap() {
@@ -25,12 +24,6 @@ export function gitStagedGitlinkMap() {
     if (match) map.set(match[2], match[1]);
   }
   return map;
-}
-
-export function gitValue(args) {
-  const result = spawnSync("git", args, { encoding: "utf8" });
-  if (result.status !== 0) return null;
-  return result.stdout.trim() || null;
 }
 
 let cachedRepoRootMatch;

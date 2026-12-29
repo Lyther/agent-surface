@@ -18,7 +18,7 @@ Agents frequently pad test suites with brittle, zero-signal checks that inflate 
 
 ## 2. Safe Pre-Fix & Fault-Discrimination Protocol (Zero Live-Tree Mutation)
 
-To stay 100% compatible with `dev-fix` (uncommitted working trees), `dev-spec` (sealed `F2P`/`P2P` tracks), and `workflow-worker` (`FILESCOPE` locks):
+To stay 100% compatible with `dev-fix` (uncommitted working trees) and `dev-spec` (sealed `F2P`/`P2P` tracks):
 
 ### A. Verifying Pre-Fix `RED` -> Post-Fix `GREEN` (`dev-fix` Compatibility)
 

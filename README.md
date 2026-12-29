@@ -26,7 +26,7 @@ Startup context stays small by splitting instructions across four layers:
 | 1 | `rules/*.md` | 8 always-on plain-Markdown rules (`code`, `core`, `git`, `hitl`, `repository`, `task`, `test`, `tool`) | Bundled or per-rule files on every rule-capable host |
 | 2 | `skills/*/SKILL.md` | 8 public `development` skills (`dev-feature`, `dev-fix`, `dev-refactor`, `dev-spec`, `lint-kernel`, `qa-review`, `qa-trace`, `verify-test`) plus 3 optional gitignored `private` overlays (`ops-server`, `ops-swarm`, `pentest-vuln-ctf`) | Auto-invocable Agent Skills (baseline installs emit none) |
 | 3 | `commands/` | 13 public explicit-only manual workflows (`ops-docs` in baseline; 12 `arch-*`, `boot-*`, `ops-*`, `ship-*` workflows in `development`) plus 2 optional gitignored `private` overlays (`pentest-init`, `pentest-report`) | Explicit-only Agent Skills on all 23 command-capable hosts |
-| 4 | `mcps/grimoire/` + `external/` | Grimoire MCP indexing 26 first-party specialist skills plus 13 external `source-pack` submodules | Retrieved on demand via `grimoire_search` and `grimoire_get` |
+| 4 | `mcps/grimoire/` + `external/` | Grimoire MCP indexing 17 first-party specialist skills plus 13 external `source-pack` submodules | Retrieved on demand via `grimoire_search` and `grimoire_get` |
 
 `--category development` also ships 6 subagent roles (`explorer`, `researcher`, `reviewer`, `specifier`, `verifier`, `worker`) to all 18 subagent-capable hosts (Droid receives 4 and keeps its built-in `explorer` and `worker`).
 
@@ -39,7 +39,6 @@ node src/cli.mjs skills --json [--phase <phase>]
 node src/cli.mjs commands --json [--phase <phase>]
 node src/cli.mjs build --target <target|all> [--dry-run]
 node src/cli.mjs install --target <target|all> --scope <user|project> [--category <list>] [--service <list>] [--dry-run]
-node src/cli.mjs workflow init|doctor|apply|close --run <run_id> [...]
 ```
 
 `install` accepts comma-separated or repeated `--target` (or `--runtime`), `--category`, and `--service` flags. Do not mix output selectors (`commands`, `skills`, `rules`, `instructions`, `subagents`, `ignores`, `plugins`, `external`, `mcps`) with asset categories (`development`, `cybersecurity`, `private`) in one command.

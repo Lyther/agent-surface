@@ -33,7 +33,7 @@ test("deriveCategory maps the leading token; unknown -> other; always derived", 
   assert.deepEqual(deriveCategory("detecting-cobalt-strike-beacons"), { category: "detecting", categorySource: "derived" });
   assert.deepEqual(deriveCategory("reverse-engineering-malware"), { category: "reverse", categorySource: "derived" });
   assert.deepEqual(deriveCategory("re-ghidra"), { category: "reverse", categorySource: "derived" });
-  assert.deepEqual(deriveCategory("workflow-boss"), { category: "workflow", categorySource: "derived" });
+  assert.deepEqual(deriveCategory("ship-cicd"), { category: "ship", categorySource: "derived" });
   assert.deepEqual(deriveCategory("solve-challenge"), { category: "ctf", categorySource: "derived" });
   assert.deepEqual(deriveCategory("zzz-unmapped-thing"), { category: "other", categorySource: "derived" });
 });

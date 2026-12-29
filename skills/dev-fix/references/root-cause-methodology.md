@@ -29,7 +29,7 @@ Never guess and edit production code "to see if it helps":
 | Hardcoding `if input == "<bug_report_literal>"` special branch | Classic patch overfitting; any sibling value in the same equivalence class still fails | Fix the general parsing, state-machine, or boundary condition governing the entire equivalence class |
 | Adding `sleep(100ms)` or inflating timeouts to fix flaky/out-of-order failures | Masks deterministic ordering, readiness, or lock/channel synchronization bugs | Synchronize on explicit readiness signals, barriers, atomic state, or deterministic lock ordering |
 | Silently clamping/mutating corrupt fields inside a downstream reader while leaving the broken writer intact | Leaves corrupt state generation alive for other readers and future writes | Fix the earliest controllable write/parse boundary, and add explicit migration or compatibility recovery when already-persisted legacy data or unmodifiable external inputs exist |
-| Patching a downstream consumer solely because the broken producer is outside `FILESCOPE` | Pollutes architecture with permanent defensive debt | Escalate via `workflow-worker` (when wired) / `rules/hitl.md` with proof to include the true producer in `FILESCOPE` |
+| Patching a downstream consumer solely because the broken producer is outside the assigned scope | Pollutes architecture with permanent defensive debt | Escalate per `rules/hitl.md`, with proof, to bring the true producer into scope |
 
 ## 4. Read-Only Tracer Subagent Briefs (`Tier M/L`)
 

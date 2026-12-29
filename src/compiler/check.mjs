@@ -1,8 +1,7 @@
 // The validation layer behind the `check` command: registry/schema/producer coherence,
-// source-kind + capability drift, external pins, served_by invariants, workflow fixtures,
-// and generated-output well-formedness. Imports the data (targets/commands/rules/registry)
-// it validates; the CLI dispatch calls check/checkGenerated/checkRules/checkCommands from here.
-import addFormats from "ajv-formats";
+// source-kind + capability drift, external pins, served_by invariants, and generated-output
+// well-formedness. Imports the data (targets/commands/rules/registry) it validates; the CLI
+// dispatch calls check/checkGenerated/checkRules/checkCommands from here.
 import Ajv2020 from "ajv/dist/2020.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -11,7 +10,7 @@ import { localCommandOverlays, readCommands } from "./commands.mjs";
 import { files } from "./fs-tree.mjs";
 import { STORED_NOTICES } from "./notices.mjs";
 import { gitStagedGitlinkMap, gitSubmoduleStatusMap } from "./proc.mjs";
-import { readAssetCategories, readOptionalServices, readSourceKinds, relative, root } from "./registry.mjs";
+import { readAssetCategories, readOptionalServices, readSourceKinds, root } from "./registry.mjs";
 import { vsCodeUserRoot, zedInstructionPath } from "./roots.mjs";
 import { localSkillOverlays, readPackSkills, readSkills } from "./skills.mjs";
 import { ignoreValidationErrors, readRules, readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
@@ -21,9 +20,9 @@ import { argValue, exists, fail, isSafeTargetName, readFileIfExists } from "./ut
 export const commandMetadataFields = new Set(["name", "aliases", "phase", "description"]);
 export const skillMetadataFields = new Set(["name", "description", "license", "compatibility", "metadata", "allowed-tools"]);
 
-export const commandPrefixes = new Set(["arch", "boot", "dev", "lint", "ops", "qa", "ship", "verify", "workflow"]);
+export const commandPrefixes = new Set(["arch", "boot", "dev", "lint", "ops", "qa", "ship", "verify"]);
 
-export const commandPhases = new Set(["observe", "decide", "build", "verify", "review", "arbitrate", "ship", "improve", "bootstrap", "misc"]);
+export const commandPhases = new Set(["observe", "decide", "build", "verify", "review", "ship", "improve", "bootstrap", "misc"]);
 
 export { localCommandOverlays, localSkillOverlays };
 
@@ -34,18 +33,6 @@ export function isLocalCommandOverlayName(id) {
 export function isLocalSkillOverlayName(id) {
   return localSkillOverlays.has(`skills/${id}/SKILL.md`);
 }
-
-export const workflowSchemaFiles = [
-  "workflow.run.schema.json",
-  "workflow.boss.schema.json",
-  "workflow.worker.schema.json",
-  "workflow.reviewer.schema.json",
-  "workflow.judger.schema.json",
-  "workflow.rescue.schema.json",
-  "workflow.event.schema.json",
-  "workflow.current.schema.json",
-  "workflow.monitor.schema.json",
-];
 
 export const outOfScopeTargets = new Set([
   "antigravity",
@@ -78,57 +65,6 @@ export const registrySchemaFiles = [
   { schema: "asset-category.schema.json", file: "src/registry/cybersecurity-assets.json" },
   { schema: "asset-category.schema.json", file: "src/registry/private-secret.json" },
 ];
-
-export const workflowFixtureFiles = [
-  { schema: "workflow.run.schema.json", file: "tests/fixtures/workflow/run.json" },
-  { schema: "workflow.boss.schema.json", file: "tests/fixtures/workflow/boss-chore.json" },
-  { schema: "workflow.boss.schema.json", file: "tests/fixtures/workflow/boss-rich.json" },
-  { schema: "workflow.reviewer.schema.json", file: "tests/fixtures/workflow/reviewer-rich.json" },
-  { schema: "workflow.judger.schema.json", file: "tests/fixtures/workflow/judger-rich.json" },
-  { schema: "workflow.rescue.schema.json", file: "tests/fixtures/workflow/rescue-rich.json" },
-  { schema: "workflow.worker.schema.json", file: "tests/fixtures/workflow/worker-chore.json" },
-  { schema: "workflow.worker.schema.json", file: "tests/fixtures/workflow/worker-blocked.json" },
-  { schema: "workflow.worker.schema.json", file: "tests/fixtures/workflow/worker-blocked-legacy.json" },
-  { schema: "workflow.worker.schema.json", file: "tests/fixtures/workflow/worker-refactor.json" },
-  { schema: "workflow.reviewer.schema.json", file: "tests/fixtures/workflow/reviewer-refactor.json" },
-  { schema: "workflow.judger.schema.json", file: "tests/fixtures/workflow/judger-close.json" },
-  { schema: "workflow.rescue.schema.json", file: "tests/fixtures/workflow/rescue-refactor.json" },
-  { schema: "workflow.event.schema.json", file: "tests/fixtures/workflow/event.json" },
-  { schema: "workflow.current.schema.json", file: "tests/fixtures/workflow/current.json" },
-  { schema: "workflow.monitor.schema.json", file: "tests/fixtures/workflow/monitor.json" },
-];
-
-export const workflowRuntimeNames = new Set([
-  "antigravity-cli",
-  "antigravity-desktop",
-  "claude-code",
-  "cline",
-  "codex",
-  "codex-exec",
-  "cursor-agent",
-  "kilo-cli",
-  "kilo-ide",
-  "kimi-code",
-  "opencode",
-  "trae",
-  "vscode",
-  "goose",
-  "grok-build",
-  "kiro",
-  "qoder",
-  "qwen-code",
-  "pi",
-  "pool",
-  "zed",
-  "current-session",
-  "deepagents",
-  "droid",
-  "copilot",
-  "ollama-api",
-  "ollama-cli",
-  "ollama-cloud",
-  "unspecified",
-]);
 
 export async function check() {
   const errors = [];
@@ -190,7 +126,6 @@ export async function check() {
 
   checkSourceKinds(sourceKindsConfig, artifactsConfig, errors);
 
-  await checkWorkflowSchemas(errors);
   await checkRegistrySchemas(errors);
   await checkAssetCategories(commands, skills, errors);
   checkStoredNotices(errors);
@@ -258,35 +193,6 @@ async function checkAssetCategories(commands, skills, errors) {
           errors.push(`${categoryName} asset category references unknown ${kind.slice(0, -1)}: ${id}`);
         }
       }
-    }
-  }
-}
-
-export function checkBossArtifactCoherence(data, source, errors) {
-  if (!data || !Array.isArray(data.tasks)) return;
-
-  for (const task of data.tasks) {
-    const taskId = typeof task.task_id === "string" ? task.task_id : "<unknown>";
-    const prefix = `${source}: task ${taskId}`;
-
-    if (task.isolation === "serial_required" && typeof task.parallel_group === "string") {
-      errors.push(`${prefix}: serial_required tasks must not set parallel_group`);
-    }
-    if (task.isolation === "serial_required" && task.subagent_suitable === true) {
-      errors.push(`${prefix}: serial_required tasks must not set subagent_suitable=true`);
-    }
-    if (typeof task.parallel_group === "string" && task.subagent_suitable === true) {
-      errors.push(`${prefix}: parallel_group and subagent_suitable=true are mutually exclusive fan-out modes`);
-    }
-
-    const runtime = task.suggested_runtime;
-    if (typeof runtime === "string" && !workflowRuntimeNames.has(runtime)) {
-      errors.push(`${prefix}: suggested_runtime is not in the workflow runtime taxonomy: ${runtime}`);
-    }
-
-    if (task.subagent_suitable !== true) continue;
-    if (typeof runtime !== "string" || runtime === "unspecified") {
-      errors.push(`${prefix}: subagent_suitable=true requires a concrete suggested_runtime`);
     }
   }
 }
@@ -545,7 +451,7 @@ export async function checkRegistrySchemas(errors) {
       continue;
     }
 
-    const ajv = createAjv();
+    const ajv = new Ajv2020({ allErrors: true, strict: false });
     const validate = ajv.compile(schema);
     if (!validate(data)) {
       errors.push(`${fixture.file}: ${formatAjvErrors(validate.errors)}`);
@@ -692,100 +598,10 @@ export function checkStoredNotices(errors, noticeMap = STORED_NOTICES) {
   }
 }
 
-export async function checkWorkflowFixtures(ajv, schemas, errors) {
-  for (const fixture of workflowFixtureFiles) {
-    const schema = schemas.get(fixture.schema);
-    const file = path.join(root, fixture.file);
-
-    if (!schema) continue;
-    if (!(await exists(file))) {
-      errors.push(`workflow fixture missing: ${fixture.file}`);
-      continue;
-    }
-
-    let data;
-    try {
-      data = JSON.parse(await readFile(file, "utf8"));
-    } catch (error) {
-      errors.push(`workflow fixture is not valid JSON: ${fixture.file}: ${error.message}`);
-      continue;
-    }
-
-    const validate = ajv.getSchema(fixture.schema) ?? ajv.compile(schema);
-    if (!validate(data)) {
-      errors.push(`${fixture.file}: ${formatAjvErrors(validate.errors)}`);
-    }
-    if (fixture.schema === "workflow.boss.schema.json") {
-      checkBossArtifactCoherence(data, fixture.file, errors);
-    }
-  }
-}
-
-export async function checkWorkflowSchemas(errors) {
-  const schemas = new Map();
-  const ajv = createAjv();
-
-  for (const name of workflowSchemaFiles) {
-    const file = path.join(root, "src", "schemas", name);
-    if (!(await exists(file))) {
-      errors.push(`workflow schema missing: src/schemas/${name}`);
-      continue;
-    }
-
-    let schema;
-    try {
-      schema = JSON.parse(await readFile(file, "utf8"));
-    } catch (error) {
-      errors.push(`workflow schema is not valid JSON: src/schemas/${name}: ${error.message}`);
-      continue;
-    }
-
-    if (schema.$schema !== "https://json-schema.org/draft/2020-12/schema") {
-      errors.push(`workflow schema missing draft 2020-12 marker: src/schemas/${name}`);
-    }
-    if (schema.type !== "object") {
-      errors.push(`workflow schema must describe an object: src/schemas/${name}`);
-    }
-
-    schemas.set(name, schema);
-    try {
-      ajv.addSchema(schema, name);
-    } catch (error) {
-      errors.push(`workflow schema failed to compile: src/schemas/${name}: ${error.message}`);
-    }
-  }
-
-  await checkWorkflowFixtures(ajv, schemas, errors);
-}
-
-export function createAjv() {
-  const ajv = new Ajv2020({ allErrors: true, strict: false });
-  addFormats(ajv);
-  return ajv;
-}
-
 export function formatAjvErrors(errors) {
   return (errors ?? [])
     .map((error) => `${error.instancePath || "/"} ${error.message}`)
     .join("; ");
-}
-
-// Read a workflow artifact and validate it against its ajv schema, collecting
-// (never throwing) parse/schema failures into `errors`. Shared by the check
-// validators and the workflow doctor/apply paths.
-export async function readWorkflowJson(file, validate, errors) {
-  let data;
-  try {
-    data = JSON.parse(await readFile(file, "utf8"));
-  } catch (error) {
-    errors.push(`${path.relative(process.cwd(), file)}: invalid JSON: ${error.message}`);
-    return null;
-  }
-
-  if (validate && !validate(data)) {
-    errors.push(`${path.relative(process.cwd(), file)}: ${formatAjvErrors(validate.errors)}`);
-  }
-  return data;
 }
 
 // Verify every companion referenced by a generated skill is emitted and matches its source byte-for-byte.
@@ -1115,11 +931,6 @@ export function validateGeneratedTarget(target, outputs) {
   return errors;
 }
 
-export async function validateWorkflowJson(file, validate, errors) {
-  if (!(await exists(file))) return;
-  await readWorkflowJson(file, validate, errors);
-}
-
 export function outputSourceKindError(output, sourceKindsConfig) {
   if (!output.sourceKind) return `output ${output.relativeOutput} has no source kind`;
   if (!sourceKindPolicy(sourceKindsConfig, output.sourceKind)) {
@@ -1193,7 +1004,7 @@ export function collectRuleReferenceFindings(rule, commandNames, errors, warning
     ["duplicate crate absolutism", /No duplicate crate versions/],
     ["errgroup absolutism", /Always Use errgroup/],
   ];
-  const commandRefPattern = /`((?:arch|boot|dev|lint|ops|qa|ship|verify|workflow)-[a-z0-9-]+)`/g;
+  const commandRefPattern = /`((?:arch|boot|dev|lint|ops|qa|ship|verify)-[a-z0-9-]+)`/g;
 
   for (const [label, pattern] of fatalPatterns) {
     if (pattern.test(rule.text)) errors.push(`${rule.file}: ${label}`);

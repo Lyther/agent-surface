@@ -1,4 +1,3 @@
-import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -275,7 +274,6 @@ async function readSubagentSchemaValidator() {
   if (subagentSchemaValidator) return subagentSchemaValidator;
   const schema = JSON.parse(await readFile(path.join(root, "src", "schemas", "subagent.schema.json"), "utf8"));
   const ajv = new Ajv2020({ allErrors: true, strict: false });
-  addFormats(ajv);
   subagentSchemaValidator = ajv.compile(schema);
   return subagentSchemaValidator;
 }

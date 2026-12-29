@@ -221,8 +221,6 @@ function planLacks(plan, patterns, label) {
   // The first argument not read is the one reported, so a mistyped subcommand is named before the
   // options that belong to the real one.
   assert.match(status(["check", "generted", "--target", "codex"]).stderr, /^ERROR: unexpected argument for check: generted$/m);
-  assert.match(status(["workflow", "doctor", "stray", "--run", "r1"]).stderr, /unexpected argument for workflow doctor: stray$/m);
-  assert.match(status(["workflow", "doctr", "--run", "r1"]).stderr, /workflow requires init, doctor, apply, or close/);
   assert.match(status(["bogus", "--flag"]).stderr, /unknown command: bogus/);
   assert.match(run(["install", "--help"]), /^Usage:$/m);
   // A value that looks like an option, `--help` included, is still a value.
@@ -314,7 +312,6 @@ planHas(qwenCodePlan, [
   /\.qwen\/settings\.json MCP \+= grimoire, synapse/,
 ], "qwen-code");
 planLacks(qwenCodePlan, [
-  /skills\/workflow-boss\//,
   /commands\/ops-nuke/,
   /subagents\/explorer/,
   /skills\/archify\//,
@@ -350,7 +347,6 @@ planLacks(qwenCodeDevelopmentPlan, [
   /ops-docs/,
   /dev-pr-iterate/,
   /verify-readiness/,
-  /workflow-orchestrator/,
   /ops-pentest-report/,
   /pentest-init/,
   /pentest-report/,
