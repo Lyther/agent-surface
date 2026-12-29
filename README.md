@@ -28,7 +28,7 @@ Startup context stays small by splitting instructions across four layers:
 | 3 | `commands/` | 13 public explicit-only manual workflows (`ops-docs` in baseline; 12 `arch-*`, `boot-*`, `ops-*`, `ship-*` workflows in `development`) plus 2 optional gitignored `private` overlays (`pentest-init`, `pentest-report`) | Explicit-only Agent Skills on all 23 command-capable hosts |
 | 4 | `mcps/grimoire/` + `external/` | Grimoire MCP indexing 16 first-party specialist skills plus 13 external `source-pack` submodules | Retrieved on demand via `grimoire_search` and `grimoire_get` |
 
-`--category development` also ships 6 subagent roles (`explorer`, `researcher`, `reviewer`, `specifier`, `verifier`, `worker`) to all 18 subagent-capable hosts (Droid receives 4 and keeps its built-in `explorer` and `worker`).
+`--category development` also ships 5 subagent roles (`explorer`, `researcher`, `reviewer`, `specifier`, `worker`) to all 18 subagent-capable hosts (Droid receives 3 and keeps its built-in `explorer` and `worker`).
 
 ## CLI and categories
 
@@ -47,7 +47,7 @@ node src/cli.mjs install --target <target|all> --scope <user|project> [--categor
 |---|---|---|
 | *(omitted)* | General baseline: rules, `ops-docs`, project ignores, Synapse and Grimoire MCP wiring | Prunes previously managed opt-in files and config entries |
 | `--category external` | Native `skill-pack`s (`archify`, `sanyuan-skills` minus `code-review-expert`) | Additive over baseline |
-| `--category development` | 8 L2 skills, 12 workflows, 6 subagents (4 on Droid), `no-ai-slop`, `chrome-devtools` MCP | Warns without blocking if optional `ocr` or `playwright-cli` is absent |
+| `--category development` | 8 L2 skills, 12 workflows, 5 subagents (3 on Droid), `no-ai-slop`, `chrome-devtools` MCP | Warns without blocking if optional `ocr` or `playwright-cli` is absent |
 | `--category cybersecurity` | Rules and cleanup of previously managed cybersecurity MCPs | `about-security`, `hack-skills`, and `rev-skills` stay on demand in Grimoire |
 | `--category private` | Local gitignored overlays (`ops-server`, `ops-swarm`, `pentest-vuln-ctf`, `pentest-init`, `pentest-report`) | Explicit opt-in only |
 | `--category everything` | Baseline, `external`, all 3 asset categories, and first-party plus categorized MCPs | Single pass; stands alone and rejects `--service` |

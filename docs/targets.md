@@ -4,28 +4,28 @@ All 24 targets support `build` and `install`. Paths below are user-scope relativ
 
 | Target | Skills & explicit workflows | Rules / instructions | Subagents (`development`) | MCP config / extras |
 |---|---|---|---|---|
-| `antigravity-cli` (home-only) | `~/.gemini/antigravity-cli/plugins/agent-surface/skills/*/SKILL.md` | Plugin `rules/<rule>.md` | 6 plugin `agents/*.md` | Plugin `mcp_config.json` |
-| `claude-code` | `.claude/skills/*/SKILL.md` | `.claude/agent-surface/rules.md` | 6 `.claude/agents/*.md` | `.claude.json` (project: `.mcp.json`), Synapse hooks + attribution in `.claude/settings.json` |
-| `cline` | `.cline/skills/*/SKILL.md` | `~/Documents/Cline/Rules/agent-surface.md` (project: `.clinerules/`) | 6 `.cline/agents/*.yaml` | `.cline/data/settings/cline_mcp_settings.json` + IDE `globalStorage`, `.clineignore` |
-| `codex` (home-only) | `.agents/skills/*/SKILL.md` + `agents/openai.yaml` | `.codex/AGENTS.md` (project: `AGENTS.md`) | 6 `.codex/agents/*.toml` | `.codex/config.toml`, Synapse hooks in `.codex/hooks.json` |
-| `copilot` | `.copilot/skills/*/SKILL.md` | CLI + VS Code profile instructions | 6 `.copilot/agents/*.agent.md` | `.copilot/mcp-config.json` (project: `.mcp.json`) |
-| `cursor` (home-only) | `.cursor/skills/*/SKILL.md` | 8 `.cursor/rules/agent-surface-*.mdc` | 6 `.cursor/agents/*.md` | `.cursor/mcp.json`, `.cursorignore` |
-| `deepagents` | `.deepagents/agent/skills/*/SKILL.md` | `.deepagents/agent/AGENTS.md` | 6 `.deepagents/agent/agents/*/AGENTS.md` | `.deepagents/.mcp.json` |
-| `droid` | `.agents/skills/*/SKILL.md` | `.factory/AGENTS.md` | 4 `.factory/droids/*.md` | `.factory/mcp.json`, Synapse hooks in `.factory/hooks.json` |
+| `antigravity-cli` (home-only) | `~/.gemini/antigravity-cli/plugins/agent-surface/skills/*/SKILL.md` | Plugin `rules/<rule>.md` | 5 plugin `agents/*.md` | Plugin `mcp_config.json` |
+| `claude-code` | `.claude/skills/*/SKILL.md` | `.claude/agent-surface/rules.md` | 5 `.claude/agents/*.md` | `.claude.json` (project: `.mcp.json`), Synapse hooks + attribution in `.claude/settings.json` |
+| `cline` | `.cline/skills/*/SKILL.md` | `~/Documents/Cline/Rules/agent-surface.md` (project: `.clinerules/`) | 5 `.cline/agents/*.yaml` | `.cline/data/settings/cline_mcp_settings.json` + IDE `globalStorage`, `.clineignore` |
+| `codex` (home-only) | `.agents/skills/*/SKILL.md` + `agents/openai.yaml` | `.codex/AGENTS.md` (project: `AGENTS.md`) | 5 `.codex/agents/*.toml` | `.codex/config.toml`, Synapse hooks in `.codex/hooks.json` |
+| `copilot` | `.copilot/skills/*/SKILL.md` | CLI + VS Code profile instructions | 5 `.copilot/agents/*.agent.md` | `.copilot/mcp-config.json` (project: `.mcp.json`) |
+| `cursor` (home-only) | `.cursor/skills/*/SKILL.md` | 8 `.cursor/rules/agent-surface-*.mdc` | 5 `.cursor/agents/*.md` | `.cursor/mcp.json`, `.cursorignore` |
+| `deepagents` | `.deepagents/agent/skills/*/SKILL.md` | `.deepagents/agent/AGENTS.md` | 5 `.deepagents/agent/agents/*/AGENTS.md` | `.deepagents/.mcp.json` |
+| `droid` | `.agents/skills/*/SKILL.md` | `.factory/AGENTS.md` | 3 `.factory/droids/*.md` | `.factory/mcp.json`, Synapse hooks in `.factory/hooks.json` |
 | `dsh` | `.dsh/skills/*/SKILL.md` (skills only) | None | None | `--category external` ships `archify` only |
 | `goose` | `.agents/skills/*/SKILL.md` | None | None | `.config/goose/config.yaml` (Win: `AppData/Roaming/Block/goose/config`) |
-| `grok-build` | `.grok/skills/*/SKILL.md` | `.grok/AGENTS.md` (project: `AGENTS.md`) | 6 `.grok/agents/*.md` | `.grok/config.toml` |
-| `kilo` | `.kilo/skills/*/SKILL.md` | 8 `.config/kilo/rules/agent-surface-*.md` | 6 `.config/kilo/agents/*.md` | `.config/kilo/kilo.jsonc`, `.kilocodeignore` |
-| `kimi-code` | `$KIMI_CODE_HOME/skills/*/SKILL.md` (`type: flow` on workflows) | `$KIMI_CODE_HOME/AGENTS.md` (project: `AGENTS.md`) | 6 `$KIMI_CODE_HOME/agents/*.md` | `$KIMI_CODE_HOME/mcp.json` |
-| `kiro` | `.kiro/skills/*/SKILL.md` | 8 `.kiro/steering/agent-surface-*.md` | 6 `.kiro/agents/*.md` | `.kiro/settings/mcp.json` |
-| `opencode` | `.config/opencode/skills/*/SKILL.md` | `.config/opencode/AGENTS.md` | 6 `.config/opencode/agents/*.md` | `.config/opencode/opencode.json` (`share: "disabled"`) |
+| `grok-build` | `.grok/skills/*/SKILL.md` | `.grok/AGENTS.md` (project: `AGENTS.md`) | 5 `.grok/agents/*.md` | `.grok/config.toml` |
+| `kilo` | `.kilo/skills/*/SKILL.md` | 8 `.config/kilo/rules/agent-surface-*.md` | 5 `.config/kilo/agents/*.md` | `.config/kilo/kilo.jsonc`, `.kilocodeignore` |
+| `kimi-code` | `$KIMI_CODE_HOME/skills/*/SKILL.md` (`type: flow` on workflows) | `$KIMI_CODE_HOME/AGENTS.md` (project: `AGENTS.md`) | 5 `$KIMI_CODE_HOME/agents/*.md` | `$KIMI_CODE_HOME/mcp.json` |
+| `kiro` | `.kiro/skills/*/SKILL.md` | 8 `.kiro/steering/agent-surface-*.md` | 5 `.kiro/agents/*.md` | `.kiro/settings/mcp.json` |
+| `opencode` | `.config/opencode/skills/*/SKILL.md` | `.config/opencode/AGENTS.md` | 5 `.config/opencode/agents/*.md` | `.config/opencode/opencode.json` (`share: "disabled"`) |
 | `pi` | `.pi/agent/skills/*/SKILL.md` | `.pi/agent/AGENTS.md` | None | `.pi/agent/mcp.json` |
 | `pool` | `.config/poolside/skills/*/SKILL.md` | `.config/poolside/AGENTS.md` | None | `.config/poolside/settings.yaml` |
-| `qoder` | `.qoder/skills/*/SKILL.md` | `.qoder/AGENTS.md` | 6 `.qoder/agents/*.md` | `.qoder/settings.json` (`skills.loadFromAgentsDirectory: false`) |
-| `qwen-code` | `.qwen/skills/*/SKILL.md` | `.qwen/QWEN.md` (project: `AGENTS.md`) | 6 `.qwen/agents/*.md` | `.qwen/settings.json` |
-| `trae` (home-only) | `.trae/skills/*/SKILL.md` | `.trae/user_rules.md` | 6 `.trae-cn/agents/*.md` | Per-OS `Trae/User/mcp.json` |
-| `trae-cn` (home-only) | `.trae-cn/skills/*/SKILL.md` | 8 `.trae-cn/user_rules/agent-surface-*.md` | 6 `.trae-cn/agents/*.md` | Per-OS `Trae CN/User/mcp.json` |
-| `trae-cli` (home-only) | `.trae/skills/*/SKILL.md` | 8 `.trae/rules/agent-surface-*.md` | 6 `.trae/agents/*.md` | `.trae/traecli.toml` |
+| `qoder` | `.qoder/skills/*/SKILL.md` | `.qoder/AGENTS.md` | 5 `.qoder/agents/*.md` | `.qoder/settings.json` (`skills.loadFromAgentsDirectory: false`) |
+| `qwen-code` | `.qwen/skills/*/SKILL.md` | `.qwen/QWEN.md` (project: `AGENTS.md`) | 5 `.qwen/agents/*.md` | `.qwen/settings.json` |
+| `trae` (home-only) | `.trae/skills/*/SKILL.md` | `.trae/user_rules.md` | 5 `.trae-cn/agents/*.md` | Per-OS `Trae/User/mcp.json` |
+| `trae-cn` (home-only) | `.trae-cn/skills/*/SKILL.md` | 8 `.trae-cn/user_rules/agent-surface-*.md` | 5 `.trae-cn/agents/*.md` | Per-OS `Trae CN/User/mcp.json` |
+| `trae-cli` (home-only) | `.trae/skills/*/SKILL.md` | 8 `.trae/rules/agent-surface-*.md` | 5 `.trae/agents/*.md` | `.trae/traecli.toml` |
 | `vscode` (home-only) | `.agents/skills/*/SKILL.md` | `<Code/User>/prompts/agent-surface.instructions.md` | None | `<Code/User>/mcp.json` |
 | `zed` | `.agents/skills/*/SKILL.md` | `.config/zed/AGENTS.md` (Win: `AppData/Roaming/Zed`) | None | `.config/zed/settings.json` (project: `.zed/settings.json`) |
 

@@ -11,7 +11,7 @@ Use **standard** unless another mode applies:
 - **Prototype first**: the user wants a demo first. Build a small disposable version, show it, and label it a prototype.
 - **Parallel worktrees**: two or more independent workstreams that share no files. One **worker** per isolated worktree; the main session merges.
 
-Any mode can use **explorer**, **researcher**, **reviewer**, and **verifier**.
+Any mode can use **explorer**, **researcher**, and **reviewer**.
 
 ## File Edits
 
