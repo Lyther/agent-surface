@@ -9,7 +9,7 @@ Compare candidate implementations from parallel workers, branches, or worktrees;
 
 ## Procedure
 
-1. Setup: identify the candidate worktrees or branches; confirm they share the intended base or record the mismatch; confirm each candidate is isolated from the others. If candidates share hunks or generated outputs, stop and request serial rework instead of forcing a merge. A worker's own report is evidence, not merge approval.
+1. Setup: identify the candidate worktrees or branches; confirm they share the intended base or record the mismatch; confirm each candidate is isolated from the others. A worker's own report is evidence, not merge approval.
 2. Qualify: run the assigned verify commands, or the cheapest equivalent proof, on every candidate, and reject those that fail compilation, tests, or required generated-output checks. Inspect a failed candidate for transplants only when the failure is unrelated to its useful isolated block and that block can be verified independently.
 3. Select the primary by alignment with `/arch-contract` (explicit L3 command, when defined), required behavior covered with the least added code, simplicity (lower complexity, fewer dependencies), behavior preservation, and blast radius.
 4. Transplant isolated, valuable improvements the primary lacks by copying the whole logical block (function, class, enum, schema entry, test case, or documentation section); never `git merge` or commit-level `cherry-pick` competing worker outputs. Each transplant needs a passing test that demonstrates its value: run the assigned verify command after each one, and revert it immediately if it fails verification or creates style/API inconsistency. Conform to the primary's style.
