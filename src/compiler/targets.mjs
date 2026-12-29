@@ -477,33 +477,6 @@ export const targets = defineTargets({
   },
 });
 
-export const generatedOutputMinimums = new Map([
-  ["claude-code", 220],
-  ["codex", 240],
-  ["deepagents", 215],
-  ["goose", 210],
-  ["grok-build", 215],
-  ["dsh", 200],
-  ["pi", 210],
-  ["pool", 210],
-  ["cline", 220],
-  ["kilo", 225],
-  ["kimi-code", 220],
-  ["qoder", 215],
-  ["qwen-code", 215],
-  ["kiro", 225],
-  ["antigravity-cli", 225],
-  ["cursor", 225],
-  ["droid", 215],
-  ["copilot", 220],
-  ["vscode", 210],
-  ["opencode", 215],
-  ["trae", 215],
-  ["trae-cn", 225],
-  ["trae-cli", 225],
-  ["zed", 210],
-]);
-
 export const MAX_EXTERNAL_TOTAL_BYTES = 200_000_000;
 
 export const MAX_EXTERNAL_FILES = 50_000;

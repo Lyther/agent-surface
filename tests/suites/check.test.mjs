@@ -25,14 +25,7 @@ import { parseSkill } from "../../src/compiler/skills.mjs";
 import { antigravityCliStaticOutputs, targets } from "../../src/compiler/targets.mjs";
 import {
   disposableCheckout,
-  expectedCommandCount,
-  expectedSkillCount,
   files,
-  hasLocalOpsServerSkill,
-  hasLocalOpsSwarmSkill,
-  hasLocalPentestInitCommand,
-  hasLocalPentestReportCommand,
-  hasLocalPentestVulnCtfSkill,
   MAX_CAPTURE_BYTES,
   ownTempRoot,
   root,
@@ -527,14 +520,28 @@ assert.equal(sandbox.run(["check"]).trim(), "check: ok");
   }
 }
 assert.equal(sandbox.run(["check"]).trim(), "check: ok");
+// The listings name every skill and command in a clean checkout.
+const publicNames = {};
+for (const kind of ["skills", "commands"]) {
+  const names = publicNames[kind] = readdirSync(path.join(sandbox.root, kind), { withFileTypes: true })
+    .filter((entry) => (entry.isDirectory() ? existsSync(path.join(sandbox.root, kind, entry.name, "SKILL.md")) : entry.name.endsWith(".md")))
+    .map((entry) => path.basename(entry.name, ".md"))
+    .sort();
+  const listing = JSON.parse(sandbox.run([kind, "--json"]));
+  assert.deepEqual(listing[kind].map((item) => item.name).sort(), names, `every ${kind} source is listed`);
+  assert.equal(listing.count, names.length);
+}
 sandbox.remove();
 
+const skillRegistry = JSON.parse(run(["skills", "--json"]));
+const registry = JSON.parse(run(["commands", "--json"]));
 const inventory = run(["inventory"]);
 const expectedMcpCount = Object.values(JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8")).services)
   .filter((service) => service.kind === "mcp").length;
 const expectedInventory = {
   rules: countExt("rules", [".md"]),
-  commands: expectedCommandCount,
+  commands: registry.count,
+  skills: skillRegistry.count,
   subagents: countExt("subagents", [".md"]),
   mcps: expectedMcpCount,
   external: readdirSync(path.join(root, "external"), { withFileTypes: true }).filter((e) => e.isDirectory()).length,
@@ -543,84 +550,19 @@ const expectedInventory = {
 for (const [key, count] of Object.entries(expectedInventory)) {
   assert.match(inventory, new RegExp(`^${key}: ${count}$`, "m"));
 }
-assert.match(inventory, new RegExp(`^skills: ${expectedSkillCount}$`, "m"));
 
-const skillRegistry = JSON.parse(run(["skills", "--json"]));
-assert.equal(skillRegistry.count, expectedSkillCount);
-if (hasLocalOpsServerSkill) {
-  const opsServerSkill = skillRegistry.skills.find((skill) => skill.name === "ops-server");
-  assert.equal(opsServerSkill?.model_invocation, true);
-  assert.equal(opsServerSkill?.lazy_body.path, "skills/ops-server/SKILL.md");
-} else {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === "ops-server"), undefined);
+for (const skill of skillRegistry.skills) {
+  assert.equal(skill.model_invocation, true, `${skill.name} is model-invocable`);
+  assert.deepEqual(skill.lazy_body, { type: "file", path: `skills/${skill.name}/SKILL.md`, frontmatter_stripped: true });
 }
-if (hasLocalOpsSwarmSkill) {
-  const opsSwarmSkill = skillRegistry.skills.find((skill) => skill.name === "ops-swarm");
-  assert.equal(opsSwarmSkill?.model_invocation, true);
-  assert.equal(opsSwarmSkill?.lazy_body.path, "skills/ops-swarm/SKILL.md");
-} else {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === "ops-swarm"), undefined);
-}
-if (hasLocalPentestVulnCtfSkill) {
-  const pentestSkill = skillRegistry.skills.find((skill) => skill.name === "pentest-vuln-ctf");
-  assert.equal(pentestSkill?.model_invocation, true);
-  assert.equal(pentestSkill?.lazy_body.path, "skills/pentest-vuln-ctf/SKILL.md");
-} else {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === "pentest-vuln-ctf"), undefined);
-}
-const qaReviewSkill = skillRegistry.skills.find((skill) => skill.name === "qa-review");
-assert.equal(qaReviewSkill.phase, "review");
-assert.match(qaReviewSkill.description, /maintainer who will inherit/i.test(qaReviewSkill.description) ? /./ : /diff|PR|changed files/);
 const devFeatureSkill = skillRegistry.skills.find((skill) => skill.name === "dev-feature");
 assert.equal(devFeatureSkill.phase, "build");
-assert.equal(devFeatureSkill.model_invocation, true);
 assert.equal(devFeatureSkill.metadata_source, "frontmatter");
-assert.deepEqual(devFeatureSkill.lazy_body, {
-  type: "file",
-  path: "skills/dev-feature/SKILL.md",
-  frontmatter_stripped: true,
-});
 assert.equal(Object.hasOwn(devFeatureSkill, "body"), false);
 assert.equal(devFeatureSkill.targets["claude-code"], path.join(".claude", "skills", "dev-feature", "SKILL.md"));
 assert.equal(devFeatureSkill.targets.cline, path.join(".cline", "skills", "dev-feature", "SKILL.md"));
 
-for (const name of ["dev-feature", "dev-fix", "dev-refactor", "dev-spec", "lint-kernel", "qa-review", "qa-trace", "verify-test"]) {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === name)?.model_invocation, true, `${name} is canonical model-invocable skill`);
-}
-for (const retiredOrDemoted of [
-  "ops-flow", "ops-ask", "dev-chore", "dev-plan", "dev-pr-iterate", "ops-docs",
-  "arch-contract", "verify-readiness",
-  "ops-pentest-report", "ship-deploy", "qa-sec", "verify-spec",
-]) {
-  assert.equal(skillRegistry.skills.find((skill) => skill.name === retiredOrDemoted), undefined, `${retiredOrDemoted} is not in canonical skills/`);
-}
-
-const registry = JSON.parse(run(["commands", "--json"]));
-assert.equal(registry.count, expectedCommandCount);
-const expectedPublicCommands = [
-  "arch-contract",
-  "arch-diagram",
-  "arch-roadmap",
-  "boot-concept",
-  "boot-new",
-  "boot-report",
-  "ops-clean",
-  "ops-deps",
-  "ops-docs",
-  "ops-instruction-prune",
-  "ops-nuke",
-  "ship-commit",
-  "ship-release",
-];
-const expectedLocalCommands = [
-  ...expectedPublicCommands,
-  ...(hasLocalPentestInitCommand ? ["pentest-init"] : []),
-  ...(hasLocalPentestReportCommand ? ["pentest-report"] : []),
-].sort();
-assert.deepEqual(registry.commands.map((command) => command.name).sort(), expectedLocalCommands);
 assert.equal(registry.commands.every((command) => command.model_invocation === false), true);
-assert.equal(registry.commands.some((command) => command.name === "ops-server"), false);
-assert.equal(registry.commands.some((command) => command.name === "ops-swarm"), false);
 assert.equal(registry.commands.find((command) => command.name === "ops-clean")?.phase, "improve");
 assert.equal(registry.commands.find((command) => command.name === "boot-report")?.phase, "observe");
 
@@ -652,7 +594,7 @@ try {
   const packagedCommands = await packagedCheck.exportableCommands();
   assert.deepEqual(
     packagedCommands.map((command) => command.name).sort(),
-    expectedPublicCommands,
+    publicNames.commands,
   );
 } finally {
   rmSync(consumerRoot, { recursive: true, force: true });

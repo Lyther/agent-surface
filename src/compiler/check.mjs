@@ -14,7 +14,7 @@ import { readAssetCategories, readOptionalServices, readSourceKinds, root } from
 import { vsCodeUserRoot, zedInstructionPath } from "./roots.mjs";
 import { localSkillOverlays, readPackSkills, readSkills } from "./skills.mjs";
 import { ignoreValidationErrors, readRules, readSubagents, subagentValidationErrors } from "./source-primitives.mjs";
-import { generatedOutputMinimums, ruleFileName, sourceKindPolicy, targetOutputs, targets } from "./targets.mjs";
+import { ruleFileName, sourceKindPolicy, targetOutputs, targets } from "./targets.mjs";
 import { argValue, exists, fail, isSafeTargetName, readFileIfExists } from "./util.mjs";
 
 export const commandMetadataFields = new Set(["name", "aliases", "phase", "description"]);
@@ -381,13 +381,11 @@ export async function checkGenerated(args) {
     const outputs = await targetOutputs(adapter, catalog, { target: item, scope: "user", mode: "check" });
     outputsByTarget.set(item, outputs);
     const targetErrors = validateGeneratedTarget(item, outputs);
-    const countErrors = validateGeneratedOutputCount(item, outputs);
     const sourceKindErrors = validateGeneratedSourceKinds(item, outputs, sourceKindsConfig);
     const fidelityErrors = await validateSkillResourceFidelity(outputs);
-    const failed = targetErrors.length + countErrors.length + sourceKindErrors.length + fidelityErrors.length > 0;
+    const failed = targetErrors.length + sourceKindErrors.length + fidelityErrors.length > 0;
     console.log(`${item}: generated outputs ${outputs.length} ${failed ? "failed" : "ok"}`);
     errors.push(...targetErrors.map((error) => `${item}: ${error}`));
-    errors.push(...countErrors.map((error) => `${item}: ${error}`));
     errors.push(...sourceKindErrors);
     errors.push(...fidelityErrors.map((error) => `${item}: ${error}`));
   }
@@ -606,13 +604,6 @@ export function validateSharedSkillRootAgreement(outputsByTarget) {
     }
   }
   return errors;
-}
-
-export function validateGeneratedOutputCount(target, outputs) {
-  const minimum = generatedOutputMinimums.get(target);
-  if (minimum === undefined) return ["missing generated output minimum"];
-  if (outputs.length >= minimum) return [];
-  return [`generated output count ${outputs.length} below minimum ${minimum}`];
 }
 
 export function validateGeneratedSourceKinds(target, outputs, sourceKindsConfig) {

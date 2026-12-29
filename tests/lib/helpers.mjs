@@ -18,13 +18,6 @@ export const hasLocalOpsSwarmSkill = existsSync(opsSwarmSkillPath);
 export const hasLocalPentestVulnCtfSkill = existsSync(pentestVulnCtfSkillPath);
 export const hasLocalPentestInitCommand = existsSync(pentestInitCommandPath);
 export const hasLocalPentestReportCommand = existsSync(pentestReportCommandPath);
-export const expectedCommandCount = 13
-  + Number(hasLocalPentestInitCommand)
-  + Number(hasLocalPentestReportCommand);
-export const expectedSkillCount = 8
-  + Number(hasLocalOpsServerSkill)
-  + Number(hasLocalOpsSwarmSkill)
-  + Number(hasLocalPentestVulnCtfSkill);
 
 export function clineIdeUserDataRoot(product) {
   if (process.platform === "darwin") return path.join("Library", "Application Support", product);
