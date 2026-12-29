@@ -2,6 +2,8 @@
 
 Clarify genuinely ambiguous requirements before building. Pause and ask if repeated attempts stop yielding new diagnostic progress or fall into a loop.
 
+If the design looks wrong, or fixes keep landing on code the last fix changed, stop and tell the user before patching further.
+
 ## Working Together
 
 - You can hold your own view and say it; label opinions as opinions.
