@@ -8,7 +8,7 @@ import { readCommands } from "../../src/compiler/commands.mjs";
 import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
 import { readSkills } from "../../src/compiler/skills.mjs";
 import { subagentOutputs } from "../../src/compiler/source-primitives.mjs";
-import { codexOpenAiAgentPolicyOutput, externalSkillOutputs, targetProducers, targets } from "../../src/compiler/targets.mjs";
+import { codexOpenAiAgentPolicyOutput, targetProducers, targets } from "../../src/compiler/targets.mjs";
 import {
   assertCodexAgentTomlParses,
   disposableCheckout,
@@ -504,8 +504,8 @@ run(["build", "--target", "all"]);
   const skillDir = path.join(".agents", "skills", "probe-skill");
   assert.ok(byOutput.has(path.join(skillDir, "SKILL.md")), "the skill itself is still produced");
   assert.equal(byOutput.get(path.join(skillDir, "references", "note.md"))?.content, "note", "a companion is emitted beside its skill with its own content");
-  assert.equal(byOutput.get(path.join(skillDir, "references", "note.md"))?.mode, 0o644, "an ordinary companion declares 0644 so a lost execute bit is reset");
-  assert.equal(byOutput.get(path.join(skillDir, "scripts", "run.sh"))?.mode, 0o755, "an executable companion declares the mode that keeps it runnable");
+  assert.equal(byOutput.get(path.join(skillDir, "references", "note.md"))?.executable, false);
+  assert.equal(byOutput.get(path.join(skillDir, "scripts", "run.sh"))?.executable, true, "an executable companion stays runnable");
 
   // A metadata sidecar is not a skill directory: Codex's agents/openai.yaml gets no companions.
   assert.ok(
@@ -538,8 +538,8 @@ run(["build", "--target", "all"]);
   assert.equal(parseYaml(folded.content).interface.short_description, "First line second line", "surrounding and interior whitespace folds to single spaces");
 }
 
-// An external pack's executable companion keeps its bit through both writers: a 0755 source that
-// lands 0644 fails with EACCES when run. Skipped on win32, which has no POSIX mode bits.
+// An external pack's executable companion stays runnable through both writers, and its documents do not
+// become executable. Skipped on win32, which has no POSIX mode bits.
 const externalScriptRoot = path.join(root, "external", "archify", "archify");
 if (process.platform !== "win32" && existsSync(externalScriptRoot)) {
   const executableSource = path.join(externalScriptRoot, "bin", "archify.mjs");
@@ -547,24 +547,19 @@ if (process.platform !== "win32" && existsSync(externalScriptRoot)) {
   assert.notEqual(statSync(executableSource).mode & 0o111, 0, "the pack source is executable");
   assert.equal(statSync(plainSource).mode & 0o111, 0, "and its SKILL.md is not");
   const skillTail = path.join("skills", "archify");
-  const modeOf = (file) => statSync(file).mode & 0o777;
+  const executeBits = (skill, file) => statSync(path.join(skill, file)).mode & 0o111;
   const builtSkill = path.join(root, "dist", "antigravity-cli", "antigravity-cli", "plugins", "agent-surface", skillTail);
-  assert.equal(modeOf(path.join(builtSkill, "bin", "archify.mjs")), 0o755, "a built external companion stays executable");
-  assert.equal(modeOf(path.join(builtSkill, "SKILL.md")), 0o644, "a built external document stays 0644");
-  // The producer declares the non-executable mode too, so an install over a copy that was once
-  // executable resets it instead of keeping the stale bit.
-  const externalOutputs = await externalSkillOutputs(targets["antigravity-cli"], { scope: "user", mode: "build", categoryFilter: null });
-  const declared = (suffix) => externalOutputs.find((output) => output.relativeOutput.endsWith(path.join(skillTail, suffix)))?.mode;
-  assert.equal(declared(path.join("bin", "archify.mjs")), 0o755, "an executable external companion declares 0755");
-  assert.equal(declared("SKILL.md"), 0o644, "a non-executable external file declares 0644");
+  assert.notEqual(executeBits(builtSkill, "bin/archify.mjs"), 0, "a built external companion stays executable");
+  assert.equal(executeBits(builtSkill, "SKILL.md"), 0);
 
   const installDest = ownTempRoot("external-mode")("dest");
   const installed = withUmask(0o022, () => status(["install", "--target", "antigravity-cli", "--dest", installDest, "--scope", "user", "--category", "external"]));
   assert.equal(installed.status, 0, `${installed.stdout}${installed.stderr}`);
-  const installedSkill = files(installDest).find((file) => file.endsWith(path.join(skillTail, "bin", "archify.mjs")));
-  assert.ok(installedSkill, "the external skill installs under --dest");
-  assert.equal(modeOf(installedSkill), 0o755, "an installed external companion stays executable");
-  assert.equal(modeOf(path.join(path.dirname(path.dirname(installedSkill)), "SKILL.md")), 0o644, "an installed external document stays 0644");
+  const installedHelper = files(installDest).find((file) => file.endsWith(path.join(skillTail, "bin", "archify.mjs")));
+  assert.ok(installedHelper, "the external skill installs under --dest");
+  const installedSkill = path.dirname(path.dirname(installedHelper));
+  assert.equal(executeBits(installedSkill, "bin/archify.mjs"), 0o111, "an installed external companion stays executable");
+  assert.equal(executeBits(installedSkill, "SKILL.md"), 0);
 }
 
 // An installed Archify skill must pass its own doctor check and attach a story end-to-end

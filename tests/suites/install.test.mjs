@@ -8,7 +8,6 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { parseJsonc, removeJsoncValue } from "../../src/compiler/jsonc.mjs";
-import { reconcileExecuteBits } from "../../src/compiler/install.mjs";
 import { clineWindsurfExtensionMcpPath } from "../../src/compiler/roots.mjs";
 import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
 import { writeShims } from "../../src/compiler/mcp-shims.mjs";
@@ -818,7 +817,7 @@ assert.equal(Object.hasOwn(liveManifest.managed[0], "sha256"), false);
   const replan = run(["install", "--target", "cline", "--dest", liveDest, "--dry-run"]);
   assert.match(replan, new RegExp(`^  unchanged: ${liveManifest.managed.length} \\(not listed\\)$`, "m"));
   assert.doesNotMatch(replan, /^  \S+ <- /m, "a fully installed root plans no write lines");
-  assert.deepEqual(planCountsOf(replan), { write: 0, "permission changes": 0, unchanged: liveManifest.managed.length, remove: 0, "already gone": 0, retain: 0, "config merges": 0, blocked: 0 });
+  assert.deepEqual(planCountsOf(replan), { write: 0, unchanged: liveManifest.managed.length, remove: 0, "already gone": 0, retain: 0, "config merges": 0, blocked: 0 });
   assert.equal(replan.match(/^plan total:/gm), null, "one plan prints no total");
 
   const edited = path.join(liveDest, ".cline", "skills", "ops-docs", "SKILL.md");
@@ -941,118 +940,40 @@ missingStaleManifest.managed.push({
 writeFileSync(missingStaleManifestPath, `${JSON.stringify(missingStaleManifest, null, 2)}\n`);
 // A removal whose file is already absent deletes nothing, so the plan counts it apart from removals.
 const missingStalePlan = run(["install", "--target", "cline", "--dest", missingStaleDest, "--dry-run"]);
-assert.match(missingStalePlan, /^counts: write 0, permission changes 0, unchanged \d+, remove 0, already gone 1, retain 0, config merges 0, blocked 0$/m);
+assert.match(missingStalePlan, /^counts: write 0, unchanged \d+, remove 0, already gone 1, retain 0, config merges 0, blocked 0$/m);
 assert.match(missingStalePlan, /^  \.clinerules[\\/]workflows[\\/]already-gone\.md$/m);
 const missingStaleInstall = run(["install", "--target", "cline", "--dest", missingStaleDest]);
 assert.match(missingStaleInstall, /^installed:$/m);
 assert.match(missingStaleInstall, /removed stale: 0/);
 rmSync(missingStaleDest, { recursive: true, force: true });
 
-// Execute bits follow read bits and nothing else is touched, for both declared kinds of mode.
-for (const [existing, declared, expected] of [
-  [0o600, 0o755, 0o700], [0o644, 0o755, 0o755], [0o655, 0o755, 0o755], [0o700, 0o755, 0o700], [0o444, 0o755, 0o555],
-  [0o600, 0o644, 0o600], [0o755, 0o644, 0o644], [0o555, 0o644, 0o444], [0o100644, 0o644, 0o644],
-]) {
-  assert.equal(reconcileExecuteBits(existing, declared), expected, `${existing.toString(8)} against ${declared.toString(8)}`);
-}
-
-// A helper whose declared mode is executable must stay executable where it is installed, and
-// permission-only drift must be repaired (triggering Antigravity's re-import note). No shipped
-// companion is executable, so one source file is temporarily made executable for this check.
+// Whoever can read an installed helper can run it, though a umask strips the execute bits at creation or
+// a copy lost them later. Every other bit is the operator's: the umask decides a new file's, and an
+// existing file keeps its own.
 if (process.platform !== "win32") {
-  const companion = path.join(root, "commands", "ops-docs", "references", "sop.md");
-  const companionMode = statSync(companion).mode;
-  chmodSync(companion, 0o755);
-  try {
-    for (const [target, scope, relative] of [
-      ["cline", "project", path.join(".cline", "skills", "ops-docs", "references", "sop.md")],
-      ["antigravity-cli", "user", path.join("antigravity-cli", "plugins", "agent-surface", "skills", "ops-docs", "references", "sop.md")],
-    ]) {
-      const dest = ownTmp(`mode-drift-${target}`);
-      rmSync(dest, { recursive: true, force: true });
-      const args = ["install", "--target", target, "--scope", scope, "--dest", dest];
-      withUmask(0o022, () => run(args));
-      const installed = path.join(dest, relative);
-      assert.equal(statSync(installed).mode & 0o777, 0o755, `${target} installs the companion executable`);
-      // 0644 loses every execute bit; 0655 loses only the owner's, which still reads as executable to
-      // an any-bit test while the owner's own run fails with EACCES. The bytes are right, so this is a
-      // permission change, not a write, and the repaired mode keeps what read grants.
-      for (const [drifted, repaired] of [[0o644, 0o755], [0o655, 0o755], [0o444, 0o555]]) {
-        chmodSync(installed, drifted);
-        const plan = run([...args, "--dry-run"]);
-        assert.match(plan, /^counts: write 0, permission changes 1, unchanged \d+,/m, `${target} ${drifted.toString(8)}`);
-        assert.ok(plan.includes(`  ${relative} permissions ${drifted.toString(8).padStart(4, "0")} -> ${repaired.toString(8).padStart(4, "0")} (bytes unchanged)`), `${target} lists the drifted companion`);
-        const before = readFileSync(installed, "utf8");
-        const apply = run(args);
-        assert.match(apply, /^ {2}wrote: 0$/m, target);
-        assert.match(apply, /^ {2}permission changes: 1$/m, target);
-        assert.equal(statSync(installed).mode & 0o777, repaired, `${target} apply repairs the execute bits`);
-        assert.equal(readFileSync(installed, "utf8"), before, `${target} keeps the bytes`);
-        if (target === "antigravity-cli") assert.match(apply, /^NOTE: Antigravity runs its imported copy/m, "a permission-only change reaches the import too");
-        assert.match(run([...args, "--dry-run"]), /^counts: write 0, permission changes 0, /m, `${target} is unchanged once repaired`);
-      }
-      rmSync(dest, { recursive: true, force: true });
-    }
-  } finally {
-    chmodSync(companion, companionMode & 0o777);
+  const dest = ownTmp("executable-helper");
+  rmSync(dest, { recursive: true, force: true });
+  const args = ["install", "--target", "codex", "--category", "external", "--no-mcps", "--dest", dest];
+  const archify = path.join(dest, ".agents", "skills", "archify");
+  const helper = path.join(archify, "bin", "archify.mjs");
+  const document = path.join(archify, "SKILL.md");
+  const modes = () => [helper, document].map((file) => (statSync(file).mode & 0o777).toString(8));
+  withUmask(0o022, () => run(args));
+  assert.deepEqual(modes(), ["755", "644"]);
+  for (const [mask, expected] of [[0o077, ["700", "600"]], [0o177, ["700", "600"]], [0o037, ["750", "640"]]]) {
+    for (const file of [helper, document]) rmSync(file);
+    withUmask(mask, () => run(args));
+    assert.deepEqual(modes(), expected, `umask ${mask.toString(8)}`);
+    assert.match(execFileSync(helper, ["--help"], { encoding: "utf8" }), /archify/i);
   }
-}
-
-// The operator's umask decides the read and write bits of an installed file; only execute is the
-// installer's. Under 077 a fresh executable companion is 0700, an identical reinstall changes
-// nothing, and a drifted file is repaired from its own mode.
-if (process.platform !== "win32") {
-  const companion = path.join(root, "commands", "ops-docs", "references", "sop.md");
-  const companionMode = statSync(companion).mode;
-  chmodSync(companion, 0o755);
-  const previousUmask = process.umask(0o077);
-  try {
-    const dest = ownTmp("umask-companion");
-    rmSync(dest, { recursive: true, force: true });
-    const args = ["install", "--target", "cline", "--dest", dest];
-    const installed = path.join(dest, ".cline", "skills", "ops-docs", "references", "sop.md");
-    run(args);
-    assert.equal(statSync(installed).mode & 0o777, 0o700, "a new executable file follows the creation mask");
-    const preview = run([...args, "--dry-run"]);
-    assert.match(preview, /^counts: write 0, permission changes 0, /m);
-    const reinstall = run(args);
-    assert.match(reinstall, /^ {2}wrote: 0$/m);
-    assert.match(reinstall, /^ {2}permission changes: 0$/m);
-    assert.equal(statSync(installed).mode & 0o777, 0o700, "an unchanged file keeps its mode");
-    rmSync(dest, { recursive: true, force: true });
-  } finally {
-    process.umask(previousUmask);
-    chmodSync(companion, companionMode & 0o777);
+  // 0655 still reads as executable to an any-bit test, while the owner's own run fails with EACCES.
+  for (const [lost, repaired] of [[0o655, "755"], [0o444, "555"]]) {
+    chmodSync(helper, lost);
+    chmodSync(document, 0o600);
+    assert.match(run(args), /^ {2}wrote: 0$/m, "the bytes are right, so nothing is written");
+    assert.deepEqual(modes(), [repaired, "600"]);
   }
-}
-
-// Deleting and restoring an executable helper inside an existing directory under strict
-// umasks (0177 / 0037) reconciles execute bits on first restore so the helper runs immediately and
-// the second identical install stays a zero-change no-op.
-if (process.platform !== "win32") {
-  for (const [mask, expectedMode] of [[0o177, 0o700], [0o037, 0o750]]) {
-    const dest = ownTmp(`umask-restore-${mask.toString(8)}`);
-    rmSync(dest, { recursive: true, force: true });
-    const args = ["install", "--target", "codex", "--category", "external", "--no-mcps", "--dest", dest];
-    const binary = path.join(dest, ".agents", "skills", "archify", "bin", "archify.mjs");
-    run(args);
-    rmSync(binary);
-    const previousUmask = process.umask(mask);
-    try {
-      const restored = run(args);
-      assert.match(restored, /^ {2}permission changes: 0$/m, `umask ${mask.toString(8)}: initial restore does not separately count permission changes`);
-      assert.equal(statSync(binary).mode & 0o777, expectedMode, `umask ${mask.toString(8)}: restored helper gets reconciled executable mode`);
-      const help = execFileSync(binary, ["--help"], { encoding: "utf8" });
-      assert.match(help, /archify/i, `umask ${mask.toString(8)}: restored helper executes immediately`);
-      const repeat = run(args);
-      assert.match(repeat, /^ {2}wrote: 0$/m);
-      assert.match(repeat, /^ {2}permission changes: 0$/m, `umask ${mask.toString(8)}: repeat install reports zero permission drift`);
-      assert.equal(statSync(binary).mode & 0o777, expectedMode);
-    } finally {
-      process.umask(previousUmask);
-      rmSync(dest, { recursive: true, force: true });
-    }
-  }
+  rmSync(dest, { recursive: true, force: true });
 }
 
 // The repeat preview must match apply: a dry run also wires a `#!/usr/bin/env node` script, such as npx,

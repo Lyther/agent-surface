@@ -70,8 +70,7 @@ export async function build(args) {
 
       await mkdir(path.dirname(targetPath), { recursive: true });
       await writeFile(targetPath, output.content);
-      // Preserve declared file modes in dist/ so executable companion scripts stay runnable.
-      if (output.mode !== undefined) await applyOutputMode(targetPath, output.mode);
+      if (output.executable) await grantExecute(targetPath);
     }
 
     console.log(`${item}: ${outputs.length} outputs rendered${dryRun ? " (dry-run)" : ""}`);
@@ -529,20 +528,6 @@ async function replaceFile(target, content, mode) {
   }
 }
 
-// Reconcile only the execute bits of an installed file with a declared mode. Read and write bits are
-// the operator's (a 0600 document stays private under their umask), so a declared executable gets
-// execute wherever read is granted and a declared non-executable loses execute, nothing more. Owner-only
-// loss (0655) is repaired too, since the owner then cannot run the helper.
-export function reconcileExecuteBits(existing, declared) {
-  const current = existing & 0o777;
-  if ((declared & 0o111) !== 0) return current | ((current & 0o444) >> 2);
-  return current & ~0o111;
-}
-
-async function applyOutputMode(target, mode) {
-  await chmod(target, mode).catch(() => { /* best effort on platforms without POSIX modes */ });
-}
-
 // Checked on the effective selection only, so an unselected oversized document never blocks.
 export function outputLimitError({ relativeOutput, content, byteLimit }) {
   if (byteLimit === undefined) return null;
@@ -605,7 +590,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       continue;
     }
 
-    writes.push({ source: item.source, output, relativeOutput, content: item.content, mode: item.mode, byteLimit: item.byteLimit });
+    writes.push({ source: item.source, output, relativeOutput, content: item.content, executable: item.executable, byteLimit: item.byteLimit });
     managed.push({
       target,
       source: item.source,
@@ -652,16 +637,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       continue;
     }
 
-    // A declared mode is part of the output: a helper restored non-executable must be repaired, or the
-    // plan says "unchanged" while the host's enabled copy stays unrunnable. Only execute bits are
-    // reconciled, from the file's own mode, and a pure permission drift never rewrites the bytes.
-    if (item.mode !== undefined && process.platform !== "win32") {
-      item.fromMode = (await stat(item.output)).mode & 0o777;
-      const reconciled = reconcileExecuteBits(item.fromMode, item.mode);
-      if (reconciled !== item.fromMode) item.toMode = reconciled;
-    }
-    const sameBytes = current.toString("utf8") === item.content;
-    item.action = !sameBytes ? "write" : item.toMode === undefined ? "skip" : "permissions";
+    item.action = current.toString("utf8") === item.content ? "skip" : "write";
   }
 
   const partialInstall = categoryFilter !== null || optionalServices !== null;
@@ -1394,13 +1370,7 @@ function printInstallPlan(plan) {
   console.log(`counts: ${formatPlanCounts(planCounts(plan))}`);
   // Print only changed outputs and list unchanged counts compactly.
   console.log("planned writes:");
-  const octal = (mode) => mode.toString(8).padStart(4, "0");
-  for (const item of plan.writes.filter((write) => write.action === "write" || write.action === "permissions")) {
-    const relativeOutput = path.relative(plan.installRoot, item.output);
-    const change = item.toMode === undefined ? "" : `${octal(item.fromMode)} -> ${octal(item.toMode)}`;
-    if (item.action === "permissions") console.log(`  ${relativeOutput} permissions ${change} (bytes unchanged)`);
-    else console.log(`  ${relativeOutput} <- ${item.source}${change === "" ? "" : ` (permissions ${change})`}`);
-  }
+  for (const item of plan.writes.filter((write) => write.action === "write")) console.log(`  ${item.relativeOutput} <- ${item.source}`);
   console.log(`  unchanged: ${plan.writes.filter((write) => write.action === "skip").length} (not listed)`);
   const removes = plan.staleRemovalActions
     .filter((item) => item.action === "remove" || item.action === "missing")
@@ -1498,13 +1468,12 @@ function printInstallPlan(plan) {
   }
 }
 
-const PLAN_COUNT_LABELS = [["write", "write"], ["permissionChanges", "permission changes"], ["unchanged", "unchanged"], ["remove", "remove"], ["alreadyGone", "already gone"], ["retain", "retain"], ["configMerges", "config merges"], ["blocked", "blocked"]];
+const PLAN_COUNT_LABELS = [["write", "write"], ["unchanged", "unchanged"], ["remove", "remove"], ["alreadyGone", "already gone"], ["retain", "retain"], ["configMerges", "config merges"], ["blocked", "blocked"]];
 
 function planCounts(plan) {
   const staleCount = (...actions) => plan.staleRemovalActions.filter((item) => actions.includes(item.action)).length;
   return {
     write: plan.writes.filter((item) => item.action === "write").length,
-    permissionChanges: plan.writes.filter((item) => item.toMode !== undefined).length,
     unchanged: plan.writes.filter((item) => item.action === "skip").length,
     remove: staleCount("remove"),
     alreadyGone: staleCount("missing"),
@@ -1598,40 +1567,20 @@ async function applyInstallPlan(plan) {
   let skipped = 0;
   let removed = 0;
   let configMerges = 0;
-  let permissionChanges = 0;
 
   await mkdir(plan.installRoot, { recursive: true });
 
   for (const item of plan.writes) {
-    if (item.action === "skip") {
+    await assertInstallPath(plan.installRoot, item.output, `managed output ${item.relativeOutput}`);
+    if (item.action === "write") {
+      await mkdir(path.dirname(item.output), { recursive: true });
+      await assertInstallPath(plan.installRoot, item.output, `managed output ${item.relativeOutput}`);
+      await writeFile(item.output, item.content);
+      written += 1;
+    } else {
       skipped += 1;
-      continue;
     }
-    await assertInstallPath(plan.installRoot, item.output, `managed output ${item.relativeOutput}`);
-    if (item.action === "permissions") {
-      // chmod follows links, so only a regular file this plan saw is touched; the bytes stay as they are.
-      const info = await lstat(item.output);
-      if (!info.isFile()) throw new Error(`managed output ${item.relativeOutput} is not a regular file; its permissions are left as they are`);
-      await chmod(item.output, item.toMode);
-      permissionChanges += 1;
-      continue;
-    }
-    await mkdir(path.dirname(item.output), { recursive: true });
-    await assertInstallPath(plan.installRoot, item.output, `managed output ${item.relativeOutput}`);
-    // A new file is created with the declared kind of mode so the operator's umask applies at creation.
-    const creationMode = item.mode === undefined || process.platform === "win32" ? undefined : (item.mode & 0o111) !== 0 ? 0o777 : 0o666;
-    await writeFile(item.output, item.content, creationMode === undefined ? undefined : { mode: creationMode });
-    if (item.toMode !== undefined) {
-      await chmod(item.output, item.toMode);
-      permissionChanges += 1;
-    } else if (item.fromMode === undefined && item.mode !== undefined && (item.mode & 0o111) !== 0 && process.platform !== "win32") {
-      // Under umasks that leave read bits but strip execute bits (e.g. 0177 or 0037), apply the same
-      // effective execute-bit rule on creation/restoration so Run 1 and Run 2 agree without extra drift.
-      const created = (await lstat(item.output)).mode & 0o777;
-      const reconciled = reconcileExecuteBits(created, item.mode);
-      if (reconciled !== created) await chmod(item.output, reconciled);
-    }
-    written += 1;
+    if (item.executable) await grantExecute(item.output);
   }
 
   for (const item of plan.staleRemovalActions) {
@@ -1660,7 +1609,6 @@ async function applyInstallPlan(plan) {
 
   console.log("installed:");
   console.log(`  wrote: ${written}`);
-  console.log(`  permission changes: ${permissionChanges}`);
   console.log(`  skipped unchanged: ${skipped}`);
   console.log(`  removed stale: ${removed}`);
   console.log(`  config merges: ${configMerges}`);
@@ -1670,10 +1618,18 @@ async function applyInstallPlan(plan) {
   }
   // Antigravity runs the copy `agy plugin install` imported, so a change to the staged plugin reaches it
   // only through another import.
-  if (plan.target === "antigravity-cli" && written + permissionChanges + removed + configMerges > 0) {
+  if (plan.target === "antigravity-cli" && written + removed + configMerges > 0) {
     const plugin = path.join(plan.installRoot, antigravityCliStagedPlugin);
     console.log(`NOTE: Antigravity runs its imported copy of this plugin, not these files; import them with: agy plugin install "${plugin}"`);
   }
+}
+
+// Whoever can read a helper can run it, though a umask or a copy may have stripped its execute bits.
+// Read and write bits are the operator's.
+async function grantExecute(file) {
+  const { mode } = await stat(file);
+  const executable = mode | ((mode & 0o444) >> 2);
+  if (executable !== mode) await chmod(file, executable & 0o7777);
 }
 
 // Replaced atomically, so a crash leaves the previous or the new manifest, never a torn one.

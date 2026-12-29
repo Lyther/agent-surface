@@ -568,7 +568,7 @@ async function procedureOutputs(adapter, context, { kind, procedures, render, me
         source: resource.relativePath,
         relativeOutput: path.join(path.dirname(relativeOutput), resource.resourcePath),
         content: resource.text,
-        mode: resource.executable ? 0o755 : 0o644,
+        executable: resource.executable,
         assetCategory,
       });
     }
@@ -660,9 +660,7 @@ export async function externalSkillOutputs(adapter, context) {
         source: relative(file),
         relativeOutput: path.join(outputRoot, skillName, relativeFile),
         content: await externalFileContent(file, relativeFile, skillName, { explicitOnly, kimiFlow }),
-        // Without the source's executable bit a pack's companion script lands 0644 and fails with EACCES; the
-        // explicit 0644 lets an install reset a bit the upstream dropped instead of keeping the old 0755.
-        mode: (info.mode & 0o111) !== 0 ? 0o755 : 0o644,
+        executable: (info.mode & 0o111) !== 0,
         assetCategory,
       });
     }
@@ -680,7 +678,6 @@ export async function externalSkillOutputs(adapter, context) {
           sourceKind: "external",
           renderKind: "external",
           ...policyOut,
-          mode: 0o644,
           assetCategory,
         });
       }

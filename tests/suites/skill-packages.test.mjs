@@ -8,7 +8,7 @@
 // The installer, the registry, and the skill sources are the real ones; only their location differs.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { root, withUmask } from "../lib/helpers.mjs";
@@ -91,7 +91,7 @@ try {
     );
   }
 
-  // An executable companion keeps its execute bit through install, and mode changes reconcile.
+  // An executable companion keeps its execute bit through install.
   // Skipped on win32, which has no POSIX mode bits.
   if (process.platform !== "win32") {
     const script = path.join(sourceSkill, "references", "probe.sh");
@@ -101,12 +101,6 @@ try {
     withUmask(0o022, () => install("codex"));
     const installed = path.join(installedSkillDir("codex"), "references", "probe.sh");
     assert.equal(spawnSync(installed, { encoding: "utf8" }).stdout.trim(), "companion-ran", "an executable companion runs from where install put it");
-
-    // The mode is state to reconcile, not only to set: a source that loses its execute bit must stop
-    // being executable in an existing install, as it is in a fresh one.
-    chmodSync(script, 0o644);
-    install("codex");
-    assert.equal(statSync(installed).mode & 0o777, 0o644, "a companion that lost its execute bit loses it in an existing install");
 
     rmSync(script);
     install("codex");
