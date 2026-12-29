@@ -429,10 +429,10 @@ function sourcesOutsidePackage(id, services) {
   return ["src/compiler/mcp-shims.mjs", ...indexed].map((source) => path.join(root, source));
 }
 
-// Finds what each server launches. A first-party server that is missing, or older than its sources, is
-// built by its own script; a dry run only says so. Any other missing prerequisite is the operator's to
-// install. `unmet` names each server without what it needs, and the caller leaves that one out: a server
-// that could not be rebuilt keeps the entries and hooks its old build understands.
+// Finds what each server launches. A first-party server that is missing or outdated is built by its own
+// script; a dry run only says so. Any other missing prerequisite is the operator's to install. `unmet`
+// names each server without what it needs, and the caller leaves that one out: a server that could not be
+// rebuilt keeps the entries and hooks its old build understands.
 async function resolveServers(entries, dryRun) {
   const { services } = await readOptionalServices();
   const launchWiring = {};
@@ -443,7 +443,7 @@ async function resolveServers(entries, dryRun) {
     if (service.first_party && (missing || isBuildOutdated(path.join(root, "mcps", id), launch.command, sourcesOutsidePackage(id, services)))) {
       const script = path.join(root, "mcps", id, "install.mjs");
       if (dryRun) {
-        console.log(`mcp server ${id}: ${missing ? "not built yet" : "older than its sources"}; the install runs ${relative(script)} first`);
+        console.log(`mcp server ${id}: ${missing ? "not built yet" : "not built from the current sources"}; the install runs ${relative(script)} first`);
         if (!missing) launchWiring[id] = launch;
         continue;
       }

@@ -2,7 +2,7 @@
 // Prerequisites through the installer: which servers an install looks for, the launch command a host
 // config gets, and what a missing prerequisite does to the rest of the run.
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { shimFileName } from "../../src/compiler/mcp-shims.mjs";
@@ -117,7 +117,7 @@ try {
     assert.deepEqual(readdirSync(home), [], "and no launch wrapper is left behind");
   }
 
-  // ---- a first-party server is built when it is missing or older than its sources ----
+  // ---- a first-party server is built when it is missing or not built from the current sources ----
   // SUBSTITUTE_JUSTIFICATION
   // - substitute: in a disposable checkout, mcps/{synapse,grimoire}/install.mjs only write their
   //   launchers, and exit 3 while HOME holds a file named fail-<server>
@@ -179,7 +179,7 @@ writeShims({ binDir: path.join(os.homedir(), ".local", "bin"), nodeBin: process.
     rmSync(path.join(checkout.root, "mcps", "grimoire", "skills", "lint-go"), { recursive: true });
     const outdated = install(...args, "--dry-run");
     assert.equal(outdated.status, 0, outdated.stdout + outdated.stderr);
-    assert.deepEqual(lines(outdated, "mcp server"), ["grimoire", "synapse"].map((id) => `mcp server ${id}: older than its sources; the install runs ${script(id)} first`));
+    assert.deepEqual(lines(outdated, "mcp server"), ["grimoire", "synapse"].map((id) => `mcp server ${id}: not built from the current sources; the install runs ${script(id)} first`));
     assert.match(outdated.stdout, /mcp\.json MCP unchanged$/m, "the plan keeps the launcher that is there");
     writeFileSync(path.join(home, "fail-synapse"), "");
     const notRebuilt = install(...args);
@@ -200,12 +200,14 @@ writeShims({ binDir: path.join(os.homedir(), ".local", "bin"), nodeBin: process.
     mkdirSync(path.join(checkout.root, "mcps", "synapse", "dist-test")); // what the package's tests write
     assert.deepEqual(builds(install(...args)), ["grimoire"], "Synapse's own sources did not change");
 
-    // An install from a worktree must not take over the servers in use.
-    const bridge = path.join(home, ".local", "bin", shimFileName("synapse-bridge"));
-    writeFileSync(bridge, readFileSync(bridge, "utf8").replaceAll(checkout.root, `${checkout.root}-other`));
-    utimesSync(bridge, 0, 0);
     change("src", "compiler", "mcp-shims.mjs"); // writes the launchers of both
-    assert.deepEqual(builds(install(...args)), ["grimoire"], "another checkout's build is left alone");
+    assert.deepEqual(builds(install(...args)), ["grimoire", "synapse"]);
+
+    // A launcher that names another folder, such as the one this checkout was moved from, may start nothing
+    // or a build that doesn't know the hooks this install writes.
+    const bridge = path.join(home, ".local", "bin", shimFileName("synapse-bridge"));
+    writeFileSync(bridge, readFileSync(bridge, "utf8").replaceAll(checkout.root, `${checkout.root}-before`));
+    assert.deepEqual(builds(install(...args)), ["synapse"], "the servers come from the checkout that installs");
 
     // Nothing is looked up or built for a host without MCP servers, or a selection without them.
     const none = machine("no-servers", checkout.status);

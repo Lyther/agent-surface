@@ -58,13 +58,13 @@ function newestChange(target) {
 }
 
 /**
- * Whether the package, or one of the paths its build `alsoReads`, changed after the build that `launcher`
- * runs. The launcher is written last, so its date is that of the last finished build. One that runs
- * another checkout's build is never outdated: an install from a worktree must not take over the servers
- * in use. The paths are compared without case, because Windows shells spell a drive letter both ways.
+ * Whether `launcher` runs anything but a build of the package as it is now: one in another folder, such as
+ * the one this checkout was moved from, or one from before the package or a path its build `alsoReads`
+ * changed. The launcher is written last, so its date is that of the last finished build. The paths are
+ * compared without case, because Windows shells spell a drive letter both ways.
  */
 export function isBuildOutdated(packageDir, launcher, alsoReads) {
-  if (!readFileSync(launcher, "utf8").toLowerCase().includes((packageDir + path.sep).toLowerCase())) return false;
+  if (!readFileSync(launcher, "utf8").toLowerCase().includes((packageDir + path.sep).toLowerCase())) return true;
   const builtAt = statSync(launcher).mtimeMs;
   const sources = readdirSync(packageDir).filter((name) => !BUILD_OUTPUT.has(name)).map((name) => path.join(packageDir, name));
   return [...sources, ...alsoReads].some((source) => newestChange(source) > builtAt);

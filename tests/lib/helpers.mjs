@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { shimFileName } from "../../src/compiler/mcp-shims.mjs";
+import { shimFileName, writeShims } from "../../src/compiler/mcp-shims.mjs";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const cli = path.join(root, "src", "cli.mjs");
@@ -269,8 +269,17 @@ export function writeExecutable(dir, name) {
   return file;
 }
 
+// The launchers this checkout's own builds would write, so that an install from it builds nothing. They are
+// dated ahead, so that a source edited while a suite runs doesn't start a build in this checkout either.
 export function writeFirstPartyLaunchers(home) {
-  const bin = path.join(home, ".local", "bin");
-  for (const launcher of ["synapse-bridge", "synapse-hook", "grimoire-server"]) writeExecutable(bin, launcher);
-  return bin;
+  const binDir = path.join(home, ".local", "bin");
+  const script = (id, name) => path.join(root, "mcps", id, "dist", "src", name);
+  const entries = {
+    "synapse-bridge": script("synapse", "server.js"),
+    "synapse-hook": script("synapse", "hook.js"),
+    "grimoire-server": script("grimoire", "server.js"),
+  };
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  for (const launcher of writeShims({ binDir, nodeBin: process.execPath, entries, override: "TEST_NODE" })) utimesSync(launcher, tomorrow, tomorrow);
+  return binDir;
 }

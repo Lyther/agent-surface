@@ -1821,12 +1821,8 @@ SUBSTITUTE_JUSTIFICATION
   const dbDir = path.join(base, "pinned store");
   const hookScript = path.join(base, "print routing.mjs");
   writeFileSync(hookScript, 'console.log(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith("SYNAPSE_")))));\n');
-  writeShims({
-    binDir: path.join(home, ".local", "bin"),
-    nodeBin: process.execPath,
-    override: "SYNAPSE_NODE",
-    entries: { "synapse-bridge": hookScript, "synapse-hook": hookScript },
-  });
+  const binDir = writeFirstPartyLaunchers(home);
+  writeShims({ binDir, nodeBin: process.execPath, override: "SYNAPSE_NODE", entries: { "synapse-hook": hookScript } });
   try {
     for (const [name, entryEnv] of Object.entries({
       pinned: { SYNAPSE_DB_DIR: dbDir, SYNAPSE_PROJECT: path.join(base, "pinned project") },
@@ -2437,7 +2433,7 @@ assert.equal([...packedPaths].some((file) => file.startsWith(".agent-surface/"))
 
     execFileSync(
       process.execPath,
-      [path.join(packagedRoot, "src", "cli.mjs"), "install", "--target", "codex", "--dest", dest],
+      [path.join(packagedRoot, "src", "cli.mjs"), "install", "--target", "codex", "--dest", dest, "--no-mcps"],
       { cwd: packagedRoot, encoding: "utf8" },
     );
 
