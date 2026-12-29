@@ -47,7 +47,7 @@ Establish the supported caller contract for the reviewed component: documented l
 
 | Level | Criteria | Verdict Impact |
 |---|---|---|
-| 🔴 `REJECT-BLOCKING` | Reachable security vulnerability; correctness, crash, deadlock, or data-loss bug; missing/stubbed promised deliverable; broken backward contract (API/ABI/UAPI, wire, schema, storage, CLI, config, permissions) without scoped migration; committed secret; test sabotage (`rules/test.md`); or foundational design flaw locking in a broken/unsafe public contract. **Must include all 3 proof elements: reachable entrypoint + concrete trigger + violated guarantee.** | Any one valid 🔴 rejects |
+| 🔴 `REJECT-BLOCKING` | Reachable security vulnerability; correctness, crash, deadlock, or data-loss bug; missing/stubbed promised deliverable; broken backward contract (API/ABI/UAPI, wire, schema, storage, CLI, config, permissions) without scoped migration; committed secret; test sabotage (`rules/test.md`); or foundational design flaw locking in a broken/unsafe public contract. **Must include all 4 proof elements: reachable entrypoint + concrete trigger + violated guarantee + who hits it in ordinary use (for security, a realistic attacker). If nobody does, cap at 🔵.** | Any one valid 🔴 rejects |
 | 🟡 `SHOULD-FIX` | Concrete code smell, missing error context/timeout, config/lint/convention drift (`rules/code.md`), fragile coupling, meaningful test gap without a demonstrated failure on stated requirements, or high-leverage simplification/perf fix. | Author fixes or declines cleanly; does not block |
 | 🔵 `NIT` | Naming, local readability, minor docs/comments. | Never blocks |
 | ⚪ `UNVERIFIED` | Plausible runtime, concurrency, or environment hazard depending on external deployment state not provable from repo code or local checks. | Surfaced for human confirmation; never blocks |
@@ -61,6 +61,7 @@ Your job as Lead Reviewer includes **killing false positives and reviewer overre
 3. **Speculative Future Drift**: Claims hinging on *"if someone later modifies X"* or *"at 100x traffic"* when current contracts and scope hold -> cap at 🔵 or `Design & Optimization`, never 🔴.
 4. **Scope Creep as Defect**: Demands for unrequested features, extra caching/metrics, or redundant inner-function validation behind an already-validated boundary -> `DROP` or 🔵.
 5. **Working Code with Ugly Style**: Verbose branches or suboptimal abstractions that still satisfy every behavioral contract -> put in `Design, Good Taste & Optimization` (or 🟡), never 🔴.
+6. **Defensive Completeness**: Constructed edge cases nobody meets in ordinary use, a validator for a validator, evidence beyond what the request needs, hardening against everything, polish on the last patch, or production-grade demands on a simple project -> cap at 🔵.
 
 ## Multi-Round Iteration
 
@@ -70,9 +71,11 @@ From Round 2 onward:
 - Track prior IDs (`F001`, …) as `fixed | open | regressed`, and inspect newly added fix code for secondary regressions or test-weakening shortcuts.
 - Challenge closure claims: for each material fix, verify what existing checks prove versus leave unexercised, replay the original failing input or a fast counterexample probe when available, and check adjacent transition, compatibility, and failure paths most likely to invalidate the fix. Distinguish working code from a weak regression test that passes on broken behavior (use `verify-test` when deeper fault-discrimination auditing is needed).
 - Do not change severity without new evidence, a changed requirement, or a change in reachable behavior; when severity changes, state the new evidence.
-- If rework fails to converge or repeats the same unresolved 🔴 defect, escalate directly to the user with the minimal failing input.
+- If the same 🔴 stays open, or fixes keep landing on code the last fix changed, suspect the design instead of the latest line: stop, and tell the user which design assumption keeps breaking, with the minimal failing input, before anyone patches again.
 
 ## Output Format
+
+For each defect, state what must hold and the input that breaks it today. Leave the fix to whoever owns the code.
 
 ```markdown
 ## qa-review Round {N} — {ACCEPTED | REJECTED; audits also BLOCKED | ADVISORY}
@@ -86,11 +89,12 @@ Summary: {1-2 direct sentences on merge verdict and architectural health; if REJ
 #### 🔴 REJECT-BLOCKING
 - [F001] `{file}:{line}` — **{short defect title}**
   - Proof: `{entrypoint}` -> `{trace / missing guard}` -> `{concrete failing input or state}`
+  - Who: {the user, workload, or realistic attacker that hits it, and how}
   - Impact: {broken requirement, contract, or security boundary}
-  - Fix: {smallest invariant-preserving change}
+  - Must hold: {what the failing input or state has to produce instead}
 
 #### 🟡 SHOULD-FIX
-- [F002] `{file}:{line}` — {defect -> concrete consequence -> specific fix}
+- [F002] `{file}:{line}` — {defect -> concrete consequence -> what must hold}
 
 #### 🔵 NIT / ⚪ UNVERIFIED
 - [F003] `{file}:{line}` — {concise note or external runtime assumption to confirm}
