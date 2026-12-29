@@ -510,9 +510,10 @@ async function replaceLauncherFile(target, content, mode) {
   await replaceFile(target, content, mode);
 }
 
-// The file keeps its mode, so a private ~/.claude.json stays private, and a linked one stays a link,
-// as dotfile managers keep settings: what it points to is replaced.
-async function replaceFilePreservingMode(target, content) {
+// Every file an install writes under its root. It keeps its mode, so a private ~/.claude.json stays
+// private, and a linked one stays a link, as dotfile managers keep settings: what it points to is replaced.
+async function writeInstalled(target, content) {
+  await mkdir(path.dirname(target), { recursive: true });
   if (!(await exists(target))) return replaceFile(target, content);
   const file = await realpath(target);
   await replaceFile(file, content, (await stat(file)).mode & 0o777);
@@ -543,7 +544,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const { agentName, categoryFilter, fullProfile, optionalServices, excludeServices, launchWiring, noMcps, catalog, rootClaims, heldConfigIds } = options;
   const sourceKindsConfig = await readSourceKinds();
   const version = await packageVersion();
-  const generatedAt = new Date().toISOString();
   const manifestPath = path.join(installRoot, ".agent-surface", `${target}-manifest.json`);
   // Blocks on the install root itself (an unreadable manifest) are reported once for the run, not per plan.
   const blocked = [];
@@ -609,25 +609,18 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       item.action = "blocked";
       continue;
     }
-    const current = read.content;
-    if (current === null) {
+    // A file that already holds these bytes is taken over: it may be left from an install that stopped
+    // partway. Any other file nobody claims is the operator's and is never overwritten. With an
+    // unreadable manifest in the root the claim set is incomplete, so the root block stands alone
+    // rather than beside false unowned reports.
+    if (read.content?.toString("utf8") === item.content) {
+      item.action = "skip";
+    } else if (read.content === null || rootClaims.blocked.length > 0 || rootClaims.byPath.has(claimKey(item.relativeOutput))) {
       item.action = "write";
-      continue;
-    }
-
-    // An existing file nobody claims is the operator's, identical bytes included: never overwrite
-    // or adopt it. With an unreadable manifest in the root the claim set is incomplete, so the root
-    // block stands alone rather than beside false unowned reports.
-    item.existed = true;
-    const claimed = rootClaims.blocked.length > 0
-      || rootClaims.byPath.has(claimKey(item.relativeOutput));
-    if (!claimed) {
+    } else {
       blocked.push(`UNOWNED_DESTINATION: ${item.relativeOutput} exists and no agent-surface manifest in this install root claims it; move or remove it, then rerun`);
       item.action = "blocked";
-      continue;
     }
-
-    item.action = current.toString("utf8") === item.content ? "skip" : "write";
   }
 
   const partialInstall = categoryFilter !== null || optionalServices !== null;
@@ -828,11 +821,11 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   ), handedRoutes, rootClaims.manifests);
   const nextHookEntries = hookMerges.length === 0
     ? previousHookEntries
-    : unionHookEntries([], hookMerges.flatMap((hook) => (hook.change === "add" ? [{ path: hook.relativeOutput, launcher: hook.launcher }] : [])));
+    : hookMerges.filter((hook) => hook.change === "add").map((hook) => ({ path: hook.relativeOutput, launcher: hook.launcher }));
   const manifest = {
     target,
     scope,
-    generated_at: generatedAt,
+    generated_at: new Date().toISOString(),
     managed: manifestManaged,
     config_entries: nextConfigEntries,
     ...(nextHookEntries.length > 0 ? { hook_entries: nextHookEntries } : {}),
@@ -844,7 +837,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     rootSource,
     installRoot,
     manifestPath,
-    generatedAt,
     categories: fullProfile ? ["everything"] : categoryFilter ? [...categoryFilter].sort() : null,
     services: optionalServices ? [...optionalServices].sort() : null,
     writes,
@@ -859,11 +851,9 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     warnings,
     skippedConfigRoutes,
     manifest,
-    // Inputs to the cross-plan ownership decisions and to the pending manifest.
+    // Inputs to the cross-plan ownership decisions.
     rootClaims,
-    previousFileEntries,
     previousConfigEntries,
-    previousHookEntries,
     handedRoutes,
     nextEntries: new Map(manifestManaged.map((entry) => [claimKey(entry.output), entry])),
   };
@@ -1039,19 +1029,6 @@ function manifestHookEntries(manifest) {
   return manifest.hook_entries
     .filter((item) => typeof item?.path === "string" && typeof item?.launcher === "string" && item.launcher.length > 0)
     .map((item) => ({ path: normalizeManifestPath(item.path), launcher: item.launcher }));
-}
-
-function unionHookEntries(previousEntries, nextEntries) {
-  const seen = new Set();
-  const out = [];
-  for (const entry of [...previousEntries, ...nextEntries]) {
-    const key = `${entry.path}\0${entry.launcher}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(entry);
-    }
-  }
-  return out.sort((left, right) => left.path.localeCompare(right.path) || left.launcher.localeCompare(right.launcher));
 }
 
 function manifestConfigEntries(manifest) {
@@ -1431,86 +1408,24 @@ function printKeptMcpServers(merge) {
   console.log(`  ${merge.relativeOutput} MCP kept for other owners: ${kept.map(({ id, owners }) => `${id} (claimed by ${owners.join(", ")})`).join(", ")}`);
 }
 
-// Every participant's pending manifest lands before the run's first write, removal or config merge,
-// so a path one target releases and another newly claims stays claimed throughout. There is no
-// multi-file transaction: a late failure is reported, never rolled back, and the pending manifests
-// let the same install be rerun to finish.
+// There is no multi-file transaction: a late failure is reported, never rolled back. Every file already
+// written holds its planned bytes, which the next plan takes over, so the same install can be rerun.
 async function applyInstallPlans(plans) {
-  let current = null;
-  try {
-    for (const plan of plans) {
-      current = plan;
-      await writeManifestFile(plan, pendingManifest(plan));
-    }
-    for (const plan of plans) {
-      current = plan;
+  for (const plan of plans) {
+    try {
       await applyInstallPlan(plan);
+    } catch (error) {
+      console.log(`install interrupted: ${plan.target}: ${error.message}`);
+      console.log("  nothing was rolled back; fix the cause, then run the same install again to finish it");
+      return false;
     }
-    return true;
-  } catch (error) {
-    console.log(`install interrupted: ${current.target}: ${error.message}`);
-    console.log("  nothing was rolled back; the pending manifests still claim every planned path, so rerun the same install to finish");
-    return false;
   }
-}
-
-// The union of what the plan held and what it will hold: a path in both keeps its next entry, and a
-// config entry keeps the IDs of both, so every planned write and removal stays claimed.
-function pendingManifest(plan) {
-  const managed = new Map(plan.previousFileEntries.map((entry) => [claimKey(entry.output), entry]));
-  for (const entry of plan.manifest.managed) managed.set(claimKey(entry.output), entry);
-  const retiredHookEntries = (plan.hookMerges ?? []).flatMap((hook) =>
-    (hook.retiredLaunchers ?? []).map((launcher) => ({ path: hook.relativeOutput, launcher })));
-  const hookEntries = unionHookEntries(
-    unionHookEntries(plan.previousHookEntries ?? [], retiredHookEntries),
-    plan.manifest.hook_entries ?? [],
-  );
-  return {
-    ...plan.manifest,
-    managed: [...managed.values()].sort((left, right) => left.output.localeCompare(right.output)),
-    config_entries: unionConfigEntries(plan.previousConfigEntries, plan.manifest.config_entries),
-    ...(hookEntries.length > 0 ? { hook_entries: hookEntries } : {}),
-  };
-}
-
-function unionConfigEntries(previousEntries, nextEntries) {
-  const union = new Map(previousEntries.map((entry) => [configEntryKey(entry.path, entry.format), entry]));
-  for (const entry of nextEntries) {
-    const key = configEntryKey(entry.path, entry.format);
-    const earlier = union.get(key);
-    if (!earlier) {
-      union.set(key, entry);
-      continue;
-    }
-    const assetCategories = { ...earlier.asset_categories, ...entry.asset_categories };
-    union.set(key, {
-      path: entry.path,
-      format: entry.format,
-      ids: uniqueStrings([...earlier.ids, ...entry.ids]).sort(),
-      ...(Object.keys(assetCategories).length > 0 ? { asset_categories: assetCategories } : {}),
-    });
-  }
-  return [...union.values()].sort(
-    (left, right) => configEntryKey(left.path, left.format).localeCompare(configEntryKey(right.path, right.format)),
-  );
+  return true;
 }
 
 async function applyInstallPlan(plan) {
-  let written = 0;
-  let skipped = 0;
-  let removed = 0;
-  let configMerges = 0;
-
-  await mkdir(plan.installRoot, { recursive: true });
-
   for (const item of plan.writes) {
-    if (item.action === "write") {
-      await mkdir(path.dirname(item.output), { recursive: true });
-      await writeFile(item.output, item.content);
-      written += 1;
-    } else {
-      skipped += 1;
-    }
+    if (item.action === "write") await writeInstalled(item.output, item.content);
     if (item.executable) await grantExecute(item.output);
   }
 
@@ -1518,31 +1433,28 @@ async function applyInstallPlan(plan) {
     if (item.action !== "remove") continue;
     await rm(item.output, { force: true });
     await removeEmptiedDirs(plan.assetRoots, item.output);
-    removed += 1;
   }
 
   // Hooks come last: in a file both change, the hook's content builds on the merge's.
   for (const item of [...plan.configMerges, ...plan.hookMerges]) {
-    if (item.action === "skip") continue;
-    await mkdir(path.dirname(item.output), { recursive: true });
-    await replaceFilePreservingMode(item.output, item.content);
-    configMerges += 1;
+    if (item.action !== "skip") await writeInstalled(item.output, item.content);
   }
 
-  await writeManifestFile(plan, plan.manifest);
+  await writeInstalled(plan.manifestPath, `${JSON.stringify(plan.manifest, null, 2)}\n`);
 
+  const done = planCounts(plan);
   console.log("installed:");
-  console.log(`  wrote: ${written}`);
-  console.log(`  skipped unchanged: ${skipped}`);
-  console.log(`  removed stale: ${removed}`);
-  console.log(`  config merges: ${configMerges}`);
+  console.log(`  wrote: ${done.write}`);
+  console.log(`  skipped unchanged: ${done.unchanged}`);
+  console.log(`  removed stale: ${done.remove}`);
+  console.log(`  config merges: ${done.configMerges}`);
   // Codex runs a hook only after the user trusts it once via /hooks.
   if (plan.target === "codex" && plan.hookMerges.some((item) => item.change === "add" && item.action === "write")) {
     console.log(`NOTE: Codex runs the Synapse hook in ${plan.hookMerges[0].relativeOutput} only after you trust it: open codex and review it once with /hooks`);
   }
   // Antigravity runs the copy `agy plugin install` imported, so a change to the staged plugin reaches it
   // only through another import.
-  if (plan.target === "antigravity-cli" && written + removed + configMerges > 0) {
+  if (plan.target === "antigravity-cli" && done.write + done.remove + done.configMerges > 0) {
     const plugin = path.join(plan.installRoot, antigravityCliStagedPlugin);
     console.log(`NOTE: Antigravity runs its imported copy of this plugin, not these files; import them with: agy plugin install "${plugin}"`);
   }
@@ -1554,12 +1466,6 @@ async function grantExecute(file) {
   const { mode } = await stat(file);
   const executable = mode | ((mode & 0o444) >> 2);
   if (executable !== mode) await chmod(file, executable & 0o7777);
-}
-
-// Replaced atomically, so a crash leaves the previous or the new manifest, never a torn one.
-async function writeManifestFile(plan, manifest) {
-  await mkdir(path.dirname(plan.manifestPath), { recursive: true });
-  await replaceFilePreservingMode(plan.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 // A pruned file can leave directories empty. Only directories beneath the deepest asset root that holds

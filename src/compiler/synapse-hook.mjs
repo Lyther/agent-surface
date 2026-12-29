@@ -236,14 +236,12 @@ export async function planSynapseHook({ target, installRoot, configMerges, home 
   const hook = { launcher: synapseHookLauncher(home), command: synapseHookCommand(home, wiring ? mergedSynapseEnv(wiring) : {}) };
   const current = typeof prior?.content === "string" ? prior.content : await readText(output);
   const wires = wiring !== undefined;
-  const legacyLaunchers = legacySynapseHookLaunchers(configMerges, previousConfigEntries);
-  const priorLaunchers = [...previousLaunchers, ...legacyLaunchers];
+  const priorLaunchers = [...previousLaunchers, ...legacySynapseHookLaunchers(configMerges, previousConfigEntries)];
   const content = mergeSynapseHook(current, route.eventPath, hook, wires, route.relativeOutput, priorLaunchers);
   return {
     output,
     relativeOutput: route.relativeOutput,
     launcher: hook.launcher,
-    retiredLaunchers: wires ? legacyLaunchers.filter((candidate) => candidate !== hook.launcher) : legacyLaunchers,
     change: wires ? "add" : "remove",
     action: content === (current ?? "{}") ? "skip" : "write",
     content: content.endsWith("\n") ? content : `${content}\n`,

@@ -20,7 +20,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { vsCodeUserRoot } from "../../src/compiler/roots.mjs";
-import { status, writeFirstPartyLaunchers } from "../lib/helpers.mjs";
+import { root, status, writeFirstPartyLaunchers } from "../lib/helpers.mjs";
 
 if (process.platform === "win32") {
   console.log("ownership: skipped on Windows (POSIX suite)");
@@ -106,8 +106,8 @@ function escapeRegExp(text) {
 }
 
 try {
-  // Unowned destination: an existing file nobody claims blocks the whole plan, differing or identical,
-  // with nothing written and nothing adopted into a manifest.
+  // Unowned destination: an existing file nobody claims blocks the whole plan with nothing written,
+  // unless it already holds the planned bytes; then it is taken over.
   {
     const dest = path.join(scratch, "unowned-differing");
     mkdirSync(dest, { recursive: true });
@@ -124,11 +124,9 @@ try {
     const dest = path.join(scratch, "unowned-identical");
     mkdirSync(dest, { recursive: true });
     writeFileSync(path.join(dest, "AGENTS.md"), read(rulesReference, "AGENTS.md"));
-    const before = snapshot(dest);
     const live = project(dest, "zed", ["--category", "rules"]);
-    assert.equal(live.code, 1, live.out);
-    assert.match(live.out, /UNOWNED_DESTINATION: AGENTS\.md /);
-    assert.deepEqual(snapshot(dest), before, "an identical unowned file is not adopted");
+    assert.equal(live.code, 0, live.out);
+    assert.ok(claims(dest, "zed", "AGENTS.md"));
   }
 
   // Differing bytes with another owner's claim: regenerated, because another target's
@@ -250,10 +248,10 @@ try {
     const claimed = project(dest, "zed", ["--category", "rules", "--dry-run"]);
     assert.equal(claimed.code, 0, claimed.out);
 
-    writeFileSync(path.join(agentSurface, "broken-manifest.json"), "{");
+    writeFileSync(path.join(agentSurface, "former-host-manifest.json"), "{");
     const broken = project(dest, "zed", ["--category", "rules", "--dry-run"]);
     assert.equal(broken.code, 1, broken.out);
-    assert.match(broken.out, /^install blocked: .*: MANIFEST_UNREADABLE: \.agent-surface[\\/]broken-manifest\.json is not valid JSON; /m);
+    assert.match(broken.out, /^install blocked: .*: MANIFEST_UNREADABLE: \.agent-surface[\\/]former-host-manifest\.json is not valid JSON; /m);
     assert.doesNotMatch(broken.out, /UNOWNED_DESTINATION/, "an incomplete claim set reports no unowned files");
   }
 
@@ -474,34 +472,22 @@ try {
     console.log("ownership: xdg-user-dir is not installed — skipping the Cline relocation case");
   }
 
-  // Pending manifests: every participant's pending manifest lands before the run's first mutation and
-  // keeps an interrupted run's paths claimed, so rerunning the same selection finishes without
-  // deleting anything by hand.
-  // SUBSTITUTE_JUSTIFICATION
-  // - substitute: a read-only install root whose pre-created subdirectories stay writable, so the
-  //   skill writes land and the root-level AGENTS.md write, planned last, fails
-  // - replaces: a real mid-apply I/O failure such as a full disk or a crash
-  // - necessity: the late-failure path needs an I/O error after some writes have landed, deterministically
-  // - real-option: the real planner, apply loop and filesystem run unchanged; only a directory mode is set
-  // - proof-limit: proves recovery from one failed write, not from a process crash between two writes
-  // - real-proof: the rerun below goes through the unmodified CLI against the same root
-  if (process.getuid?.() !== 0) {
+  // An install that stops partway leaves whole files that no manifest claims yet, so running it again
+  // takes them over and finishes. The interruption is a file-size limit, which fails a write in the
+  // middle as a full disk does.
+  {
     const dest = path.join(scratch, "interrupted");
-    const opsDocs = path.join(".agents", "skills", "ops-docs", "SKILL.md");
-    mkdirSync(path.join(dest, ".agents", "skills"), { recursive: true });
-    mkdirSync(path.join(dest, ".agent-surface"), { recursive: true });
     const joint = ["--target", "droid,zed", "--scope", "project", "--dest", dest];
-    chmodSync(dest, 0o555);
-    const first = install(joint);
-    chmodSync(dest, 0o755);
-    assert.notEqual(first.code, 0, first.out);
-    assert.match(first.out, /^install interrupted: droid: /m);
-    assert.ok(existsSync(path.join(dest, opsDocs)), "earlier writes landed before the failure");
-    assert.ok(claims(dest, "droid", opsDocs) && claims(dest, "droid", "AGENTS.md"), "the pending manifest claims every planned path");
-    assert.ok(claims(dest, "zed", "AGENTS.md"), "a participant not yet applied already has its pending manifest");
+    const cli = path.join(root, "src", "cli.mjs");
+    const first = spawnSync("sh", ["-c", 'ulimit -f 8 && exec "$0" "$@"', process.execPath, cli, "install", ...joint], { env, encoding: "utf8" });
+    assert.equal(first.status, 1, first.stdout);
+    assert.match(first.stdout, /^install interrupted: droid: EFBIG/m);
+    const landed = Object.keys(snapshot(dest)).filter((file) => !file.endsWith(path.sep));
+    assert.ok(landed.length > 0, "some writes landed before the limit");
     const rerun = install(joint);
     assert.equal(rerun.code, 0, rerun.out);
-    assert.ok(existsSync(path.join(dest, "AGENTS.md")), "the rerun finished the install");
+    assert.ok(landed.every((file) => claims(dest, "droid", file)), `the rerun claims what the first run left: ${landed}`);
+    assert.ok(claims(dest, "droid", "AGENTS.md") && claims(dest, "zed", "AGENTS.md"));
   }
 
   // A manifest entry whose output is not a safe relative path is unusable: `generated/../AGENTS.md`

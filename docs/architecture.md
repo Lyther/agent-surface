@@ -16,7 +16,7 @@ sources (rules/, skills/, commands/, subagents/, ignores/)
                           |
        install planner (ownership, limits, notices, merges)
                           |
-  pending manifests -> file writes -> config/hook merges -> final manifests
+            file writes -> config/hook merges -> manifests
 ```
 
 `src/compiler/targets.mjs` declares the 24 target adapters; registries under `src/registry/` declare source kinds, optional services, and asset categories. `src/schemas/` holds the Draft 2020-12 JSON Schemas for registries and subagents.
@@ -29,9 +29,9 @@ All 24 targets support both `build` and `install`. Seven are home-only at projec
 
 ## Install ownership and write safety
 
-Each install writes `<installRoot>/.agent-surface/<target>-manifest.json` recording managed files, merged MCP server IDs, and Synapse hook entries. An install first builds each selected first-party MCP server whose launcher is missing (`mcps/<id>/install.mjs`) and leaves out a server whose prerequisites cannot be found, then plans every target once. Before it writes to the install root, the planner loads every `<id>-manifest.json` in `<installRoot>/.agent-surface/` (including targets not in the current command) and stops if an existing file at a planned path has no manifest claim (`UNOWNED_DESTINATION`, even if byte-identical), if a manifest cannot be parsed (`MANIFEST_UNREADABLE`), or if an output exceeds a host byte cap (`OUTPUT_LIMIT_EXCEEDED`).
+Each install writes `<installRoot>/.agent-surface/<target>-manifest.json` recording managed files, merged MCP server IDs, and Synapse hook entries. An install first builds each selected first-party MCP server whose launcher is missing (`mcps/<id>/install.mjs`) and leaves out a server whose prerequisites cannot be found, then plans every target once. Before it writes to the install root, the planner loads every `<id>-manifest.json` in `<installRoot>/.agent-surface/` (including targets not in the current command) and stops if an existing file at a planned path has other content and no manifest claim (`UNOWNED_DESTINATION`), if a manifest cannot be parsed (`MANIFEST_UNREADABLE`), or if an output exceeds a host byte cap (`OUTPUT_LIMIT_EXCEEDED`).
 
-Shared files (such as `.agents/skills/*` and root `AGENTS.md`) stay on disk until the last owning manifest drops them. Adapters with `movedRoutes` retire owned legacy paths only after writing the replacement. Before the first mutation, every participating target atomically writes a pending manifest containing the union of its old and new claims. There is no multi-file rollback; if an apply stops partway through, every touched path stays claimed so rerunning the same install finishes cleanly.
+Shared files (such as `.agents/skills/*` and root `AGENTS.md`) stay on disk until the last owning manifest drops them. Adapters with `movedRoutes` retire owned legacy paths only after writing the replacement. There is no multi-file rollback. Each file is written whole, so if an install stops partway through, running it again takes over the files that already hold the planned content and finishes.
 
 `src/compiler/merge.mjs` and `src/compiler/synapse-hook.mjs` update only managed MCP and hook entries using `jsonc-parser`, `@decimalturn/toml-patch`, and `yaml`, preserving sibling keys and comments. Symbolic links below the install root are followed, and a linked settings file stays a link. No target writes host approval, sandbox, or YOLO settings (the sole MCP exception is Codex `[mcp_servers.synapse]`, which sets `default_tools_approval_mode = "approve"` so Synapse writes work when the user sets `approval_policy = "never"`). A server whose launch command finds Node through `PATH` (npx, or a Windows `.cmd` launcher) starts through `src/compiler/mcp-env-launch.mjs`, which puts the Node that ran the install first on the server's `PATH`; `install` copies it to `~/.local/share/agent-surface`.
 

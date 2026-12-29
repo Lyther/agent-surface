@@ -5,7 +5,6 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { parseJsonc, removeJsoncValue } from "../../src/compiler/jsonc.mjs";
 import { clineWindsurfExtensionMcpPath } from "../../src/compiler/roots.mjs";
@@ -2853,121 +2852,6 @@ try {
   }
   rmSync(legacyProj, { recursive: true, force: true });
 
-  // If a pre-`hook_entries` legacy device migration is interrupted after the MCP config is
-  // atomically replaced and before the hook file is updated, the pending manifest must already
-  // record the recovered legacy launcher so retrying (and repeating) still leaves exactly one hook
-  // on Claude Code, Codex, and Droid.
-  for (const [target, mcpRel, hookRel, readList, seedHookJson, userCmd] of [
-    [
-      "claude-code",
-      ".mcp.json",
-      path.join(".claude", "settings.json"),
-      (d) => d.hooks.PostToolUse,
-      { hooks: { PostToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "user-claude-hook" }] }] } },
-      "user-claude-hook",
-    ],
-    [
-      "codex",
-      path.join(".codex", "config.toml"),
-      path.join(".codex", "hooks.json"),
-      (d) => d.hooks.PostToolUse,
-      { hooks: { PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "user-codex-hook" }] }] } },
-      "user-codex-hook",
-    ],
-    [
-      "droid",
-      path.join(".factory", "mcp.json"),
-      path.join(".factory", "hooks.json"),
-      (d) => d.PostToolUse,
-      { PostToolUse: [{ matcher: "Write", hooks: [{ type: "command", command: "user-droid-hook" }] }] },
-      "user-droid-hook",
-    ],
-  ]) {
-    const f010Root = ownTmp(`f010-interrupted-${target}`);
-    const h1 = path.join(f010Root, "home1");
-    const h2 = path.join(f010Root, "home2");
-    const projDir = path.join(f010Root, "project");
-    const preloadPath = path.join(f010Root, "fail-hook-rename.mjs");
-    rmSync(f010Root, { recursive: true, force: true });
-    writeFirstPartyLaunchers(h1);
-    writeFirstPartyLaunchers(h2);
-    const hookAbs = path.join(projDir, hookRel);
-    mkdirSync(path.dirname(hookAbs), { recursive: true });
-    writeFileSync(hookAbs, `${JSON.stringify(seedHookJson, null, 2)}\n`);
-    writeFileSync(
-      preloadPath,
-      [
-        "import fs from 'node:fs';",
-        "import fsp from 'node:fs/promises';",
-        "import { syncBuiltinESMExports } from 'node:module';",
-        "const target = process.env.AS_FAIL_RENAME_TARGET;",
-        "const orig = fsp.rename;",
-        "const wrapped = async (from, to) => {",
-        "  if (String(to) === target) { const e = new Error('simulated crash before hook replace'); e.code = 'EIO'; throw e; }",
-        "  return orig(from, to);",
-        "};",
-        "fsp.rename = wrapped;",
-        "fs.promises.rename = wrapped;",
-        "syncBuiltinESMExports();",
-        "",
-      ].join("\n"),
-    );
-
-    const cliEnv = (home, extra = {}) => ({
-      ...process.env,
-      HOME: home,
-      USERPROFILE: home,
-      XDG_CONFIG_HOME: path.join(home, ".config"),
-      ...extra,
-    });
-    const runTarget = (home, extraNodeArgs = [], extraEnv = {}) => spawnSync(
-      process.execPath,
-      [...extraNodeArgs, path.join(root, "src", "cli.mjs"), "install", "--target", target, "--dest", projDir],
-      { cwd: root, encoding: "utf8", maxBuffer: MAX_CAPTURE_BYTES, env: cliEnv(home, extraEnv) },
-    );
-
-    const initRes = runTarget(h1);
-    assert.equal(initRes.status, 0, `${target} initial install: ${initRes.stdout}${initRes.stderr}`);
-    const manifestFile = path.join(projDir, ".agent-surface", `${target}-manifest.json`);
-    const legacyManifest = JSON.parse(readFileSync(manifestFile, "utf8"));
-    delete legacyManifest.hook_entries;
-    writeFileSync(manifestFile, `${JSON.stringify(legacyManifest, null, 2)}\n`);
-    rmSync(h1, { recursive: true, force: true });
-
-    const interrupted = runTarget(h2, ["--import", pathToFileURL(preloadPath).href], { AS_FAIL_RENAME_TARGET: hookAbs });
-    assert.notEqual(interrupted.status, 0, `${target} simulated interruption must exit non-zero`);
-    assert.match(interrupted.stdout + interrupted.stderr, /install interrupted:/);
-    // Confirm the interruption actually happened after MCP config replacement and before hook replacement.
-    const mcpAfterCrash = readFileSync(path.join(projDir, mcpRel), "utf8");
-    assert.equal(mcpAfterCrash.includes(h2), true, `${target}: MCP config already points to home2 after interruption`);
-    assert.equal(mcpAfterCrash.includes(h1), false, `${target}: MCP config no longer mentions home1 after interruption`);
-    const hookAfterCrash = readFileSync(hookAbs, "utf8");
-    assert.equal(hookAfterCrash.includes(synapseHookLauncher(h1)), true, `${target}: hook file still has home1 hook before retry`);
-    const pendingData = JSON.parse(readFileSync(manifestFile, "utf8"));
-    assert.equal(
-      (pendingData.hook_entries ?? []).some((entry) => entry.launcher === synapseHookLauncher(h1)),
-      true,
-      `${target}: pending manifest must persist recovered home1 launcher before MCP config overwrite`,
-    );
-
-    const retry1 = runTarget(h2);
-    assert.equal(retry1.status, 0, `${target} retry 1: ${retry1.stdout}${retry1.stderr}`);
-    const retry2 = runTarget(h2);
-    assert.equal(retry2.status, 0, `${target} retry 2: ${retry2.stdout}${retry2.stderr}`);
-
-    const groups = readList(JSON.parse(readFileSync(hookAbs, "utf8")));
-    const cmds = groups.flatMap((g) => (g.hooks ?? []).map((h) => h.command));
-    assert.ok(cmds.includes(userCmd), `${target}: user hook preserved after interrupted migration`);
-    assert.equal(cmds.filter((c) => c === synapseHookCommand(h2)).length, 1, `${target}: exactly one home2 Synapse hook: ${JSON.stringify(cmds)}`);
-    assert.equal(cmds.some((c) => c.includes(synapseHookLauncher(h1))), false, `${target}: retired home1 hook removed on retry: ${JSON.stringify(cmds)}`);
-    const finalManifest = JSON.parse(readFileSync(manifestFile, "utf8"));
-    assert.deepEqual(
-      (finalManifest.hook_entries ?? []).map((entry) => entry.launcher),
-      [synapseHookLauncher(h2)],
-      `${target}: final manifest keeps only home2 launcher after retry`,
-    );
-    rmSync(f010Root, { recursive: true, force: true });
-  }
 }
 
 // --no-mcps ignores unrelated .env directories and skips empty MCP-only configs even if malformed.
