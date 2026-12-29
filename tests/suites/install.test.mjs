@@ -3073,7 +3073,7 @@ try {
     env: { ...process.env, HOME: victimHome, USERPROFILE: victimHome },
   });
   assert.notEqual(d1AbsRes.status, 0, "project-scope install must refuse external absolute obsolete config route");
-  assert.match(d1AbsRes.stdout + d1AbsRes.stderr, /not declared for cleanup|unsafe MCP config path/);
+  assert.match(d1AbsRes.stdout + d1AbsRes.stderr, /obsolete MCP config route is not declared for cleanup/);
 
   // F020: Cline's declared user-only relative route must also be refused in --scope project.
   const d1UserOnlyRoot = ownTmp("d1-project-user-only-route");

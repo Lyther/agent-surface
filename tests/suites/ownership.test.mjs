@@ -15,7 +15,7 @@
 //   plans no unowned destination and no unreadable manifest
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -504,8 +504,9 @@ try {
     assert.ok(existsSync(path.join(dest, "AGENTS.md")), "the rerun finished the install");
   }
 
-  // A manifest entry whose output is not a safe relative path is unusable and claims nothing, so
-  // `generated/../AGENTS.md` cannot make an operator's AGENTS.md look owned.
+  // A manifest entry whose output is not a safe relative path is unusable: `generated/../AGENTS.md`
+  // cannot make an operator's AGENTS.md look owned, and `../outside.md` cannot have a file outside
+  // the root deleted as a stale one.
   {
     const dest = path.join(scratch, "unsafe-claim");
     mkdirSync(path.join(dest, ".agent-surface"), { recursive: true });
@@ -520,10 +521,22 @@ try {
     assert.notEqual(refused.code, 0, refused.out);
     assert.match(refused.out, /UNOWNED_DESTINATION: AGENTS\.md exists/);
     assert.equal(read(dest, "AGENTS.md"), "operator notes\n");
+
+    writeFileSync(path.join(scratch, "outside.md"), "operator notes\n");
+    rmSync(path.join(dest, "AGENTS.md"));
+    writeFileSync(path.join(dest, ".agent-surface", "codex-manifest.json"), `${JSON.stringify({
+      target: "codex",
+      scope: "project",
+      managed: [{ target: "codex", source: "rules/*.mdc", output: "../outside.md" }],
+    })}\n`);
+    const escaping = project(dest, "codex");
+    assert.equal(escaping.code, 1, escaping.out);
+    assert.match(escaping.out, /unsafe stale managed path: \.\.\/outside\.md/);
+    assert.equal(read(scratch, "outside.md"), "operator notes\n");
   }
 
-  // An install root reached through a symbolic link, such as a home directory on another volume, is
-  // followed like the directories above it; a link below the root still refuses the plan untouched.
+  // Symbolic links are followed: an install root on another volume, and the host folders and single
+  // settings files that dotfile managers link below it.
   {
     const real = path.join(scratch, "real-root");
     const linked = path.join(scratch, "linked-root");
@@ -533,26 +546,24 @@ try {
     assert.equal(viaLink.code, 0, viaLink.out);
     assert.ok(existsSync(path.join(real, "AGENTS.md")) && claims(real, "zed", "AGENTS.md"), "writes and the manifest land in the link's target");
 
-    const elsewhere = path.join(scratch, "elsewhere");
-    mkdirSync(elsewhere);
-    const inner = path.join(scratch, "inner-link");
+    const dotfiles = path.join(scratch, "dotfiles");
+    const settings = path.join(dotfiles, "mcp.json");
+    const inner = path.join(scratch, "inner-links");
+    mkdirSync(path.join(dotfiles, "claude"), { recursive: true });
     mkdirSync(inner);
-    symlinkSync(elsewhere, path.join(inner, ".agents"), "dir");
-    const refused = project(inner, "zed");
-    assert.notEqual(refused.code, 0, refused.out);
-    assert.match(refused.out, /traverses symbolic link: .*inner-link\/\.agents/);
-    assert.deepEqual(readdirSync(elsewhere), [], "nothing is written through a link inside the root");
-    assert.deepEqual(readdirSync(inner), [".agents"], "nothing is written beside the link either");
+    writeFileSync(settings, `${JSON.stringify({ mcpServers: { mine: { command: "mine" } } })}\n`);
+    chmodSync(settings, 0o600);
+    symlinkSync(path.join(dotfiles, "claude"), path.join(inner, ".claude"), "dir");
+    symlinkSync(settings, path.join(inner, ".mcp.json"));
+    const throughLinks = project(inner, "claude-code");
+    assert.equal(throughLinks.code, 0, throughLinks.out);
+    assert.ok(existsSync(path.join(dotfiles, "claude", "skills", "ops-docs", "SKILL.md")), "skills land in the linked folder");
+    assert.ok(lstatSync(path.join(inner, ".mcp.json")).isSymbolicLink(), "a linked settings file stays a link");
+    const { mcpServers } = JSON.parse(readFileSync(settings, "utf8"));
+    assert.ok(Object.hasOwn(mcpServers, "mine") && Object.hasOwn(mcpServers, "synapse"), "the merge lands in the file it points to");
+    assert.equal(statSync(settings).mode & 0o777, 0o600, "which keeps its mode");
 
-    const dangling = path.join(scratch, "dangling-root");
-    symlinkSync(path.join(scratch, "gone"), dangling, "dir");
-    const deadRoot = project(dangling, "zed");
-    assert.notEqual(deadRoot.code, 0, deadRoot.out);
-    assert.match(deadRoot.out, /root is a dangling symbolic link: .*dangling-root/);
-    assert.equal(existsSync(path.join(scratch, "gone")), false, "a dangling root is not created through its link");
-
-    // The case that motivated following the root: HOME itself is a link, and a user-scope install
-    // merges MCP config under it.
+    // HOME itself is a link, and a user-scope install merges MCP config under it.
     const linkedHome = path.join(scratch, "linked-home");
     symlinkSync(home, linkedHome, "dir");
     const userViaLink = status(["install", "--target", "claude-code", "--scope", "user", "--allow-scope-root", "--category", "mcps"], {

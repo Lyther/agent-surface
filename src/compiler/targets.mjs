@@ -201,7 +201,6 @@ export const targets = defineTargets({
         format: "mcpServers",
         scopes: ["user"],
         emitOutput: false,
-        allowAbsoluteOutput: true,
         editorExtension: { ...CLINE_EXTENSION, extensionsDir: ".vscode" },
       },
       {
@@ -209,7 +208,6 @@ export const targets = defineTargets({
         format: "mcpServers",
         scopes: ["user"],
         emitOutput: false,
-        allowAbsoluteOutput: true,
         editorExtension: { ...CLINE_EXTENSION, extensionsDir: ".cursor" },
       },
       // Devin creates ~/.devin/extensions on its first run, so this guard does not write Devin's user
@@ -219,7 +217,6 @@ export const targets = defineTargets({
         format: "mcpServers",
         scopes: ["user"],
         emitOutput: false,
-        allowAbsoluteOutput: true,
         editorExtension: { ...CLINE_EXTENSION, extensionsDir: ".devin" },
       },
     ],
@@ -419,7 +416,6 @@ export const targets = defineTargets({
       relativeOutput: traeMcpPath("Trae"),
       format: "mcpServers",
       emitOutput: false,
-      allowAbsoluteOutput: true,
       ideUserData: true,
     }],
     // Before the split this key merged a user ~/.trae/mcp.json that no Trae build reads.
@@ -444,7 +440,6 @@ export const targets = defineTargets({
       relativeOutput: traeMcpPath("Trae CN"),
       format: "mcpServers",
       emitOutput: false,
-      allowAbsoluteOutput: true,
       ideUserData: true,
     }],
   },

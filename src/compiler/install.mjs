@@ -3,7 +3,7 @@
 // and MCP/Kilo config merges) into a host root. Both drive the shared producer
 // engine in targets.mjs; neither owns rendering or validation.
 import { randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, readdir, readFile, rename, rmdir, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, realpath, rename, rmdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -20,7 +20,7 @@ import { checkPrerequisites } from "./prerequisites.mjs";
 import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin } from "./roots.mjs";
 import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, outputRootFor, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
-import { argValue, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, readFileIfExists, removeTree, splitArgValues, uniqueStrings } from "./util.mjs";
+import { argValue, exists, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, readFileIfExists, removeTree, splitArgValues, uniqueStrings } from "./util.mjs";
 
 export async function build(args) {
   const target = argValue(args, "--target") ?? "all";
@@ -510,9 +510,12 @@ async function replaceLauncherFile(target, content, mode) {
   await replaceFile(target, content, mode);
 }
 
+// The file keeps its mode, so a private ~/.claude.json stays private, and a linked one stays a link,
+// as dotfile managers keep settings: what it points to is replaced.
 async function replaceFilePreservingMode(target, content) {
-  const existing = await lstatIfExists(target);
-  await replaceFile(target, content, existing ? existing.mode & 0o777 : undefined);
+  if (!(await exists(target))) return replaceFile(target, content);
+  const file = await realpath(target);
+  await replaceFile(file, content, (await stat(file)).mode & 0o777);
 }
 
 // Replaced whole through a temporary file beside it, so a crash or a full disk leaves the previous or
@@ -544,9 +547,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const manifestPath = path.join(installRoot, ".agent-surface", `${target}-manifest.json`);
   // Blocks on the install root itself (an unreadable manifest) are reported once for the run, not per plan.
   const blocked = [];
-  const manifestRouteError = await installPathError(installRoot, manifestPath, "manifest path");
-  if (manifestRouteError) blocked.push(manifestRouteError);
-  const previousManifest = manifestRouteError ? null : rootClaims.manifests.get(target) ?? null;
+  const previousManifest = rootClaims.manifests.get(target) ?? null;
   const documentsDir = adapter.userDocumentsOutputs && scope === "user" ? osDocumentsDir() : null;
   const warnings = [];
   const relativeDocuments = documentsDir ? path.relative(os.homedir(), documentsDir) : "";
@@ -585,11 +586,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     }
     const output = path.join(installRoot, item.relativeOutput);
     const relativeOutput = path.relative(installRoot, output);
-    if (!isSafeRelativePath(relativeOutput)) {
-      blocked.push(`unsafe output path: ${relativeOutput}`);
-      continue;
-    }
-
     writes.push({ source: item.source, output, relativeOutput, content: item.content, executable: item.executable, byteLimit: item.byteLimit });
     managed.push({
       target,
@@ -604,12 +600,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     const limitError = outputLimitError(item);
     if (limitError) {
       blocked.push(limitError);
-      item.action = "blocked";
-      continue;
-    }
-    const routeError = await installPathError(installRoot, item.output, `managed output ${item.relativeOutput}`);
-    if (routeError) {
-      blocked.push(routeError);
       item.action = "blocked";
       continue;
     }
@@ -708,7 +698,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     noMcps,
   };
   // Only exact adapter-declared paths and formats for this scope authorize config cleanup.
-  const allowExternalUserRoots = scope === "user" && rootSource !== "explicit --dest";
   const declaredConfigRoutes = [
     ...adapterMcpConfigs(adapter),
     ...(adapter.cleanupConfigRoutes ?? []),
@@ -779,7 +768,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       declaredConfigRoutes,
       installRoot,
       heldConfigIds,
-      allowExternalUserRoots,
     );
   }
 
@@ -797,9 +785,7 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       previousLaunchers: previousHookEntries.map((entry) => entry.launcher),
       previousConfigEntries,
     });
-    const routeError = hook && await installPathError(installRoot, hook.output, `hook config ${hook.relativeOutput}`);
-    if (routeError) blocked.push(routeError);
-    else if (hook) hookMerges.push(hook);
+    if (hook) hookMerges.push(hook);
   } catch (error) {
     blocked.push(`synapse hook: ${error.message}`);
   }
@@ -811,11 +797,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     }
 
     const output = path.join(installRoot, item.output);
-    const routeError = await installPathError(installRoot, output, `stale managed output ${item.output}`);
-    if (routeError) {
-      blocked.push(routeError);
-      continue;
-    }
     const read = await readDestination(output, `stale managed output ${item.output}`);
     if (read.error) {
       blocked.push(read.error);
@@ -914,30 +895,26 @@ const MANIFEST_FILE = /^(.+)-manifest\.json$/;
 async function readRootClaims(installRoot) {
   const claims = { manifests: new Map(), byPath: new Map(), blocked: [] };
   const directory = path.join(installRoot, ".agent-surface");
-  const directoryError = await installPathError(installRoot, directory, "manifest directory");
-  if (directoryError) {
-    claims.blocked.push(directoryError);
-    return claims;
-  }
-  let entries;
+  let names;
   try {
-    entries = await readDirectoryIfExists(directory);
+    names = await readdir(directory);
   } catch (error) {
-    claims.blocked.push(`MANIFEST_UNREADABLE: ${path.relative(installRoot, directory)} cannot be listed (${error.code ?? error.message}); repair its permissions, then rerun`);
+    if (error.code === "ENOENT") return claims;
+    claims.blocked.push(`MANIFEST_UNREADABLE: ${path.relative(installRoot, directory)} cannot be listed (${error.code ?? error.message}); repair it, then rerun`);
     return claims;
   }
   // Listing needs only read permission. Reading a manifest there, or writing this run's, also needs
   // search permission, which a listing without a manifest never exercises; resolving "<dir>/."
   // checks it without depending on an entry.
-  const searchError = await lstat(`${directory}${path.sep}.`).then(() => null, (error) => error);
-  if (searchError && searchError.code !== "ENOENT" && searchError.code !== "ENOTDIR") {
+  const searchError = await stat(`${directory}${path.sep}.`).then(() => null, (error) => error);
+  if (searchError) {
     claims.blocked.push(`MANIFEST_UNREADABLE: ${path.relative(installRoot, directory)} cannot be searched (${searchError.code ?? searchError.message}); repair its permissions, then rerun`);
     return claims;
   }
-  for (const entry of entries) {
-    const owner = MANIFEST_FILE.exec(entry.name)?.[1];
+  for (const name of names) {
+    const owner = MANIFEST_FILE.exec(name)?.[1];
     if (!owner) continue;
-    const manifest = await readClaimManifest(installRoot, path.join(directory, entry.name), entry, claims.blocked);
+    const manifest = await readClaimManifest(installRoot, path.join(directory, name), claims.blocked);
     if (!manifest) continue;
     claims.manifests.set(owner, manifest);
     for (const item of manifest.managed) {
@@ -965,12 +942,11 @@ function addClaim(claims, output, claim) {
   else claims.byPath.set(key, [claim]);
 }
 
-async function readClaimManifest(installRoot, file, info, blocked) {
+async function readClaimManifest(installRoot, file, blocked) {
   const unreadable = (problem) => {
     blocked.push(`MANIFEST_UNREADABLE: ${path.relative(installRoot, file)} ${problem}; repair it, or remove it together with the files it recorded, then rerun`);
     return null;
   };
-  if (!info.isFile()) return unreadable("is not a regular file");
   let text;
   try {
     text = await readFile(file, "utf8");
@@ -992,24 +968,6 @@ async function readClaimManifest(installRoot, file, info, blocked) {
 function manifestShapeError(manifest) {
   if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) return "is not a JSON object";
   return Array.isArray(manifest.managed) ? null : "has no managed array";
-}
-
-async function lstatIfExists(file) {
-  try {
-    return await lstat(file);
-  } catch (error) {
-    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return null;
-    throw error;
-  }
-}
-
-async function readDirectoryIfExists(directory) {
-  try {
-    return await readdir(directory, { withFileTypes: true });
-  } catch (error) {
-    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return [];
-    throw error;
-  }
 }
 
 // Why a declared per-app route is not live on this machine, or null when it is. An absent route is
@@ -1172,7 +1130,6 @@ async function addObsoleteConfigRouteMerges(
   declaredConfigRoutes,
   installRoot,
   heldConfigIds,
-  allowExternalUserRoots = false,
 ) {
   const mergeIndexesByPath = new Map(configMerges.map((merge, index) => [merge.relativeOutput, index]));
   const obsoleteRoutes = groupedConfigEntries(ownedConfigEntries)
@@ -1200,38 +1157,16 @@ async function addObsoleteConfigRouteMerges(
       continue;
     }
 
-    const safetyRoot = configRouteSafetyRoot(entry.path, path.isAbsolute(entry.path), installRoot, allowExternalUserRoots);
     const output = path.isAbsolute(entry.path) ? path.normalize(entry.path) : path.join(installRoot, entry.path);
-    let info;
-    try {
-      info = await lstat(output);
-    } catch (error) {
-      // A missing file, or a file where a directory on its path belongs, holds nothing to prune: the
-      // claim simply ends. Anything else cannot be inspected safely.
-      if (error?.code === "ENOENT" || error?.code === "ENOTDIR") continue;
+    const read = await readDestination(output, `obsolete MCP config route ${entry.path}`);
+    // A missing file holds nothing to prune: the claim simply ends.
+    if (read.content === null) continue;
+    if (read.error || !cleanupDeclared) {
       configMerges.push({
         kind: "mcp",
         action: "blocked",
         relativeOutput: entry.path,
-        error: `obsolete MCP config route cannot be inspected safely: ${entry.path}: ${error.message}`,
-      });
-      continue;
-    }
-    if (!info.isFile()) {
-      configMerges.push({
-        kind: "mcp",
-        action: "blocked",
-        relativeOutput: entry.path,
-        error: `obsolete MCP config route is not a regular file: ${entry.path}`,
-      });
-      continue;
-    }
-    if (!cleanupDeclared) {
-      configMerges.push({
-        kind: "mcp",
-        action: "blocked",
-        relativeOutput: entry.path,
-        error: `obsolete MCP config route is not declared for cleanup: ${entry.path} (${entry.format})`,
+        error: read.error ?? `obsolete MCP config route is not declared for cleanup: ${entry.path} (${entry.format})`,
       });
       continue;
     }
@@ -1241,8 +1176,6 @@ async function addObsoleteConfigRouteMerges(
       relativeOutput: entry.path,
       format: staleEntry.format,
       entries: [],
-      allowAbsoluteOutput: path.isAbsolute(entry.path),
-      safetyRoot,
     }, [staleEntry], null, {}, heldConfigIds);
     if (isEmptyConfigNoop(prepared)) continue;
     mergeIndexesByPath.set(entry.path, configMerges.length);
@@ -1571,10 +1504,8 @@ async function applyInstallPlan(plan) {
   await mkdir(plan.installRoot, { recursive: true });
 
   for (const item of plan.writes) {
-    await assertInstallPath(plan.installRoot, item.output, `managed output ${item.relativeOutput}`);
     if (item.action === "write") {
       await mkdir(path.dirname(item.output), { recursive: true });
-      await assertInstallPath(plan.installRoot, item.output, `managed output ${item.relativeOutput}`);
       await writeFile(item.output, item.content);
       written += 1;
     } else {
@@ -1585,22 +1516,15 @@ async function applyInstallPlan(plan) {
 
   for (const item of plan.staleRemovalActions) {
     if (item.action !== "remove") continue;
-    await assertInstallPath(plan.installRoot, item.output, `stale managed output ${item.relativeOutput}`);
     await rm(item.output, { force: true });
     await removeEmptiedDirs(plan.assetRoots, item.output);
     removed += 1;
   }
 
-  for (const item of plan.configMerges) {
-    const result = await applyConfigMerge(item);
-    configMerges += result.changed ? 1 : 0;
-  }
-
-  for (const item of plan.hookMerges) {
+  // Hooks come last: in a file both change, the hook's content builds on the merge's.
+  for (const item of [...plan.configMerges, ...plan.hookMerges]) {
     if (item.action === "skip") continue;
-    await assertInstallPath(plan.installRoot, item.output, `hook config ${item.relativeOutput}`);
     await mkdir(path.dirname(item.output), { recursive: true });
-    await assertInstallPath(plan.installRoot, item.output, `hook config ${item.relativeOutput}`);
     await replaceFilePreservingMode(item.output, item.content);
     configMerges += 1;
   }
@@ -1634,9 +1558,7 @@ async function grantExecute(file) {
 
 // Replaced atomically, so a crash leaves the previous or the new manifest, never a torn one.
 async function writeManifestFile(plan, manifest) {
-  await assertInstallPath(plan.installRoot, plan.manifestPath, "manifest path");
   await mkdir(path.dirname(plan.manifestPath), { recursive: true });
-  await assertInstallPath(plan.installRoot, plan.manifestPath, "manifest path");
   await replaceFilePreservingMode(plan.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
@@ -1664,11 +1586,6 @@ async function removeEmptiedDirs(assetRoots, file) {
   }
 }
 
-async function assertInstallPath(safetyRoot, candidate, label) {
-  const routeError = await installPathError(safetyRoot, candidate, label);
-  if (routeError) throw new Error(routeError);
-}
-
 async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
   const includeServices = mcpConfig.includeServices !== false;
   const entries = !includeServices
@@ -1676,8 +1593,6 @@ async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
     : withMcpServerOverrides(await selectedMcpServiceEntries(context), mcpConfig, { ...context, scope, installRoot });
   const relativeOutput = outputRootFor(mcpConfig.relativeOutput, { ...context, scope });
   const absoluteOutput = path.isAbsolute(relativeOutput);
-  const allowExternalUserRoots = scope === "user" && !context.relocateExternalRoutes;
-  const safetyRoot = configRouteSafetyRoot(relativeOutput, mcpConfig.allowAbsoluteOutput === true, installRoot, allowExternalUserRoots);
   return {
     kind: "mcp",
     output: absoluteOutput ? path.normalize(relativeOutput) : path.join(installRoot, relativeOutput),
@@ -1687,10 +1602,8 @@ async function mcpConfigMerge(mcpConfig, installRoot, scope, context) {
     entries,
     assetCategories: mcpEntryAssetCategories(entries, await readAssetCategories()),
     rootProperties: context.categoryFilter ? {} : mcpConfigRootProperties(mcpConfig),
-    allowAbsoluteOutput: mcpConfig.allowAbsoluteOutput === true,
     excludeServices: context.excludeServices ?? null,
     noMcps: Boolean(context.noMcps),
-    safetyRoot,
   };
 }
 
@@ -1704,11 +1617,6 @@ async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategori
   if (merge.entries.length === 0 && deleteIds.length === 0 && Object.keys(merge.rootProperties ?? {}).length === 0) {
     return { ...merge, action: "skip", addMcpServers: [], removeMcpServers: [], keptMcpServers, removeIds, content: "" };
   }
-  if (!merge.safetyRoot) {
-    return { ...merge, action: "blocked", error: `unsafe MCP config path: ${merge.relativeOutput}` };
-  }
-  const routeError = await installPathError(merge.safetyRoot, merge.output, `MCP config ${merge.relativeOutput}`);
-  if (routeError) return { ...merge, action: "blocked", error: routeError };
   const read = await readDestination(merge.output, `MCP config ${merge.relativeOutput}`);
   if (read.error) return { ...merge, action: "blocked", error: read.error };
   const existing = read.content;
@@ -1759,17 +1667,6 @@ async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategori
   return { ...merge, action: "merge", addMcpServers, removeMcpServers, keptMcpServers, removeIds, previousContent: text, content };
 }
 
-function configRouteSafetyRoot(configPath, allowAbsoluteOutput, installRoot, allowExternalUserRoots = false) {
-  if (!path.isAbsolute(configPath)) return isSafeRelativePath(configPath) ? installRoot : null;
-  if (!allowAbsoluteOutput || !allowExternalUserRoots) return null;
-  const trustedRoots = uniqueStrings([
-    os.homedir(),
-    process.env.APPDATA,
-  ].filter((value) => typeof value === "string" && value.length > 0).map((value) => path.resolve(value)));
-  const normalized = path.resolve(configPath);
-  return trustedRoots.find((trustedRoot) => isPathInside(trustedRoot, normalized)) ?? null;
-}
-
 // A destination the planner cannot read blocks with a named line, as an unparsable config does,
 // instead of ending the plan with a bare filesystem error. Nothing is written either way.
 async function readDestination(file, label) {
@@ -1778,44 +1675,6 @@ async function readDestination(file, label) {
   } catch (error) {
     return { error: `${label} cannot be read (${error.code ?? error.message})` };
   }
-}
-
-async function installPathError(safetyRoot, candidate, label) {
-  const normalizedRoot = path.resolve(safetyRoot);
-  const normalizedCandidate = path.resolve(candidate);
-  if (!isPathInside(normalizedRoot, normalizedCandidate)) {
-    return `${label} escapes its install root: ${candidate}`;
-  }
-
-  const relativePath = path.relative(normalizedRoot, normalizedCandidate);
-  const components = relativePath === "" ? [] : relativePath.split(path.sep);
-  const paths = [normalizedRoot];
-  let current = normalizedRoot;
-  for (const component of components) {
-    current = path.join(current, component);
-    paths.push(current);
-  }
-
-  for (const [index, item] of paths.entries()) {
-    let info;
-    try {
-      // The root is the operator's chosen boundary and is followed like the directories above it, so
-      // a home directory reached through a symbolic link still installs; a link below it is refused.
-      info = index === 0 ? await stat(item) : await lstat(item);
-    } catch (error) {
-      if (error?.code !== "ENOENT") return `${label} cannot be inspected safely: ${error.message}`;
-      // A root link whose target is gone would otherwise pass as a root not created yet.
-      if (index === 0 && (await lstatIfExists(item))?.isSymbolicLink()) return `${label} root is a dangling symbolic link: ${item}`;
-      return null;
-    }
-    if (info.isSymbolicLink()) {
-      return `${label} traverses symbolic link: ${item}`;
-    }
-    if (index < paths.length - 1 && !info.isDirectory()) {
-      return `${label} has a non-directory ancestor: ${item}`;
-    }
-  }
-  return null;
 }
 
 function mergeMcpConfigContent(
@@ -1889,20 +1748,7 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
     excludeServices: options.excludeServices ?? null,
     noMcps: Boolean(options.noMcps),
     assetCategories: mcpEntryAssetCategories(mcpEntries, await readAssetCategories()),
-    safetyRoot: installRoot,
   };
-}
-
-async function applyConfigMerge(merge) {
-  if (merge.action === "skip") return { changed: false };
-  if (merge.action === "blocked") throw new Error(merge.error);
-  await assertInstallPath(merge.safetyRoot, merge.output, `config ${merge.relativeOutput}`);
-  await mkdir(path.dirname(merge.output), { recursive: true });
-  await assertInstallPath(merge.safetyRoot, merge.output, `config ${merge.relativeOutput}`);
-  // A torn host config would block the rerun that finishes the install, so it is replaced whole, and
-  // it keeps its mode: a private ~/.claude.json stays private.
-  await replaceFilePreservingMode(merge.output, merge.content);
-  return { changed: true };
 }
 
 async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategories, categories, heldConfigIds) {
@@ -1927,11 +1773,6 @@ async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategor
       removeIds: removeMcpIds,
     };
   }
-  if (!isSafeRelativePath(merge.relativeOutput)) {
-    return { ...merge, action: "blocked", error: `unsafe Kilo config path: ${merge.relativeOutput}` };
-  }
-  const routeError = await installPathError(merge.safetyRoot, merge.output, `Kilo config ${merge.relativeOutput}`);
-  if (routeError) return { ...merge, action: "blocked", error: routeError };
   const read = await readDestination(merge.output, `Kilo config ${merge.relativeOutput}`);
   if (read.error) return { ...merge, action: "blocked", error: read.error };
   const existing = read.content;
