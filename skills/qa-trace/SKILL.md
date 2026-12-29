@@ -27,7 +27,7 @@ Do not invent complex flag matrices; route into one of two postures:
    - **Transient Traversal State (Local Lead / Per-Agent Shards)**: Track `visited_edges`, `callee_summaries`, `spur_hits`, and `blind_spots` in the Lead Tracer's working state or per-agent disposable JSON shard files under `--state` or `$TMPDIR` (`<state_dir>/spur-<id>.json` / `callee-<fn>.json`, merged by the Lead—never concurrent writes to a single shared file).
    - **Synapse Durable Memory (When Wired)**: Query `memory_recall` at startup for prior confirmed subsystem invariants, and persist only **confirmed reusable project/subsystem invariants** via `memory_remember` using concise `<=64`-character tags (`mcps/synapse/src/contract.ts`). Do not store transient per-run traversal tables in Synapse.
 2. **Domain Skills & Grimoire Packs (On-Demand Lazy Fetch)**:
-   - At Step 1, load only the domain checklists matching the detected stack: native L2 `lint-kernel` for Linux kernel trees, `/arch-contract` (explicit L3 command, when defined), and `Grimoire` (`grimoire_search` / `grimoire_get`, `pack: "agent-surface-specialists"`) for specialists such as `ops-db-migrate`, language `lint-*`, or `qa-audit` rather than carrying irrelevant checklists in working memory.
+   - At Step 1, load only the domain checklists matching the detected stack: native L2 `lint-kernel` for Linux kernel trees, `/arch-contract` (explicit L3 command, when defined), and `Grimoire` (`grimoire_search` / `grimoire_get`, `pack: "agent-surface-specialists"`) for specialists such as `ops-db-migrate` or language `lint-*` rather than carrying irrelevant checklists in working memory.
 
 ## Traversal Strategy: Bidirectional Chop + Trunk-and-Spur Subagents
 

@@ -13,7 +13,7 @@ npm --prefix mcps/grimoire test # contract, indexer, store, server, and retrieva
 
 ## Served packs
 
-`src/served-packs.ts` indexes every `kind: "source-pack"` entry with `served_by: ["grimoire"]` in `src/registry/optional-services.json`: the first-party `agent-surface-specialists` pack (17 skills under `mcps/grimoire/skills/`) plus 13 external submodules (`about-security`, `anthropics-skills`, `cloudflare-skills`, `diagram-design`, `docker-skills`, `getsentry-skills`, required `hack-skills`, `impeccable`, `open-code-review`, `playwright-cli`, required `rev-skills`, `supabase-agent-skills`, and `vercel-agent-skills`).
+`src/served-packs.ts` indexes every `kind: "source-pack"` entry with `served_by: ["grimoire"]` in `src/registry/optional-services.json`: the first-party `agent-surface-specialists` pack (16 skills under `mcps/grimoire/skills/`) plus 13 external submodules (`about-security`, `anthropics-skills`, `cloudflare-skills`, `diagram-design`, `docker-skills`, `getsentry-skills`, required `hack-skills`, `impeccable`, `open-code-review`, `playwright-cli`, required `rev-skills`, `supabase-agent-skills`, and `vercel-agent-skills`).
 
 A full git checkout with initialized submodules indexes all 14 packs. The private npm tarball (`.npmignore`) bundles `agent-surface-specialists` plus 4 external packs (`diagram-design`, `hack-skills`, `open-code-review`, `rev-skills`).
 

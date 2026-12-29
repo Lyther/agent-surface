@@ -1,6 +1,6 @@
 ---
 name: qa-review
-description: "Use when reviewing or auditing a diff, PR, changed file set, directory/module, or entire repository for requirement completion, bugs, security flaws, architecture/design soundness, and code taste."
+description: "Use when reviewing or auditing a diff, PR, changed file set, directory/module, or entire repository for requirement completion, bugs, security flaws, architecture/design soundness, code taste, dependencies, tests, and operations."
 ---
 
 ## Objective
@@ -29,7 +29,7 @@ Select the execution mode by boundary and contract risk rather than raw file cou
 
 - **Single-Pass**: Self-contained edits (even across several files, e.g., mechanical renames or localized module updates) that do not alter external/public contracts, auth/security boundaries, concurrency/locking, or persisted schemas/migrations. Run one cold pass: check deliverables -> hunt defects -> self-disprove reachability -> assess data shapes & taste. Read `references/domain-heuristics.md` when touching auth, parsing, concurrency, crypto, CI, or migrations.
 - **Multi-Lens**: Changes modifying external/public contracts, auth/security, concurrency/state lifecycles, persistence/migrations, or coupled cross-subsystem invariants (when a full-repo audit is not requested). Read `references/subagent-lenses.md` and `references/domain-heuristics.md`. Run parallel cold subagents for **(1) Spec + Defect Hunting** and **(2) Architecture & Good-Taste Critique**, then run the **Skeptic Disprover** pass before synthesizing.
-- **Full Audit (Manifest Ledger)**: Large multi-subsystem diffs, directory audits, or whole-repository sign-off. Read both `references/subagent-lenses.md` and `references/domain-heuristics.md` and enforce the **Manifest Ledger Protocol** below.
+- **Full Audit (Manifest Ledger)**: Large multi-subsystem diffs, directory audits, or whole-repository sign-off. Read both `references/subagent-lenses.md` and `references/domain-heuristics.md` and enforce the **Manifest Ledger Protocol** below. For a directory or repository audit, also read `references/audit-domains.md` for its scope, extra domains, and verdicts.
 
 ### Manifest Ledger Protocol (Mandatory for Full Audit / Whole-Repo)
 
@@ -75,7 +75,7 @@ From Round 2 onward:
 ## Output Format
 
 ```markdown
-## qa-review Round {N} — {ACCEPTED | REJECTED}
+## qa-review Round {N} — {ACCEPTED | REJECTED; audits also BLOCKED | ADVISORY}
 Scope: {target · X/Y files inspected · LOC · Mode: Single-Pass|Multi-Lens|Full-Audit} · Gates: {executed checks; skipped checks}
 Summary: {1-2 direct sentences on merge verdict and architectural health; if REJECTED, state whether due to confirmed 🔴 defects, missing required real-path verification evidence, or both}
 
