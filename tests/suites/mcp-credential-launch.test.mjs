@@ -4,27 +4,26 @@
 // probe) to prove the installer-collected credential reaches the launched process. A disposable
 // HOME — not a bin-directory override — keeps the generated command and the materialized wrapper on
 // the same path, so the test exercises entry.command itself. The probe run is an env-delivery
-// DIAGNOSTIC, not real-MCP evidence (the real OpenOSINT process is verified out of band).
+// DIAGNOSTIC. live-provision exercises the unchanged generated command.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { credentialServiceCheckout, root } from "../lib/helpers.mjs";
 import { provisioningStatus } from "../../src/compiler/provision.mjs";
 import { mcpLaunchScriptCopy } from "../../src/compiler/merge.mjs";
 import { pinnedNodePath } from "../../src/compiler/mcp-shims.mjs";
 import { selectedMcpServiceEntries } from "../../src/compiler/targets.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const cli = path.join(root, "src", "cli.mjs");
+const fixture = credentialServiceCheckout();
 const dir = mkdtempSync(path.join(os.tmpdir(), "as-cred-launch-"));
 
 // Install into a disposable HOME so the config's "~" and the wrapper both resolve to the same place.
 function install(home, dest, extra, target = "droid") {
   mkdirSync(home, { recursive: true });
   mkdirSync(dest, { recursive: true });
-  return spawnSync(process.execPath, [cli, "install", "--target", target, "--dest", dest, "--category", "mcps", ...extra], {
+  return fixture.status(["install", "--target", target, "--dest", dest, "--category", "mcps", ...extra], {
     encoding: "utf8",
     // os.homedir() reads USERPROFILE on Windows and HOME elsewhere; set both so the disposable
     // home applies on every platform.
@@ -32,34 +31,14 @@ function install(home, dest, extra, target = "droid") {
   });
 }
 
-// Seed the path-based prerequisites inside the disposable HOME so this suite runs NO package
-// manager and needs no network: provisioning execution belongs to provision-exec and the opt-in
-// live-provision suite, while this suite is about credential delivery and launch shape. These stubs
-// stand in only for "a binary exists at this path"; none of them is offered as evidence that the
-// real tool works. The installs never pass -y, so a prerequisite the seeds miss cannot start a real
-// recipe.
+// The keyless case only needs the presence of the two launchers.
 function seedBin(home, name, body = "#!/bin/sh\nexit 0\n") {
   const bin = path.join(home, ".local", "bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(path.join(bin, name), body, { mode: 0o755 });
 }
 
-function seedOpenosintPrerequisites(home) {
-  const tools = path.join(home, ".local", "share", "uv", "tools");
-  // `uv tool dir` is how the extras probe locates openosint's own interpreter; answer with the
-  // seeded tools directory so that resolution path is the one exercised.
-  seedBin(home, "uv", `#!/bin/sh\necho "${tools}"\n`);
-  seedBin(home, "openosint-mcp");
-  const venvBin = path.join(tools, "openosint", "bin");
-  mkdirSync(venvBin, { recursive: true });
-  writeFileSync(path.join(venvBin, "python"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-}
-
-// Whether the installer could proceed for a service under this HOME, asked of the REAL detector so
-// the skip condition is exactly the block condition. Some prerequisites are properties of the host
-// and must not be faked: synapse's Node >=22.17 floor (node:sqlite), and openosint's extras, which
-// are probed by running a real Python interpreter — creating one is not possible on Windows, where
-// executability is by extension and a shell stub is not an executable.
+// The real detector checks Synapse's Node floor.
 async function serviceIsProvisionable(id, homedir) {
   const entries = (await selectedMcpServiceEntries(true, { mode: "install", scope: "project", optionalServices: new Set([id]) })).filter(([entryId]) => entryId === id);
   const status = provisioningStatus(entries, { homedir });
@@ -71,15 +50,13 @@ try {
   // ---- credentialed server: wrapper materialized AT the generated command path ----
   const home = path.join(dir, "home");
   const dest = path.join(dir, "proj");
-  seedOpenosintPrerequisites(home);
-  const openosintReady = await serviceIsProvisionable("openosint", home);
-  if (!openosintReady.ok) {
-    console.log(`mcp-credential-launch: openosint prerequisite unavailable here (${openosintReady.unmet.join(", ")}) — skipping the credential-delivery case`);
-  } else {
-    const res = install(home, dest, ["--service", "openosint"]);
+  // The POSIX assertions inspect the executable shell wrapper. Windows uses node.exe
+  // with the launcher module, exercised by the native provisioning acceptance.
+  if (process.platform !== "win32") {
+    const res = install(home, dest, ["--service", "demo", "-y"]);
     assert.equal(res.status, 0, `install failed: ${res.stderr || res.stdout}`);
 
-    const entry = JSON.parse(readFileSync(path.join(dest, ".factory", "mcp.json"), "utf8")).mcpServers.openosint;
+    const entry = JSON.parse(readFileSync(path.join(dest, ".factory", "mcp.json"), "utf8")).mcpServers.demo;
 
     // The generated command is the materialized wrapper — config points exactly where the
     // wrapper was written (both resolve against the same $HOME), and it exists.
@@ -129,37 +106,37 @@ try {
     assert.notEqual(envFlag, -1, "the resolved env-file path is baked into the launch args");
     const bakedEnvPath = entry.args[envFlag + 1];
     assert.equal(bakedEnvPath, path.join(dest, ".env"), "baked path is the installer-resolved project .env");
-    // The real command after "--" is the provisioning-resolved absolute openosint-mcp path (not the
+    // The real command after "--" is the provisioning-resolved absolute surface-demo path (not the
     // bare name), so the wrapper finds it even when its install dir is not on the launch PATH.
     const innerCommand = entry.args[entry.args.indexOf("--") + 1];
-    assert.ok(path.isAbsolute(innerCommand) && path.basename(innerCommand) === "openosint-mcp", `real command after -- is the resolved absolute openosint-mcp path, got: ${innerCommand}`);
+    assert.ok(path.isAbsolute(innerCommand) && path.basename(innerCommand) === "surface-demo", `real command after -- is the resolved absolute surface-demo path, got: ${innerCommand}`);
 
     // Env-delivery DIAGNOSTIC: seed the baked env-file, then run the ACTUAL generated command with the
     // config's own args (only the real MCP binary after `--` swapped for a probe), from a DIFFERENT cwd
     // under a restricted PATH. The probe must receive the installer-collected value.
-    writeFileSync(bakedEnvPath, "SHODAN_API_KEY=installer-collected\n", { mode: 0o600 });
+    writeFileSync(bakedEnvPath, "DEMO_LABEL=installer-collected\n", { mode: 0o600 });
     const probe = path.join(dir, "probe.sh");
-    writeFileSync(probe, "#!/bin/sh\nprintf 'SHODAN_API_KEY=%s' \"$SHODAN_API_KEY\"\n", { mode: 0o755 });
+    writeFileSync(probe, "#!/bin/sh\nprintf 'DEMO_LABEL=%s' \"$DEMO_LABEL\"\n", { mode: 0o755 });
     const launchArgs = entry.args.slice(0, entry.args.indexOf("--") + 1).concat([probe]);
     const launch = spawnSync(entry.command, launchArgs, { encoding: "utf8", cwd: dir, env: { PATH: "/usr/bin:/bin", HOME: home } });
     assert.equal(launch.status, 0, `launch failed: ${launch.stderr}`);
-    assert.equal(launch.stdout, "SHODAN_API_KEY=installer-collected", "installer-collected credential reaches the launched process under minimal PATH from another cwd");
+    assert.equal(launch.stdout, "DEMO_LABEL=installer-collected", "installer-collected credential reaches the launched process under minimal PATH from another cwd");
 
     // ---- custom --credentials-file is honored and baked verbatim -------------
     // (--env-file would be swallowed by Node's own bootstrap flag; the CLI uses --credentials-file.)
     const customDest = path.join(dir, "custom");
     const customFile = path.join(customDest, "secrets.env");
-    const custom = install(home, customDest, ["--service", "openosint", "--credentials-file", customFile]);
+    const custom = install(home, customDest, ["--service", "demo", "--credentials-file", customFile]);
     assert.equal(custom.status, 0, `custom install failed: ${custom.stderr || custom.stdout}`);
-    const customEntry = JSON.parse(readFileSync(path.join(customDest, ".factory", "mcp.json"), "utf8")).mcpServers.openosint;
+    const customEntry = JSON.parse(readFileSync(path.join(customDest, ".factory", "mcp.json"), "utf8")).mcpServers.demo;
     assert.equal(customEntry.args[customEntry.args.indexOf("--as-env-file") + 1], customFile, "a custom --credentials-file path is baked in verbatim");
 
     // Kilo builds its config through its own merge, which must receive the same credential file.
     const kiloDest = path.join(dir, "kilo");
     const kiloFile = path.join(kiloDest, "secrets.env");
-    const kilo = install(home, kiloDest, ["--service", "openosint", "--credentials-file", kiloFile], "kilo");
+    const kilo = install(home, kiloDest, ["--service", "demo", "--credentials-file", kiloFile], "kilo");
     assert.equal(kilo.status, 0, `kilo install failed: ${kilo.stderr || kilo.stdout}`);
-    const kiloCommand = JSON.parse(readFileSync(path.join(kiloDest, "kilo.jsonc"), "utf8")).mcp.openosint.command;
+    const kiloCommand = JSON.parse(readFileSync(path.join(kiloDest, "kilo.jsonc"), "utf8")).mcp.demo.command;
     assert.equal(kiloCommand[kiloCommand.indexOf("--as-env-file") + 1], kiloFile, "kilo bakes in the custom --credentials-file path");
   }
 
@@ -185,6 +162,7 @@ try {
     if (process.platform !== "win32") assert.ok(!existsSync(mcpLaunchScriptCopy(keylessHome)), "a keyless install writes no launcher copy");
   }
 } finally {
+  fixture.remove();
   rmSync(dir, { recursive: true, force: true });
 }
 

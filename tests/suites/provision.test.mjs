@@ -57,7 +57,7 @@ try {
   assert.equal(launchNameOf("C:\\Users\\u\\.local\\bin\\uv.exe", "win32"), "uv", "…including .exe");
   assert.equal(launchNameOf("C:\\tools\\my.tool.exe", "win32"), "my.tool", "only the trailing extension is dropped");
   assert.equal(launchNameOf("C:\\data\\report.txt", "win32"), "report.txt", "a non-PATHEXT extension is kept (it is part of the name)");
-  assert.equal(launchNameOf("/usr/local/bin/openosint-mcp", "linux"), "openosint-mcp", "POSIX keeps the plain basename");
+  assert.equal(launchNameOf("/usr/local/bin/demo-mcp", "linux"), "demo-mcp", "POSIX keeps the plain basename");
 
   // ---- POSIX executability: everything below resolves binaries by the execute BIT, and runs
   // real `#!/bin/sh` stubs as interpreters. A Windows filesystem can express neither, so these
@@ -191,8 +191,8 @@ try {
     // Windows, and either can be redirected by config — so a hard-coded path makes a SUCCESSFUL
     // install read as missing extras and silently drops the service. Ask the resolved manager instead.
     const toolsRoot = path.join(dir, "custom-uv-tools"); // deliberately NOT the default layout
-    mkdirSync(path.join(toolsRoot, "openosint", "bin"), { recursive: true });
-    const rootedPy = path.join(toolsRoot, "openosint", "bin", "python");
+    mkdirSync(path.join(toolsRoot, "demo", "bin"), { recursive: true });
+    const rootedPy = path.join(toolsRoot, "demo", "bin", "python");
     writeFileSync(rootedPy, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const uvStub = path.join(dir, "uv-stub");
     writeFileSync(uvStub, `#!/bin/sh\necho "${toolsRoot}"\n`, { mode: 0o755 });
@@ -200,7 +200,7 @@ try {
       id: "extras", kind: "tool", recipes: pyRecipe,
       detect: { python: {
         interpreter_root: { prerequisite: "uv", run: ["tool", "dir"] },
-        interpreter_subpaths: ["openosint/bin/python", "openosint/Scripts/python.exe"],
+        interpreter_subpaths: ["demo/bin/python", "demo/Scripts/python.exe"],
         interpreter: [path.join(dir, "default-layout-python")], // the old hard-coded fallback: absent here
         modules: ["shodan"],
       } },
@@ -211,8 +211,8 @@ try {
     assert.equal(rooted.satisfied, true, "a real install in a non-default tool directory is correctly satisfied");
 
     // The Windows venv layout (Scripts/python.exe) is selected from the same reported root.
-    mkdirSync(path.join(toolsRoot, "openosint", "Scripts"), { recursive: true });
-    const winPy = path.join(toolsRoot, "openosint", "Scripts", "python.exe");
+    mkdirSync(path.join(toolsRoot, "demo", "Scripts"), { recursive: true });
+    const winPy = path.join(toolsRoot, "demo", "Scripts", "python.exe");
     writeFileSync(winPy, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const uvStubWin = path.join(dir, "uv-stub.exe");
     writeFileSync(uvStubWin, `#!/bin/sh\necho "${toolsRoot}"\n`, { mode: 0o755 });

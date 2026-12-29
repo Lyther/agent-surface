@@ -49,12 +49,14 @@ node src/cli.mjs workflow init|doctor|apply|close --run <run_id> [...]
 | *(omitted)* | General baseline: rules, `ops-docs`, project ignores, Synapse and Grimoire MCP wiring | Prunes previously managed opt-in files and config entries |
 | `--category external` | Native `skill-pack`s (`archify`, `sanyuan-skills` minus `code-review-expert`) | Additive over baseline |
 | `--category development` | 8 L2 skills, 12 workflows, 6 subagents (4 on Droid), `no-ai-slop`, `chrome-devtools` MCP | Warns without blocking if optional `ocr` or `playwright-cli` is absent |
-| `--category cybersecurity` | `fenjing` and `openosint` MCPs | `about-security`, `hack-skills`, and `rev-skills` stay on demand in Grimoire |
+| `--category cybersecurity` | Rules and cleanup of previously managed cybersecurity MCPs | `about-security`, `hack-skills`, and `rev-skills` stay on demand in Grimoire |
 | `--category private` | Local gitignored overlays (`ops-server`, `ops-swarm`, `pentest-vuln-ctf`, `pentest-init`, `pentest-report`) | Explicit opt-in only |
 | `--category everything` | Baseline, `external`, all 3 asset categories, and first-party plus categorized MCPs | Single pass; stands alone and rejects `--service` |
 | `--category mcps --service <id>` | Explicit optional MCPs (`playwright`, `firefox-devtools`, `rea`, `ida-pro-mcp`, `pentest-ai`) | Additive; build [REA](docs/runbooks/rea.md) from `external/rea` before selecting `rea` |
 
 To install every asset category with only Synapse and Grimoire wired, run a baseline sync, then `--category external`, then `--category development,cybersecurity,private --service synapse,grimoire`.
+
+Fenjing and OpenOSINT are catalog-only entries in the local Grimoire MCP list. Direct selection with `--service` is retired. A cybersecurity sync removes their previously categorized entries. A full baseline or `everything` sync also removes older managed entries without category metadata. Unmanaged configuration and installed applications stay in place.
 
 ## Docs
 

@@ -8,7 +8,7 @@ import { ownTempRoot, run, status, useDisposableHome } from "../lib/helpers.mjs"
 const ownTmp = ownTempRoot("install-live");
 const RULES = ["code", "core", "git", "hitl", "repository", "task", "test", "tool"];
 
-// Live installs here wire credentialed MCP servers, which write the shared env launcher into HOME.
+// Wrapped MCP commands write their shared launcher into HOME.
 const disposableHome = useDisposableHome();
 
 // Table-driven live install smoke: each installable target must write a manifest

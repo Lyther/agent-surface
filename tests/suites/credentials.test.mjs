@@ -11,7 +11,7 @@ import {
   envExampleContent, envValueLiteral, formatEnvOnlyWarning, formatMissingCredentialError, missingRequiredKeys, promptHidden,
   readEnvFile, resolveEnvFilePath, secretIgnorePatterns, writeEnvExample, writeEnvValues,
 } from "../../src/compiler/credentials.mjs";
-import { status as cliStatus } from "../lib/helpers.mjs";
+import { credentialServiceCheckout } from "../lib/helpers.mjs";
 
 const dir = mkdtempSync(path.join(tmpdir(), "as-credentials-"));
 try {
@@ -40,16 +40,16 @@ try {
   // ---- classification + precedence --------------------------------------
   const services = [
     ["synapse", { credentials: {} }], // keyless → omitted
-    ["openosint", { credentials: { optional: [{ name: "SHODAN_API_KEY" }, { name: "HIBP_API_KEY" }] } }],
+    ["demo", { credentials: { optional: [{ name: "DEMO_LABEL" }, { name: "DEMO_GROUP" }] } }],
     ["acme", { credentials: { required: [{ name: "ACME_TOKEN" }], optional: [{ name: "ACME_REGION" }] } }],
   ];
   const status = credentialStatus(services, {
-    fileValues: { SHODAN_API_KEY: "from-file", ACME_TOKEN: "" }, // empty value counts as absent
-    processEnv: { HIBP_API_KEY: "from-env" },
+    fileValues: { DEMO_LABEL: "from-file", ACME_TOKEN: "" }, // empty value counts as absent
+    processEnv: { DEMO_GROUP: "from-env" },
   });
   assert.equal(status.find((s) => s.id === "synapse"), undefined, "keyless service omitted from status");
-  const osint = status.find((s) => s.id === "openosint");
-  assert.deepEqual(osint.optionalSatisfied.map((k) => k.name).sort(), ["HIBP_API_KEY", "SHODAN_API_KEY"], "file + env both satisfy optional keys");
+  const demo = status.find((s) => s.id === "demo");
+  assert.deepEqual(demo.optionalSatisfied.map((k) => k.name).sort(), ["DEMO_GROUP", "DEMO_LABEL"], "file + env both satisfy optional keys");
   const acme = status.find((s) => s.id === "acme");
   assert.deepEqual(acme.requiredMissing.map((k) => k.name), ["ACME_TOKEN"], "empty file value is treated as missing");
   assert.deepEqual(acme.optionalMissing.map((k) => k.name), ["ACME_REGION"]);
@@ -64,7 +64,7 @@ try {
   // ---- a key only this shell supplies gets one plan warning naming the env file ----
   // The launcher reads the env file, so a host started from the Dock or another GUI, which does not
   // inherit the installing shell's environment, launches the server without such a key.
-  assert.deepEqual(osint.envOnly, ["HIBP_API_KEY"], "a key satisfied only by the process env is env-only");
+  assert.deepEqual(demo.envOnly, ["DEMO_GROUP"], "a key satisfied only by the process env is env-only");
   const envOnly = (fileValues, processEnv) => credentialStatus(
     [["svc", { credentials: { required: [{ name: "REQ_KEY" }], optional: [{ name: "OPT_KEY" }] } }]],
     { fileValues, processEnv },
@@ -82,13 +82,16 @@ try {
     const dest = path.join(dir, "plan-proj");
     await mkdir(home, { recursive: true });
     await mkdir(dest, { recursive: true });
-    const plan = () => cliStatus(["install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "openosint", "--dry-run"], {
-      env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_DATA_HOME: path.join(home, ".local", "share"), SHODAN_API_KEY: "from-shell" },
-    }).stdout;
-    const warning = `  warning: SHODAN_API_KEY is set only in this shell's environment, which a host started from the Dock or another GUI does not inherit; add it to ${path.join(dest, ".env")}`;
-    assert.ok(plan().split("\n").includes(warning), "an env-only key is named in the plan");
-    await writeFile(path.join(dest, ".env"), "SHODAN_API_KEY=from-file\n");
-    assert.doesNotMatch(plan(), /warning: .*set only in this shell's environment/, "a key the env file holds draws no warning");
+    const fixture = credentialServiceCheckout();
+    const plan = () => fixture.run(["install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "demo", "--dry-run"], {
+      env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_DATA_HOME: path.join(home, ".local", "share"), DEMO_LABEL: "from-shell" },
+    });
+    const warning = `  warning: DEMO_LABEL is set only in this shell's environment, which a host started from the Dock or another GUI does not inherit; add it to ${path.join(dest, ".env")}`;
+    try {
+      assert.ok(plan().split("\n").includes(warning), "an env-only key is named in the plan");
+      await writeFile(path.join(dest, ".env"), "DEMO_LABEL=from-file\n");
+      assert.doesNotMatch(plan(), /warning: .*set only in this shell's environment/, "a key the env file holds draws no warning");
+    } finally { fixture.remove(); }
   }
 
   // ---- value encoding round-trips ---------------------------------------
@@ -191,7 +194,7 @@ try {
   const template = envExampleContent(status);
   assert.match(template, /^ACME_TOKEN=$/m, "template lists missing required key with empty value");
   assert.match(template, /^ACME_REGION=$/m, "template lists missing optional key");
-  assert.doesNotMatch(template, /^SHODAN_API_KEY=/m, "already-satisfied keys are not re-listed");
+  assert.doesNotMatch(template, /^DEMO_LABEL=/m, "already-satisfied keys are not re-listed");
   assert.doesNotMatch(template, /from-file|from-env/, "template carries no values");
 
   // The template is written when absent or generated earlier, never over an operator's own file.

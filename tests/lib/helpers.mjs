@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,6 +129,7 @@ export function disposableCheckout({ linkSubmodules = false } = {}) {
   const git = (args, options = {}) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: MAX_CAPTURE_BYTES, ...options });
   const links = [];
   const remove = () => {
+    process.off("exit", remove);
     if (!existsSync(parent)) return;
     try {
       // Unlink first, so removing the worktree never descends into the shared checkout.
@@ -175,7 +176,7 @@ export function disposableCheckout({ linkSubmodules = false } = {}) {
   const link = (relative) => {
     const target = path.join(dir, relative);
     rmSync(target, { recursive: true, force: true });
-    symlinkSync(path.join(root, relative), target, "dir");
+    symlinkSync(path.join(root, relative), target, process.platform === "win32" ? "junction" : "dir");
     links.push(target);
   };
   link("node_modules");
@@ -186,14 +187,50 @@ export function disposableCheckout({ linkSubmodules = false } = {}) {
     }
   }
   const sandboxCli = path.join(dir, "src", "cli.mjs");
-  // For check and build only: an install here would rewrite the MCP launcher in HOME with this
-  // sandbox's copy.
+  // Installs here require a disposable HOME so that launchers never point into a deleted checkout.
   return {
     root: dir,
     run: (args, options = {}) => execFileSync(process.execPath, [sandboxCli, ...args], { cwd: dir, encoding: "utf8", maxBuffer: MAX_CAPTURE_BYTES, ...options }),
     status: (args, options = {}) => spawnSync(process.execPath, [sandboxCli, ...args], { cwd: dir, encoding: "utf8", maxBuffer: MAX_CAPTURE_BYTES, ...options }),
     remove,
   };
+}
+
+// SUBSTITUTE_JUSTIFICATION
+// - substitute: an optional credentialed service in an isolated registry
+// - replaces: a dependency on an operator-installed third-party application
+// - necessity: the shipped registry has no credentialed MCP
+// - real-option: the CLI runs a local shim installation recipe and resolves it off PATH
+// - proof-limit: no third-party package manager or remote provider is exercised
+// - real-proof: live-provision starts the built Grimoire server via the generated command
+export function credentialServiceCheckout() {
+  const sandbox = disposableCheckout();
+  const file = path.join(sandbox.root, "src", "registry", "optional-services.json");
+  const registry = JSON.parse(readFileSync(file, "utf8"));
+  const recipe = {
+    run: [process.execPath, path.join(root, "tests", "fixtures", "install-demo.mjs")],
+    source: "local demo launcher",
+  };
+  registry.services.demo = {
+    status: "optional", kind: "mcp", optional: true,
+    source_url: "https://github.com/Lyther/agent-surface",
+    notes: ["Test-only launcher for the checkout's Grimoire server."],
+    mcp: {
+      server: { type: "stdio", command: "surface-demo", args: [] },
+      validation_hint: "Start the generated command and verify Grimoire's tools/list response.",
+    },
+    credentials: { optional: [{ name: "DEMO_LABEL" }] },
+    provisioning: { prerequisites: [
+      {
+        id: "surface-demo", kind: "launch-binary",
+        detect: { paths: ["~/.local/bin/surface-demo", "~/.local/bin/surface-demo.cmd"] },
+        recipes: { darwin: [recipe], linux: [recipe], win32: [recipe] },
+      },
+      { id: "demo-extra", kind: "tool", optional: true, detect: { files: ["~/.demo-extra"] } },
+    ] },
+  };
+  writeFileSync(file, JSON.stringify(registry));
+  return sandbox;
 }
 
 // A suite keeps every fixture path under one temporary root that only this run owns. A fixed path
@@ -207,8 +244,8 @@ export function ownTempRoot(suite) {
 
 // An install that wires a wrapped MCP server writes the shared env launcher into $HOME/.local/bin
 // and its launcher module into $HOME/.local/share/agent-surface. A suite that runs such installs calls this
-// first: HOME points at a disposable home with the operator's provisioned binaries and uv tool
-// environments linked in, so prerequisite detection finds the real tools while the launcher lands
+// first: HOME points at a disposable home with the operator's provisioned binaries
+// linked in, so prerequisite detection finds the real tools while the launcher lands
 // in the disposable home and the operator's is never rewritten.
 export function useDisposableHome() {
   const operatorHome = os.homedir();
@@ -223,9 +260,6 @@ export function useDisposableHome() {
   for (const name of existsSync(operatorBin) ? readdirSync(operatorBin) : []) {
     if (name !== "agent-surface-mcp-env") link(path.join(home, ".local", "bin", name), path.join(operatorBin, name));
   }
-  // uv keeps its tool environments under the home, and openosint's extras are detected inside them.
-  const uvTools = path.join(operatorHome, ".local", "share", "uv");
-  if (existsSync(uvTools)) link(path.join(home, ".local", "share", "uv"), uvTools);
   // Grimoire requires its built index beside the launcher so failed/missing index builds are caught.
   // Resolve from the operator's effective GRIMOIRE_DIR before stripping overrides in the disposable env.
   const operatorGrimoireDir = process.env.GRIMOIRE_DIR ?? path.join(operatorHome, ".grimoire");
@@ -247,6 +281,7 @@ export function useDisposableHome() {
   let restored = false;
   const restore = () => {
     if (restored) return;
+    process.off("exit", restore);
     restored = true;
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];

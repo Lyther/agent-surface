@@ -157,6 +157,8 @@ Notable changes to agent-surface and its first-party MCP services. Format: [Keep
 
 ### Removed
 
+- **Direct Fenjing and OpenOSINT installation** — Both names remain in the private Grimoire MCP list. The installer no longer selects or provisions either service. CI exercises credential delivery with a local test launcher.
+
 - **Forced signing in `ship-commit`** (`commands/ship-commit.md`) - the command no longer adds `-S` when a signing key is configured, and signing is off its list of commit blockers to fix. Signing is left to the human; the kernel `Signed-off-by:` rules are unchanged.
 - **Public `ops-pentest-report` specialist and `boot-new` security hash targets** (`mcps/grimoire/skills/ops-pentest-report/`, `commands/boot-new/references/security.md`, `commands/ops-docs/`, `commands/boot-report.md`) - retires the public `ops-pentest-report` Grimoire skill (`26` first-party specialists remain) and replaces `SHA256SUMS` hash targets in `boot-new`'s security workspace blueprint with an ignored-file `make check` guard.
 - **`dev-plan` skill** (`skills/dev-plan/`, `src/registry/development-assets.json`, `docs/reference/targets.md`) - removed the Layer 2 `dev-plan` skill (`8` canonical skills remain); harnesses handle planning natively via built-in plan modes, and installs prune previously managed `dev-plan` copies automatically.

@@ -8,7 +8,7 @@
 git submodule update --init --recursive
 npm ci
 npm run install:mcps
-node src/cli.mjs install --target droid --dest "$(mktemp -d)" --category mcps --service openosint,chrome-devtools -y
+node src/cli.mjs install --target droid --dest "$(mktemp -d)" --category mcps --service chrome-devtools -y
 npm run check && npm test
 ```
 
@@ -16,7 +16,7 @@ Tooling requirements:
 
 - Compile and `npm run check`: Node `>= 20.12` and initialized submodules.
 - `npm run install:mcps` and MCP package suites (`npm --prefix mcps/synapse test`, `npm --prefix mcps/grimoire test`): Node `>= 22.17` (`node:sqlite`).
-- Offline `npm test`: `python3 >= 3.11` on `PATH` (for stdlib `tomllib` checks), provisioned `openosint==2.27.0` with provider extras (installed by the `-y` command above), and `xdg-user-dir` (`xdg-user-dirs`) on Linux. On headless Linux without Google's Chrome package repo, `--service openosint -y` is enough for offline `npm test`.
+- Offline `npm test` requires `python3 >= 3.11` on `PATH` for stdlib `tomllib` checks and `xdg-user-dir` (`xdg-user-dirs`) on Linux. Credential and provisioning tests use an isolated local service. The opt-in `AGENT_SURFACE_LIVE_PROVISION=1` acceptance requires a built Grimoire server.
 - Live networked acceptances stay skipped during `npm test` unless enabled with `AGENT_SURFACE_LIVE_*=1`.
 
 ## Development loop

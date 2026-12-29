@@ -2,7 +2,7 @@
 import * as TOML from "@decimalturn/toml-patch";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -18,6 +18,7 @@ import { selectedMcpServiceEntries, targets } from "../../src/compiler/targets.m
 import {
   clineIdeUserDataRoot,
   clineUserMcpRoutes,
+  credentialServiceCheckout,
   files,
   hasLocalOpsServerSkill,
   hasLocalPentestInitCommand,
@@ -28,8 +29,8 @@ import {
   ownTempRoot,
   root,
   run, status,
-  writeFirstPartyLaunchers,
   withUmask,
+  writeFirstPartyLaunchers,
   useDisposableHome,
 } from "../lib/helpers.mjs";
 
@@ -90,7 +91,7 @@ function restoreSuiteChromeFixture() {
   rmSync(suiteChromeMarkerDir, { recursive: true, force: true });
 }
 
-// Live installs here wire credentialed MCP servers, which write the shared env launcher into HOME.
+// Wrapped MCP commands write their shared launcher into HOME.
 const disposableHome = useDisposableHome();
 
 // Ensure chrome-devtools prerequisite detection has an explicit, deterministic state in this suite
@@ -361,9 +362,17 @@ planLacks(qwenCodeDevelopmentPlan, [
 ], "qwen-code development isolation");
 
 const qwenCodeCybersecurityPlan = dryRun("qwen-code", ["--category", "cybersecurity"]);
-planHas(qwenCodeCybersecurityPlan, [
-  /\.qwen\/settings\.json MCP \+= fenjing, openosint$/m,
-], "qwen-code cybersecurity assets");
+planHas(qwenCodeCybersecurityPlan, [/^categories: cybersecurity$/m, /config merges 0, blocked 0/], "qwen-code cybersecurity assets");
+planLacks(qwenCodeCybersecurityPlan, [/MCP \+=/, /fenjing|openosint/i, /mcp credentials:/], "catalogs are not direct installs");
+for (const id of ["fenjing", "openosint"]) {
+  assert.equal(Object.hasOwn(suiteOptionalRegistry, id), false, id);
+  const dest = ownTmp("retired-" + id);
+  const retired = status(["install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", id]);
+  assert.equal(retired.status, 1);
+  assert.match(retired.stderr, new RegExp("missing optional MCP service: " + id));
+  assert.doesNotMatch(retired.stdout, /provisioning:/);
+  assert.equal(existsSync(dest), false);
+}
 planLacks(qwenCodeCybersecurityPlan, [/skills\/dev-feature\//, /skills\/ctf-ai-ml\//, /pentest-ai/, /pentest-init/, /pentest-report/, /pentest-vuln-ctf/, /ida-pro-mcp/], "qwen-code cybersecurity isolation");
 
 const qwenCodePentestAiPlan = dryRun("qwen-code", ["--category", "mcps", "--service", "pentest-ai"]);
@@ -378,7 +387,7 @@ planHas(qwenCodeEverythingPlan, [
   /\.qwen\/skills\/archify\//,
   /\.qwen\/skills\/dev-feature\//,
   /\.qwen\/skills\/ship-commit\/SKILL\.md/,
-  /\.qwen\/settings\.json MCP \+= chrome-devtools, fenjing, grimoire, openosint, synapse/,
+  /\.qwen\/settings\.json MCP \+= chrome-devtools, grimoire, synapse$/m,
 ], "qwen-code everything carries the baseline, external and every asset category");
 
 const antigravityCliDevelopmentPlan = dryRun("antigravity-cli", ["--category", "development"]);
@@ -755,33 +764,47 @@ SUBSTITUTE_JUSTIFICATION
     run(["install", "--target", "qwen-code", "--scope", "user", "--dest", dest, "--category", "cybersecurity"]);
     assert.equal(existsSync(generalSkill), true);
     assert.equal(existsSync(externalSkill), true);
-    assert.equal(Object.hasOwn(JSON.parse(readFileSync(settingsPath, "utf8")).mcpServers, "fenjing"), true);
     assert.equal(existsSync(developmentSkill), false);
-
-    const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
-    settings.mcpServers["old-cyber"] = { command: "remove-me", args: [] };
-    // Installs made while ida-pro-mcp was in the category wired it and recorded it as cybersecurity.
-    settings.mcpServers["ida-pro-mcp"] = { command: "idalib-mcp", args: ["--stdio"] };
-    writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    const configEntry = manifest.config_entries.find((entry) => entry.path === ".qwen/settings.json");
-    assert.deepEqual(configEntry.asset_categories, {
-      fenjing: "cybersecurity",
-      openosint: "cybersecurity",
-    });
-    configEntry.ids.push("old-cyber", "ida-pro-mcp");
-    configEntry.asset_categories["old-cyber"] = "cybersecurity";
-    configEntry.asset_categories["ida-pro-mcp"] = "cybersecurity";
-    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-
-    run(["install", "--target", "qwen-code", "--scope", "user", "--dest", dest, "--category", "cybersecurity"]);
-    const resynced = JSON.parse(readFileSync(settingsPath, "utf8")).mcpServers;
-    assert.equal(Object.hasOwn(resynced, "old-cyber"), false);
-    assert.equal(Object.hasOwn(resynced, "ida-pro-mcp"), false, "the next cybersecurity install removes the ida-pro-mcp entry an earlier one wired");
-    run(["install", "--target", "qwen-code", "--scope", "user", "--dest", dest, "--category", "mcps"]);
-    const mcpServers = JSON.parse(readFileSync(settingsPath, "utf8")).mcpServers;
-    assert.equal(Object.hasOwn(mcpServers, "fenjing"), true);
-    assert.equal(Object.hasOwn(mcpServers, "openosint"), true);
+    const readServers = () => JSON.parse(readFileSync(settingsPath, "utf8")).mcpServers;
+    const baseline = readServers();
+    assert.deepEqual(Object.keys(baseline).sort(), ["grimoire", "synapse"]);
+    baseline.personal = { command: "keep-me", args: [] };
+    const sync = ["install", "--target", "qwen-code", "--scope", "user", "--dest", dest];
+    // Seed configurations written by previous releases. A full sync must also
+    // retire older claims that predate per-service category stamps.
+    for (const category of ["cybersecurity", "everything"]) {
+      const args = [...sync, "--category", category];
+      const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      const config = manifest.config_entries.find((entry) => entry.path === ".qwen/settings.json");
+      const retired = ["fenjing", "openosint", "old-cyber", "ida-pro-mcp"];
+      settings.mcpServers = { ...baseline };
+      for (const id of retired) {
+        settings.mcpServers[id] = { command: "remove-me", args: [] };
+        config.ids.push(id);
+      }
+      if (category === "cybersecurity") {
+        config.asset_categories = Object.fromEntries(retired.map((id) => [id, category]));
+      } else {
+        delete config.asset_categories;
+      }
+      writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
+      writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+      const preview = run([...args, "--dry-run"]);
+      assert.match(preview, /MCP -= .*fenjing.*openosint/);
+      assert.deepEqual(readServers(), settings.mcpServers, "preview leaves the previous config intact");
+      run(args);
+      const resynced = readServers();
+      for (const id of retired) assert.equal(Object.hasOwn(resynced, id), false, id);
+      assert.deepEqual(resynced.personal, baseline.personal);
+      if (category === "cybersecurity") assert.deepEqual(resynced, baseline);
+      const saved = JSON.parse(readFileSync(manifestPath, "utf8")).config_entries;
+      assert.ok(saved.every((entry) => entry.ids.every((id) => !retired.includes(id))));
+      assert.doesNotMatch(run([...args, "--dry-run"]), /MCP -=/);
+    }
+    run([...sync, "--category", "mcps"]);
+    assert.equal(Object.hasOwn(readServers(), "fenjing"), false);
+    assert.equal(Object.hasOwn(readServers(), "openosint"), false);
     run(["install", "--target", "qwen-code", "--scope", "user", "--dest", dest, "--category", "external"]);
     assert.equal(existsSync(externalSkill), true);
   } finally {
@@ -804,8 +827,7 @@ SUBSTITUTE_JUSTIFICATION
   try {
     const plan = run([...installArgs(single, "--category", "everything"), "--dry-run"]);
     assert.match(plan, /^categories: everything$/m);
-    assert.match(plan, /^mcp credentials:$/m);
-    assert.match(plan, /openosint/);
+    assert.doesNotMatch(plan, /^mcp credentials:|fenjing|openosint/im);
     run(installArgs(sequenced));
     run(installArgs(sequenced, "--category", "external"));
     run(installArgs(sequenced, "--category", "development,cybersecurity,private"));
@@ -831,7 +853,7 @@ SUBSTITUTE_JUSTIFICATION
       else assert.ok(left.equals(right), `${file} has the same bytes as the sequence`);
     }
     const mcpIds = (dest) => Object.keys(TOML.parse(readFileSync(path.join(dest, ".codex", "config.toml"), "utf8")).mcp_servers).sort();
-    assert.deepEqual(mcpIds(single), ["chrome-devtools", "fenjing", "grimoire", "openosint", "synapse"]);
+    assert.deepEqual(mcpIds(single), ["chrome-devtools", "grimoire", "synapse"]);
     assert.deepEqual(mcpIds(single), mcpIds(sequenced));
     const kilo = (dest) => parseJsonc(readFileSync(path.join(dest, ".config", "kilo", "kilo.jsonc"), "utf8"), "kilo");
     assert.deepEqual(kilo(single).instructions, kilo(sequenced).instructions);
@@ -868,7 +890,7 @@ SUBSTITUTE_JUSTIFICATION
     run(installArgs(sequenced, "--category", "development,cybersecurity,private"));
     run(installArgs(single, "--category", "everything"));
     for (const file of [path.join(".kiro", "settings", "mcp.json"), "mcp.json"]) {
-      assert.deepEqual(mcpIds(single, file), ["chrome-devtools", "fenjing", "grimoire", "openosint", "synapse"], file);
+      assert.deepEqual(mcpIds(single, file), ["chrome-devtools", "grimoire", "synapse"], file);
       assert.deepEqual(mcpIds(single, file), mcpIds(sequenced, file), file);
     }
     assert.equal(read(single, "config.toml"), read(sequenced, "config.toml"), "config.toml matches the sequence");
@@ -887,14 +909,14 @@ SUBSTITUTE_JUSTIFICATION
     const configPath = path.join(dest, ".config", "kilo", "kilo.jsonc");
     const manifestPath = path.join(dest, ".agent-surface", "kilo-manifest.json");
     const resync = ["install", "--target", "kilo", "--scope", "user", "--dest", dest, "--category", "cybersecurity"];
-    run(resync);
+    run(["install", "--target", "kilo", "--scope", "user", "--dest", dest]);
     const config = parseJsonc(readFileSync(configPath, "utf8"));
     config.mcp["old-cyber"] = { type: "local", command: ["remove-me"] };
     writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     const configEntry = manifest.config_entries.find((entry) => entry.path === ".config/kilo/kilo.jsonc");
     configEntry.ids.push("old-cyber");
-    configEntry.asset_categories["old-cyber"] = "cybersecurity";
+    configEntry.asset_categories = { ...configEntry.asset_categories, "old-cyber": "cybersecurity" };
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
     const plan = run([...resync, "--dry-run"]);
@@ -1195,9 +1217,7 @@ if (process.platform !== "win32") {
 
 // Headless without -y, the apply never runs a recipe: it wires from the current detection, and a
 // REQUIRED gap makes it refuse (exit 1) and keep that service's config. The repeat preview must say
-// the same. Each case builds a scratch HOME from real executables: the first-party launchers are
-// env-shebang files, and uv is the real one with its tool directory and bin directory inside the
-// scratch HOME, so nothing is written to any real ~/.local/bin.
+// the same. Keep every generated launcher under a scratch HOME.
 if (process.platform !== "win32") {
   const launcherHome = (name) => {
     const home = ownTmp(name);
@@ -1212,23 +1232,24 @@ if (process.platform !== "win32") {
     return { home, bin };
   };
   const nodeDir = path.dirname(process.execPath);
-  const installArgs = (home) => ["install", "--target", "codex", "--scope", "user", "--dest", path.join(home, "dest"), "--category", "cybersecurity"];
+  const fixture = credentialServiceCheckout();
+  const installArgs = (home) => ["install", "--target", "codex", "--scope", "user", "--dest", path.join(home, "dest"), "--category", "mcps", "--service", "demo"];
   const cleanPath = (...dirs) => [...dirs, nodeDir, "/usr/bin", "/bin"].join(path.delimiter);
 
-  // REQUIRED gap: openosint-mcp is truly absent (and no uv on PATH to recipe it).
+  // REQUIRED gap: the local launcher has not been installed.
   const required = launcherHome("required-gap-home");
   try {
     const env = { ...process.env, HOME: required.home, USERPROFILE: required.home, PATH: cleanPath(required.bin) };
     const args = installArgs(required.home);
-    const first = status(args, { env });
+    const first = fixture.status(args, { env });
     assert.equal(first.status, 1, first.stdout);
-    const preview = status([...args, "--dry-run"], { env });
+    const preview = fixture.status([...args, "--dry-run"], { env });
     assert.equal(preview.status, 0, "a dry run reports the refusal without failing, as every dry run with missing prerequisites does");
-    assert.match(preview.stdout, /openosint-mcp MISSING/);
+    assert.match(preview.stdout, /surface-demo MISSING/);
     assert.match(preview.stdout, /^counts: .*config merges 0, blocked 0$/m, "the refused service's merge is not previewed");
-    assert.doesNotMatch(preview.stdout, /MCP \+=.*openosint/);
+    assert.doesNotMatch(preview.stdout, /MCP \+=.*demo/);
     assert.match(preview.stdout, /^mcp prerequisites unmet: prerequisites missing; re-run with -y to install them/m);
-    const apply = status(args, { env });
+    const apply = fixture.status(args, { env });
     assert.equal(apply.status, 1);
     assert.match(apply.stdout, /^mcp prerequisites unmet: prerequisites missing; re-run with -y to install them/m);
     assert.match(apply.stdout, /^ {2}config merges: 0$/m);
@@ -1339,59 +1360,22 @@ if (process.platform !== "win32") {
     }
   }
 
-  // OPTIONAL gap only. The suite stays offline, so the required-extras environment is not resolved
-  // again: the provisioned openosint tool environment (README, CI) is found read-only through the
-  // inherited `uv tool dir` and copied into the case's own UV_TOOL_DIR without the optional lookup
-  // tools. The real uv and the real interpreter then run the detection; every uv state directory
-  // lives inside the case home, so nothing is written outside it. Without that environment the case
-  // reports it and does not run, like the credential-delivery case in mcp-credential-launch.
-  const optionalTools = /^(holehe|sublist3r|sherlock)/i;
-  // Resolved the way production resolves it: the registry's uv prerequisite, PATH command first and
-  // then ~/.local/bin/uv, so a uv that only the home directory provides is found too.
-  const uvPrerequisite = JSON.parse(readFileSync(path.join(root, "src", "registry", "optional-services.json"), "utf8"))
-    .services.openosint.provisioning.prerequisites.find((item) => item.id === "uv");
-  const uvDetected = detectPrerequisite(uvPrerequisite);
-  const uvPath = uvDetected.satisfied ? uvDetected.resolvedPath : null;
-  const inheritedTools = uvPath === null ? null : spawnSync(uvPath, ["tool", "dir"], { encoding: "utf8" }).stdout?.trim();
-  const provisionedEnv = inheritedTools ? path.join(inheritedTools, "openosint") : null;
-  const provisionedMcp = provisionedEnv ? path.join(provisionedEnv, "bin", "openosint-mcp") : null;
-  if (provisionedMcp === null || !existsSync(provisionedMcp)) {
-    console.log("install: the provisioned openosint environment is unavailable here; skipping the optional-gap preview case");
-  } else {
-    const optional = launcherHome("optional-gap-home");
-    try {
-      const toolDir = path.join(optional.home, "uv-tools");
-      cpSync(provisionedEnv, path.join(toolDir, "openosint"), {
-        recursive: true,
-        verbatimSymlinks: true,
-        filter: (source) => !optionalTools.test(path.basename(source)),
-      });
-      symlinkSync(path.join(toolDir, "openosint", "bin", "openosint-mcp"), path.join(optional.bin, "openosint-mcp"));
-      const env = {
-        ...process.env,
-        HOME: optional.home,
-        USERPROFILE: optional.home,
-        UV_TOOL_DIR: toolDir,
-        UV_TOOL_BIN_DIR: optional.bin,
-        UV_CACHE_DIR: path.join(optional.home, "uv-cache"),
-        UV_PYTHON_INSTALL_DIR: path.join(optional.home, "uv-python"),
-        UV_OFFLINE: "1",
-        XDG_DATA_HOME: path.join(optional.home, ".local", "share"),
-        XDG_CACHE_HOME: path.join(optional.home, ".cache"),
-        XDG_CONFIG_HOME: path.join(optional.home, ".config"),
-        PATH: cleanPath(optional.bin, path.dirname(uvPath)),
-      };
-      const args = installArgs(optional.home);
-      run(args, { env });
-      const preview = run([...args, "--dry-run"], { env });
-      assert.match(preview, /openosint-tools MISSING .*\(optional\)/, "the optional gap is what this case is about");
-      assert.doesNotMatch(preview, /openosint-(mcp|extras) MISSING/);
-      assert.match(preview, /^counts: .*config merges 0, blocked 0$/m);
-      assert.doesNotMatch(preview, /MCP \+=/);
-      assert.match(run(args, { env }), /^ {2}config merges: 0$/m);
-    } finally {
-      rmSync(optional.home, { recursive: true, force: true });
-    }
+  // OPTIONAL gap only. Install the required launcher using the local recipe,
+  // leave the optional file absent, then compare the repeat preview and apply.
+  const optional = launcherHome("optional-gap-home");
+  try {
+    const env = { ...process.env, HOME: optional.home, USERPROFILE: optional.home, PATH: cleanPath(optional.bin) };
+    const args = installArgs(optional.home);
+    fixture.run([...args, "-y"], { env });
+    const preview = fixture.run([...args, "--dry-run"], { env });
+    assert.match(preview, /demo-extra MISSING .*\(optional\)/);
+    assert.match(preview, /surface-demo ok/);
+    assert.match(preview, /^counts: .*config merges 0, blocked 0$/m);
+    assert.doesNotMatch(preview, /MCP \+=/);
+    assert.match(fixture.run(args, { env }), /^ {2}config merges: 0$/m);
+  } finally {
+    fixture.remove();
+    rmSync(optional.home, { recursive: true, force: true });
   }
 }
 

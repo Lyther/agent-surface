@@ -1,22 +1,20 @@
 #!/usr/bin/env node
-// Install-level provisioning gating, exercised through the real CLI against the real registry — but
-// NEVER running a real package manager: no install here passes -y, and without it a headless install
-// runs no recipe, so a prerequisite missing from the disposable HOME is reported, never installed on
-// the developer's machine.
+// The production CLI gates startup against the real registry. Tests needing a credentialed
+// service use an isolated registry whose only recipe writes a local shim in a disposable HOME.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
+import { cli, credentialServiceCheckout, root } from "../lib/helpers.mjs";
 import { MCP_ENV_LAUNCHER, mcpLaunchScriptCopy } from "../../src/compiler/merge.mjs";
 import { optionalPackWarningLines } from "../../src/compiler/install.mjs";
 import { dedupeActions } from "../../src/compiler/provision-exec.mjs";
 import { provisioningStatus, selectRecipe } from "../../src/compiler/provision.mjs";
 import { selectedMcpServiceEntries } from "../../src/compiler/targets.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const cli = path.join(root, "src", "cli.mjs");
+const fixture = credentialServiceCheckout();
 const dir = mkdtempSync(path.join(os.tmpdir(), "as-prov-install-"));
 
 // REA is selected by name, never by a general or asset-category install.
@@ -30,7 +28,7 @@ for (const categories of [undefined, ["mcps"], ["development"], ["cybersecurity"
 const fullProfileIds = (await selectedMcpServiceEntries(true, {
   mode: "install", scope: "user", categoryFilter: null, fullProfile: true,
 })).map(([id]) => id);
-assert.deepEqual(fullProfileIds, ["chrome-devtools", "fenjing", "grimoire", "openosint", "synapse"]);
+assert.deepEqual(fullProfileIds, ["chrome-devtools", "grimoire", "synapse"]);
 assert.ok(!fullProfileIds.includes("rea"), "REA stays opt-in under the full profile");
 const reaEntries = await selectedMcpServiceEntries(true, {
   mode: "build", scope: "user", categoryFilter: new Set(["mcps"]), optionalServices: new Set(["rea"]),
@@ -42,17 +40,17 @@ assert.deepEqual(reaEntries[0][1].mcp.server, { type: "stdio", command: "rea", a
 // A service dropped for failed provisioning must vanish from the entry list WITHOUT being reported as
 // a "missing" explicitly-requested service (exclusion happens after the request is validated).
 {
-  const ctx = (extra) => ({ mode: "install", scope: "project", optionalServices: new Set(["openosint"]), ...extra });
+  const ctx = (extra) => ({ mode: "install", scope: "project", optionalServices: new Set(["playwright"]), ...extra });
   const included = await selectedMcpServiceEntries(true, ctx());
-  assert.deepEqual(included.map(([id]) => id), ["openosint"], "the requested service is selected");
-  const excluded = await selectedMcpServiceEntries(true, ctx({ excludeServices: new Set(["openosint"]) }));
+  assert.deepEqual(included.map(([id]) => id), ["playwright"], "the requested service is selected");
+  const excluded = await selectedMcpServiceEntries(true, ctx({ excludeServices: new Set(["playwright"]) }));
   assert.deepEqual(excluded.map(([id]) => id), [], "excludeServices drops the service and does not raise a missing-service error");
 }
 
-function install(home, dest, env) {
+function installDemo(home, dest, env, ...args) {
   mkdirSync(home, { recursive: true });
   mkdirSync(dest, { recursive: true });
-  return spawnSync(process.execPath, [cli, "install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "openosint"], {
+  return fixture.status(["install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "demo", ...args], {
     encoding: "utf8",
     // os.homedir() reads USERPROFILE on Windows and HOME elsewhere; set both so the disposable
     // home applies on every platform.
@@ -71,6 +69,8 @@ function installServices(home, dest, services) {
 }
 
 try {
+  assert.equal(fixture.run(["check"]).trim(), "check: ok", "the disposable service must satisfy the registry contract");
+
   // ---- a partial install must not rewrite a WORKING sibling's configuration -----------
   // Requesting a service whose prerequisite cannot be established drops that service — but every
   // surviving service must stay on the normal resolution path. Rebuilding them without launch
@@ -123,24 +123,6 @@ try {
   }
 
   // ---- Windows setup contracts, asserted against the REAL registry --------------------
-  const openosintPrereqs = registry.openosint.provisioning.prerequisites;
-  const uvPrereq = openosintPrereqs.find((p) => p.id === "uv");
-
-  // The same-run bootstrap must close on Windows too: whatever installs uv has to leave it somewhere
-  // re-detection already looks. WinGet packages install into WinGet's own portable locations, which
-  // are not on the running process's PATH and are not a declared detect path — so the next
-  // `uv tool install` would still fail. The standalone installer targets ~/.local/bin, which IS one.
-  const uvWin = selectRecipe(uvPrereq.recipes.win32, { platform: "win32", env: { PATH: "" } });
-  assert.ok(uvWin, "a Windows host with no package manager can still bootstrap uv (no `requires` gate)");
-  assert.ok(uvWin.run.join(" ").includes("astral.sh/uv/install.ps1"), "Windows uses the standalone installer, whose install directory is predictable");
-  // PowerShell 7 first: an install started from a pwsh terminal exports a PSModulePath that Windows
-  // PowerShell 5.1 cannot load its own modules from, which breaks the installer outright.
-  assert.equal(uvPrereq.recipes.win32[0].requires, "pwsh", "PowerShell 7 is preferred when available");
-  assert.equal(selectRecipe(uvPrereq.recipes.win32, { platform: "win32", env: { PATH: "" } }).run[0], "powershell", "Windows PowerShell remains the fallback where pwsh is absent");
-  assert.ok(!JSON.stringify(uvPrereq.recipes.win32).includes("ExecutionPolicy"), "-ExecutionPolicy is not requested: it pulls in the very module that fails to load, and `iex` of a string is not governed by it");
-  assert.ok(!JSON.stringify(uvPrereq.recipes.win32).includes("winget"), "no WinGet uv recipe: its portable install location is not a declared detect path, so the same-run bootstrap would break");
-  assert.ok(uvPrereq.detect.paths.includes("~/.local/bin/uv.exe"), "the standalone installer's Windows target IS a declared detect path, closing the bootstrap");
-
   // Once the operator has authorized installation, WinGet must not stop for agreements or prompts.
   for (const [service, id] of [["synapse", "node-runtime"], ["grimoire", "node-runtime"], ["chrome-devtools", "node-runtime"], ["chrome-devtools", "google-chrome"]]) {
     const recipe = registry[service].provisioning.prerequisites.find((p) => p.id === id).recipes.win32[0];
@@ -151,22 +133,12 @@ try {
     assert.equal(recipe.elevation, true, `${service}/${id} declares that its machine-wide install still needs OS elevation`);
   }
 
-  // The extras probe must ask uv where its tool environments live rather than assume a layout:
-  // Windows uv defaults to %APPDATA%\uv\data\tools, so a hard-coded POSIX path drops a good install.
-  const extras = openosintPrereqs.find((p) => p.id === "openosint-extras").detect.python;
-  assert.deepEqual(extras.interpreter_root, { prerequisite: "uv", run: ["tool", "dir"] }, "the extras interpreter root is resolved from the detected uv");
-  assert.ok(extras.interpreter_subpaths.includes("openosint/Scripts/python.exe"), "the Windows venv layout is covered under that root");
-  assert.ok(!JSON.stringify(extras.interpreter).includes("Scripts"), "no hard-coded Windows tool directory remains in the fallback list");
-  assert.ok(openosintPrereqs.indexOf(uvPrereq) < openosintPrereqs.findIndex((p) => p.id === "openosint-extras"), "uv is detected before the extras that query it (registry order is dependency order)");
-
   // ---- an optional prerequisite must not be able to fail a required one -------------------
   // `optional` is a promise that a failure here cannot drop the service. Sharing one command between
   // a required and an optional prerequisite silently breaks that promise: dedupeActions collapses
   // identical run lists into a SINGLE action, so the two stop being independently installable and
   // one unresolvable optional package fails the install the service needs. Asserted registry-wide —
-  // this is a shape no service may adopt, not an openosint detail. (A command may still be shared
-  // between two REQUIRED prerequisites; that is what dedupe is for, and openosint-mcp and
-  // openosint-extras do exactly that.)
+  // two required prerequisites may still share one recipe.
   // Checked on the DECLARED recipes, before deduplication. Which of the two survives the collapse
   // depends on registry order; the hazard does not, since either way the prerequisites stop being
   // independently installable. Comparing after the collapse would accept the same defect written in
@@ -188,18 +160,6 @@ try {
         }
       }
     }
-  }
-
-  // openosint's optional lookup tools are the required install PLUS three packages. Being a strict
-  // superset is what makes the second install safe to run after the first: it can only add, and a
-  // requirement set uv cannot RESOLVE is rejected before it replaces anything, so the environment
-  // the first step built survives. That is a claim about resolution failure specifically — not about
-  // an install interrupted midway.
-  for (const platform of ["darwin", "linux", "win32"]) {
-    const required = openosintPrereqs.find((p) => p.id === "openosint-mcp").recipes[platform][0].run;
-    const withTools = openosintPrereqs.find((p) => p.id === "openosint-tools").recipes[platform][0].run;
-    assert.deepEqual(withTools.slice(0, required.length), required, `${platform}: the optional tools install extends the required one rather than diverging from it`);
-    assert.deepEqual(withTools.slice(required.length), ["--with", "holehe", "--with", "sublist3r", "--with", "sherlock-project"], `${platform}: and adds exactly the lookup packages`);
   }
 
   // ---- launch_arg wiring: the resolved browser path reaches the generated launch command ----
@@ -284,8 +244,9 @@ try {
   }
 
   // dist/build must stay machine-agnostic: no host Node path and no platform baked in.
-  const built = await selectedMcpServiceEntries(true, { mode: "build", scope: "project", platform: "win32", optionalServices: new Set(["openosint"]) });
-  assert.equal(built.find(([id]) => id === "openosint")[1].mcp.server.command, MCP_ENV_LAUNCHER, "build output keeps the portable launcher path (never a host's node.exe)");
+  const fixtureTargets = await import(pathToFileURL(path.join(fixture.root, "src", "compiler", "targets.mjs")));
+  const built = await fixtureTargets.selectedMcpServiceEntries(true, { mode: "build", scope: "project", platform: "win32", optionalServices: new Set(["demo"]) });
+  assert.equal(built.find(([id]) => id === "demo")[1].mcp.server.command, MCP_ENV_LAUNCHER, "build output keeps the portable launcher path (never a host's node.exe)");
 
   // A launch binary that is NOT an env-shebang script keeps its direct launch path (no wrapper) —
   // this is why synapse/grimoire (`#!/bin/sh`, absolute interpreter) are untouched.
@@ -299,18 +260,17 @@ try {
   assert.equal(plainSvc.mcp.server.command, plainCmd, "an absolute-interpreter binary stays on its direct launch path");
 
   // ---- headless + missing REQUIRED prerequisite + no -y → block, wire nothing ----
-  // A restricted PATH hides uv/openosint-mcp, and the disposable HOME has no ~/.local/bin binary, so
-  // both required prerequisites read missing. Headless without -y must refuse to run the recipes.
+  // A fresh home has no launcher. Headless without -y must refuse the available recipe.
   const blockHome = path.join(dir, "block-home");
   const blockDest = path.join(dir, "block-proj");
-  const blocked = install(blockHome, blockDest, { PATH: "/usr/bin:/bin" });
+  const blocked = installDemo(blockHome, blockDest, { PATH: "/usr/bin:/bin" });
   assert.equal(blocked.status, 1, "a missing required prerequisite blocks a headless install");
   assert.match(blocked.stdout, /re-run with -y/, "the block explains how to authorize the install");
   // The executor logs "provisioning: ok"/"provisioning: FAILED" only AFTER a real spawn; their
   // absence proves no recipe ran (the remediation text may echo the recipe command — that is fine).
   assert.doesNotMatch(blocked.stdout, /provisioning: (ok|FAILED)/, "no recipe is executed when authorization is denied");
   assert.ok(!existsSync(path.join(blockDest, ".factory", "mcp.json")), "no host config is written when prerequisites are unmet (existing config preserved)");
-  assert.ok(!existsSync(path.join(blockHome, ".local", "bin", "openosint-mcp")), "the installer did not install the missing binary");
+  assert.ok(!existsSync(path.join(blockHome, ".local", "bin", "surface-demo")), "the installer did not install the missing binary");
   assert.ok(!existsSync(path.join(blockHome, ".local", "bin", "agent-surface-mcp-env")), "no launcher is materialized for a blocked install");
   assert.ok(!existsSync(mcpLaunchScriptCopy(blockHome)), "no launcher copy is written for a blocked install");
 
@@ -332,42 +292,20 @@ try {
     assert.ok(!existsSync(path.join(dest, ".factory", "mcp.json")), "nothing is wired for the dropped service");
   }
 
-  // ---- satisfied prerequisites → wire openosint with the resolved absolute launch path ------
-  // Real-environment integration evidence: symlink the developer's actual openosint uv-tool
-  // env into the disposable HOME so the extras are probed in the real interpreter against the real
-  // libraries — no `exit 0` stub stands in as proof. openosint-mcp/uv resolve via the real PATH. If
-  // that real env is absent (e.g. CI without openosint), the integration prerequisite is reported
-  // unavailable and this case is skipped rather than faked. Readiness is judged in the install's own
-  // HOME and environment, because a binary the developer's HOME provides can be missing from the
-  // disposable one.
-  const realVenv = path.join(os.homedir(), ".local", "share", "uv", "tools", "openosint");
-  const okHome = path.join(dir, "ok-home");
-  const okDest = path.join(dir, "ok-proj");
-  const okEnv = { ...process.env, HOME: okHome, USERPROFILE: okHome };
-  if (existsSync(realVenv)) {
-    mkdirSync(path.join(okHome, ".local", "share", "uv", "tools"), { recursive: true });
-    symlinkSync(realVenv, path.join(okHome, ".local", "share", "uv", "tools", "openosint"));
-  }
-  const realEntries = await selectedMcpServiceEntries(true, { mode: "install", scope: "project", optionalServices: new Set(["openosint"]) });
-  const realSatisfied = existsSync(realVenv)
-    && provisioningStatus(realEntries, { homedir: okHome, env: okEnv }).every((s) => s.prerequisites.every((p) => p.optional || p.satisfied));
-  if (!realSatisfied) {
-    console.log("provision-install: openosint integration prerequisite unavailable — skipping the real-env wire assertion");
-  } else {
-    const ok = install(okHome, okDest, okEnv);
-    assert.equal(ok.status, 0, `a satisfied install proceeds: ${ok.stderr || ok.stdout}`);
-    assert.match(ok.stdout, /openosint-mcp ok/, "the already-present binary is reported satisfied");
-    assert.match(ok.stdout, /openosint-extras ok/, "the provider extras are satisfied (probed in the REAL openosint interpreter)");
-    assert.doesNotMatch(ok.stdout, /uv tool install|brew install/, "no recipe runs when prerequisites are already satisfied");
-    const entry = JSON.parse(readFileSync(path.join(okDest, ".factory", "mcp.json"), "utf8")).mcpServers.openosint;
-    assert.ok(entry, "openosint is wired once its prerequisites are satisfied");
-    // The wrapped launch command is the resolved absolute path, not the bare registry name, so a
-    // tool installed outside the launch PATH is still found.
-    const launched = entry.args[entry.args.indexOf("--") + 1];
-    assert.ok(path.isAbsolute(launched), `wrapped launch command must be absolute, got: ${launched}`);
-    assert.equal(path.basename(launched), "openosint-mcp", "the resolved launch binary is openosint-mcp");
-    assert.ok(existsSync(launched), "the resolved launch path exists on disk");
-  }
+  // Satisfy the prerequisite via the CLI, then verify the next install resolves the
+  // existing executable even with ~/.local/bin off PATH, without rerunning the recipe.
+  const provisioned = installDemo(blockHome, blockDest, process.env, "-y");
+  assert.equal(provisioned.status, 0, provisioned.stderr || provisioned.stdout);
+  assert.match(provisioned.stdout, /provisioning: ok local demo launcher/);
+  const ok = installDemo(blockHome, blockDest, process.env);
+  assert.equal(ok.status, 0, ok.stderr || ok.stdout);
+  assert.match(ok.stdout, /surface-demo ok/);
+  assert.doesNotMatch(ok.stdout, /provisioning: (ok|FAILED)/);
+  const entry = JSON.parse(readFileSync(path.join(blockDest, ".factory", "mcp.json"), "utf8")).mcpServers.demo;
+  const launched = entry.args[entry.args.indexOf("--") + 1];
+  assert.ok(path.isAbsolute(launched), `wrapped launch command must be absolute, got: ${launched}`);
+  assert.equal(path.basename(launched), process.platform === "win32" ? "surface-demo.cmd" : "surface-demo");
+  assert.ok(existsSync(launched), "the resolved launch path exists on disk");
 
   // ---- open-code-review `ocr`, playwright-cli, and archify optional prerequisites: warn without blocking ----
   {
@@ -615,6 +553,7 @@ try {
     assert.doesNotMatch(relRepeat.stdout, /provisioning: ok agent-surface repo build \(mcps\/grimoire\/install\.mjs\)/, "repeat relative install reuses caller index without rebuilding");
   }
 } finally {
+  fixture.remove();
   rmSync(dir, { recursive: true, force: true });
 }
 

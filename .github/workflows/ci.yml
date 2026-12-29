@@ -30,7 +30,7 @@ jobs:
       - run: npm run install:mcps
       # Provision external MCP prerequisites via agent-surface
       - name: establish external MCP prerequisites
-        run: node src/cli.mjs install --target droid --dest "$RUNNER_TEMP/prep" --category mcps --service openosint,chrome-devtools -y
+        run: node src/cli.mjs install --target droid --dest "$RUNNER_TEMP/prep" --category mcps --service chrome-devtools -y
       # Validate full install/startup/lifecycle for first-party MCPs
       - name: first-party MCP acceptance
         env:
@@ -82,16 +82,16 @@ jobs:
         env:
           AGENT_SURFACE_LIVE_LAUNCH: "1"
         run: node tests/suites/live-launch.test.mjs
-      # Provision and launch credentialed external MCP under Windows
-      - name: native provisioning acceptance
-        env:
-          AGENT_SURFACE_LIVE_PROVISION: "1"
-        run: node tests/suites/live-provision.test.mjs
       # Native first-party MCPs: build, launch, repeat (Windows distinction: live process holds files)
       - name: first-party MCP acceptance
         env:
           AGENT_SURFACE_LIVE_FIRST_PARTY: "1"
         run: node tests/suites/live-first-party.test.mjs
+      # Exercise local provisioning and credential forwarding with the just-built server.
+      - name: native provisioning acceptance
+        env:
+          AGENT_SURFACE_LIVE_PROVISION: "1"
+        run: node tests/suites/live-provision.test.mjs
       # Cross-platform suites, ensure each test's exit code is respected
       - run: node tests/suites/credentials.test.mjs
       - run: node tests/suites/mcp-env-launch.test.mjs
