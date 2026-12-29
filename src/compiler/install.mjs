@@ -10,16 +10,11 @@ import process from "node:process";
 import { createInterface } from "node:readline";
 
 import { exportableCatalog, outputSourceKindError, requireKnownSourceKind } from "./check.mjs";
-import {
-  collectMissingRequired, CredentialPromptCancelled, credentialStatus, ensureSecretIgnored,
-  formatCredentialPlan, formatEnvOnlyWarning, formatMissingCredentialError, missingRequiredKeys,
-  readEnvFile, resolveEnvFilePath, secretIgnorePatterns, serviceCredentialKeys, writeEnvExample, writeEnvValues,
-} from "./credentials.mjs";
 import { osDocumentsDir } from "./documents.mjs";
 import { mergeKiloInstructionJsonc, parseJsoncResult, setJsoncRootProperty } from "./jsonc.mjs";
 import { provisioningDecision, runProvisioning } from "./provision-exec.mjs";
 import { formatProvisioningPlan, launchNameOf, PLATFORM, provisioningActions, provisioningStatus, unrecipedRequired } from "./provision.mjs";
-import { assertJsonPropertyType, isMcpLauncherCommand, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
+import { assertJsonPropertyType, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLauncherStub, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
 import { pinnedNodePath } from "./mcp-shims.mjs";
 import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
@@ -102,18 +97,6 @@ export async function install(args) {
   const optionalServices = optionalServiceFilter(args);
   if (fullProfile && optionalServices) fail("--category everything cannot be combined with --service; run the service install separately");
   const agentName = argValue(args, "--agent") ?? "agent";
-  // Resolve the credential env-file once so the installer validates and the launcher loads exactly
-  // the same file, independent of the launch working directory. Project scope keeps it beside the
-  // target (dest or cwd); user scope uses the per-user config path; --credentials-file overrides
-  // (not --env-file: Node claims that flag during bootstrap before the CLI can parse it). This
-  // absolute path is both classified against (below) and baked into each wrapped server's launch
-  // args, so install-validated credentials are the credentials the MCP process actually receives.
-  const credentialEnvRoot = dest ? path.resolve(dest) : process.cwd();
-  const envFilePath = resolveEnvFilePath({
-    scope,
-    installRoot: credentialEnvRoot,
-    envFileArg: argValue(args, "--credentials-file"),
-  });
 
   if (!["project", "user"].includes(scope)) fail(`unsupported install scope: ${scope}`);
   if (!isSafeTargetName(agentName)) fail(`unsafe --agent: ${agentName}`);
@@ -135,17 +118,15 @@ export async function install(args) {
   const excludeServices = noMcps ? new Set(mcpServiceIds) : undefined;
   const catalog = await exportableCatalog();
 
-  const planContext = { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, noMcps, catalog };
+  const planContext = { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, excludeServices, noMcps, catalog };
   let plans = await buildInstallPlans(planContext);
 
   const allSelectedServices = await selectedMcpServiceEntries(true, {
     mode: "install", scope, categoryFilter, fullProfile, optionalServices, agentName, excludeServices,
   });
-  // Only check credentials and prerequisites for MCP services this install actually wires into
-  // at least one selected host config (e.g. --target dsh or --category skills wires zero MCPs).
-  const initialWiredServices = wiredServiceEntries(plans, allSelectedServices);
-  const credentials = await resolveInstallCredentials({ args, serviceEntries: initialWiredServices, envFilePath, installRoot: credentialEnvRoot });
-  const provisioning = resolveProvisioning({ serviceEntries: initialWiredServices, args });
+  // Only check prerequisites for MCP services this install actually wires into at least one
+  // selected host config (e.g. --target dsh or --category skills wires zero MCPs).
+  const provisioning = resolveProvisioning({ serviceEntries: wiredServiceEntries(plans, allSelectedServices), args });
   const packProvisioning = await selectedPackProvisioningEntries({ categoryFilter, fullProfile, noMcps });
 
   // Re-plan from read-only prerequisite detection when no recipe will run so --dry-run matches apply.
@@ -171,9 +152,6 @@ export async function install(args) {
   const runBlocker = categoryFilter && initialPlans.every((plan) => plan.writes.length === 0 && plan.configMerges.length === 0)
     ? `no selected targets have installable outputs for categories: ${[...categoryFilter].sort().join(", ")}`
     : null;
-  // Headless installs never prompt: a missing REQUIRED credential is an explicit failure that
-  // names the variables and the expected file. Interactive installs prompt instead (below).
-  const credentialBlocker = credentials.interactive ? null : formatMissingCredentialError(credentials.status, credentials.envFilePath);
   // A required prerequisite with no recipe for this platform can never be provisioned here. That
   // drops the affected SERVICE from wiring and makes the run report non-zero — it does not stop the install,
   // which would let one unavailable MCP server block a user's skills and rules. Optional gaps never
@@ -189,11 +167,9 @@ export async function install(args) {
   }
   if (plans.length > 1) console.log(`plan total: ${formatPlanCounts(sumPlanCounts(plans.map(planCounts)))}`);
   for (const item of rootBlocks(plans)) console.log(`install blocked: ${item}`);
-  printCredentialPlan(credentials);
   printProvisioningPlan(provisioning);
   printOptionalPackWarnings(packProvisioning);
   if (runBlocker) console.log(`install blocked: ${runBlocker}`);
-  if (credentialBlocker) console.log(`install blocked: ${credentialBlocker}`);
   if (dryRun && applyDecision.kind === "block") {
     // Shown, not failed: a dry run over a machine with missing prerequisites has always exited 0, and
     // many callers preview on bare machines. The apply exits 1 on this message and drops the services
@@ -204,18 +180,12 @@ export async function install(args) {
     console.log(`mcp prerequisites unmet: ${unprovisionable}`);
     process.exitCode = 1; // reported here; the apply phase drops those services and continues
   }
-  if (blocked.length > 0 || runBlocker || credentialBlocker) {
+  if (blocked.length > 0 || runBlocker) {
     process.exitCode = 1;
     return;
   }
 
   if (!dryRun) {
-    const credentialResult = await applyInteractiveCredentials(credentials, { scope });
-    if (!credentialResult.ok) {
-      console.log(`install blocked: ${credentialResult.error}`);
-      process.exitCode = 1;
-      return;
-    }
     // Establish prerequisites BEFORE writing any config, so a host config is never wired against a
     // missing binary. A service whose required prerequisite cannot be established is excluded from
     // wiring (its existing config is preserved); the run then reports non-zero.
@@ -234,7 +204,7 @@ export async function install(args) {
       process.exitCode = 1;
       return;
     }
-    // Materialize the shared env wrapper BEFORE writing any config that launches through it, so a
+    // Materialize the launch wrapper BEFORE writing any config that launches through it, so a
     // wrapped server is never switched onto a launcher that does not exist yet. An install that
     // wraps no server skips this entirely, preserving existing direct launch paths untouched. On
     // Windows, where the first-party .cmd launchers are wrapped too, the wrapper is the pinned
@@ -244,7 +214,7 @@ export async function install(args) {
         const written = await materializeMcpLauncher();
         console.log(`mcp launcher: materialized ${written.join(" and ")} (install Node pinned)`);
       } catch (error) {
-        console.log(`install blocked: could not materialize the MCP env launcher (${error.message}); existing config left unchanged`);
+        console.log(`install blocked: could not materialize the MCP launcher (${error.message}); existing config left unchanged`);
         process.exitCode = 1;
         return;
       }
@@ -280,12 +250,12 @@ export async function install(args) {
 // service whose prerequisites could not be provisioned, without disturbing any other service or the
 // failed service's existing config.
 async function buildInstallPlans(context) {
-  const { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices, envFilePath } = context;
+  const { selectedTargets, scope, dest, agentName, categoryFilter, fullProfile, optionalServices } = context;
   const excludeServices = context.excludeServices ?? null;
   const launchWiring = context.launchWiring ?? null;
   const noMcps = context.noMcps === true;
   const catalog = context.catalog ?? await exportableCatalog();
-  const options = { agentName, categoryFilter, fullProfile, optionalServices, envFilePath, excludeServices, launchWiring, noMcps, catalog };
+  const options = { agentName, categoryFilter, fullProfile, optionalServices, excludeServices, launchWiring, noMcps, catalog };
   const selection = [];
   for (const target of selectedTargets) {
     const adapter = targets[target];
@@ -534,32 +504,6 @@ function optionalServiceFilter(args) {
   return values.length > 0 ? new Set(values) : null;
 }
 
-async function resolveInstallCredentials({ args, serviceEntries, envFilePath, installRoot }) {
-  // Classify against the SAME env-file the wrapper will load at launch (resolved once by the
-  // caller), so install-validated credentials are exactly the ones the MCP process receives.
-  const needsCredentials = serviceEntries.some(([, service]) => {
-    const keys = serviceCredentialKeys(service);
-    return keys.required.length > 0 || keys.optional.length > 0;
-  });
-  const fileValues = needsCredentials ? await readEnvFile(envFilePath) : {};
-  const status = credentialStatus(serviceEntries, { fileValues, processEnv: process.env });
-  // Interactive only when a real TTY is attached and the caller did not pass -y.
-  const interactive = process.stdin.isTTY === true && !hasSwitch(args, "-y");
-  return { status, serviceEntries, envFilePath, installRoot, interactive };
-}
-
-function printCredentialPlan(credentials) {
-  if (credentials.status.length === 0) return; // no credentialed MCP service selected
-  console.log("mcp credentials:");
-  console.log(`  file: ${credentials.envFilePath}`);
-  for (const line of formatCredentialPlan(credentials.status)) console.log(line);
-  const envOnly = formatEnvOnlyWarning(credentials.status, credentials.envFilePath);
-  if (envOnly) console.log(`  warning: ${envOnly}`);
-}
-
-// Read-only prerequisite detection for the selected MCP services (shares the credential service
-// selection). `blockers` are missing REQUIRED prerequisites with no recipe for this platform; the
-// rest are surfaced as an install plan the apply phase can act on. Never runs anything.
 // The MCP services this install will write into at least one host config — the plans are the
 // authority, since category/scope filtering happens while they are built. Returns the matching
 // [id, service] entries in selection order; empty when the run wires no MCP at all.
@@ -574,6 +518,9 @@ export function wiredServiceEntries(plans, serviceEntries) {
   return serviceEntries.filter(([id]) => wired.has(id));
 }
 
+// Read-only prerequisite detection for the wired MCP services. `blockers` are missing REQUIRED
+// prerequisites with no recipe for this platform; the rest are surfaced as an install plan the
+// apply phase can act on. Never runs anything.
 function resolveProvisioning({ serviceEntries, args }) {
   const status = provisioningStatus(serviceEntries);
   return {
@@ -663,16 +610,11 @@ function confirmProvisioning(actions) {
 // --executablePath for a browser). Returns null when there is nothing to wire.
 function resolveLaunchWiring(status, serviceEntries) {
   const byId = new Map(serviceEntries);
-  const invocation = mcpLauncherInvocation();
   const wiring = {};
   for (const service of status) {
     const server = byId.get(service.id)?.mcp?.server;
     if (!server || typeof server.command !== "string") continue;
-    const original = isMcpLauncherCommand(server.command, invocation) && Array.isArray(server.args)
-      ? server.args[server.args.indexOf("--") + 1]
-      : server.command;
-    if (typeof original !== "string") continue;
-    const commandBase = launchNameOf(original);
+    const commandBase = launchNameOf(server.command);
     const entry = {};
     // Match on the launch name so a Windows binary (npx.cmd, uv.exe) still matches its registry
     // command; on POSIX this is a plain basename comparison.
@@ -762,55 +704,15 @@ function wiringFromStatus(status, serviceEntries) {
   return { failed, launchWiring: resolveLaunchWiring(status, serviceEntries) };
 }
 
-async function applyInteractiveCredentials(credentials, { scope }) {
-  if (!credentials.interactive || missingRequiredKeys(credentials.status).length === 0) return { ok: true };
-  let collected = {};
-  try {
-    collected = await collectMissingRequired(credentials.status);
-  } catch (err) {
-    if (!(err instanceof CredentialPromptCancelled)) throw err;
-    // Ctrl+C during entry: collect nothing and fall through to the missing-required gate below,
-    // which blocks the install consistently (rather than wiring a service without its secrets).
-    console.log("credentials: entry cancelled");
-  }
-  if (Object.keys(collected).length > 0) {
-    const written = await writeEnvValues(credentials.envFilePath, collected);
-    // Project secrets live inside the checkout, so keep the ACTUAL secret file (default .env or a
-    // custom --credentials-file) out of Git and the package.
-    if (scope === "project") {
-      const patterns = secretIgnorePatterns(credentials.envFilePath, credentials.installRoot);
-      if (patterns.length > 0) await ensureSecretIgnored(credentials.installRoot, patterns);
-    }
-    const saved = [...written.appended, ...written.filled];
-    if (saved.length > 0) console.log(`credentials: saved ${saved.join(", ")} to ${credentials.envFilePath}`);
-    if (written.unencodable.length > 0) {
-      console.log(`credentials: could not encode ${written.unencodable.join(", ")}; set them in the environment or edit ${credentials.envFilePath}`);
-    }
-    credentials.status = credentialStatus(credentials.serviceEntries, {
-      fileValues: await readEnvFile(credentials.envFilePath),
-      processEnv: process.env,
-    });
-  }
-  const stillMissing = formatMissingCredentialError(credentials.status, credentials.envFilePath);
-  if (stillMissing) {
-    // Leave a fillable template, then fail rather than wire a service missing its required keys.
-    const template = `${credentials.envFilePath}.example`;
-    const wroteTemplate = await writeEnvExample(template, credentials.status).catch(() => false);
-    if (!wroteTemplate) console.log(`credentials: left ${template} unchanged; it was not generated by agent-surface or could not be written`);
-    return { ok: false, error: stillMissing };
-  }
-  return { ok: true };
-}
-
-// A wrapped server's config launches through the shared env wrapper. Detect whether any wired
-// server actually uses it, so the launcher is materialized only when it is genuinely needed
-// (on POSIX, keyless synapse/grimoire installs never touch it).
-function installUsesEnvLauncher(plans, invocation = mcpLauncherInvocation()) {
+// Detect whether any wired server launches through the wrapper, so it is materialized only when it is
+// needed (on POSIX, synapse and grimoire never touch it).
+function installUsesEnvLauncher(plans) {
+  const { command } = mcpLauncherInvocation();
   for (const plan of plans) {
     for (const merge of plan.configMerges ?? []) {
       const entries = merge.kind === "kilo" ? merge.mcpEntries : merge.entries;
       for (const [, service] of entries ?? []) {
-        if (isMcpLauncherCommand(service?.mcp?.server?.command, invocation)) return true;
+        if (service?.mcp?.server?.command === command) return true;
       }
     }
   }
@@ -819,29 +721,21 @@ function installUsesEnvLauncher(plans, invocation = mcpLauncherInvocation()) {
 
 const shQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 
-// The package's engines floor, which the launcher needs for parseEnv from node:util. Written without
-// quote characters so it embeds in a single-quoted sh argument, as in mcp-shims.mjs.
-const LAUNCHER_FLOOR_CHECK = "const v=process.versions.node.split(/\\./).map(Number);process.exit(v[0]>20||(v[0]===20&&v[1]>=12)?0:1)";
-
-// Materialize the shared MCP launcher wrapper: copy mcp-env-launch.mjs into ~/.local/share/agent-surface,
-// and on POSIX write ~/.local/bin/agent-surface-mcp-env pinning the validated Node binary (falling back
-// to PATH's node above 20.12 if removed). Both files are replaced atomically on every install.
+// Materialize the MCP launch wrapper: copy mcp-env-launch.mjs into ~/.local/share/agent-surface, and on
+// POSIX write ~/.local/bin/agent-surface-mcp-env pinning the validated Node binary (falling back to
+// PATH's node if removed). Both files are replaced atomically on every install.
 async function materializeMcpLauncher() {
   const copy = mcpLaunchScriptCopy();
   await replaceLauncherFile(copy, await readFile(MCP_ENV_LAUNCH_SCRIPT), 0o644);
   if (process.platform === "win32") return [copy];
-  const target = path.join(os.homedir(), ".local", "bin", "agent-surface-mcp-env");
+  const target = mcpLauncherStub();
   const content = [
     "#!/bin/sh",
-    "# agent-surface MCP env-loader wrapper — pins the Node validated at install so an IDE-launched",
+    "# agent-surface MCP launch wrapper — pins the Node validated at install so an IDE-launched",
     "# MCP (minimal PATH) still resolves it; PATH's node once an upgrade removes it. Regenerated on each install.",
     "# A lowercase name: npm exports NODE, and the launched server must not inherit a changed one.",
     `node_bin=${shQuote(pinnedNodePath())}`,
     'if ! command -v "$node_bin" >/dev/null 2>&1; then',
-    `  if ! node -e '${LAUNCHER_FLOOR_CHECK}' 2>/dev/null; then`,
-    '    echo "agent-surface-mcp-env: $node_bin is gone and node on PATH is $(node -v 2>/dev/null || echo missing); needs Node 20.12 or newer (rerun agent-surface install)" >&2',
-    "    exit 1",
-    "  fi",
     '  echo "agent-surface-mcp-env: $node_bin is gone; using node from PATH (rerun agent-surface install)" >&2',
     "  node_bin=node",
     "fi",
@@ -932,7 +826,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     excludeServices,
     launchWiring,
     noMcps,
-    envFilePath: options.envFilePath ?? null,
     documentsDir,
   };
   const outputs = (await targetOutputs(adapter, catalog, outputContext)).filter((output) => outputAppliesToCategory(output, categoryFilter));
@@ -1085,7 +978,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     excludeServices,
     launchWiring,
     noMcps,
-    envFilePath: options.envFilePath ?? null,
   };
   // Only exact adapter-declared paths and formats for this scope authorize config cleanup.
   const allowExternalUserRoots = scope === "user" && rootSource !== "explicit --dest";
@@ -2282,7 +2174,6 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
       optionalServices: options.optionalServices ?? null,
       excludeServices: options.excludeServices ?? null,
       launchWiring: options.launchWiring ?? null,
-      envFilePath: options.envFilePath ?? null,
     })
     : [];
   return {

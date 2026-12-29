@@ -7,7 +7,7 @@ import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { directDirectories, filesUnder } from "./fs-tree.mjs";
-import { MCP_ENV_LAUNCHER, mcpLauncherInvocation, optionalServiceMcpServers, renderMcpConfig } from "./merge.mjs";
+import { mcpLauncherInvocation, optionalServiceMcpServers, renderMcpConfig } from "./merge.mjs";
 import { normalizeExternalSkillFile } from "./postprocess.mjs";
 import { assetCategoryAllowed, assetCategoryFor, packageVersion, readAssetCategories, readOptionalServices, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { firstHeading, foldedBlockScalar, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderCodexSubagent, renderCursorSubagent, renderInstructionDocument, renderKiloRuleDocument, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderOpenCodeSubagent, renderVanillaSkill, renderVsCodeInstructionDocument } from "./render.mjs";
@@ -26,7 +26,7 @@ import {
 import { SKILL_RESOURCE_EXTENSIONS, parseSkill } from "./skills.mjs";
 import { ignoreOutputs, readRules, subagentOutputs } from "./source-primitives.mjs";
 import { SYNAPSE_ROUTING_ENV } from "./synapse-hook.mjs";
-import { exists, fail, isPathInside, isSafeRelativePath } from "./util.mjs";
+import { exists, expandHome, fail, isPathInside, isSafeRelativePath } from "./util.mjs";
 
 // The pre-SDK Cline extension that 3.x and most 4.x installs run reads MCP servers from its
 // per-editor storage; only the SDK-based extension reads the shared ~/.cline file (and imports a
@@ -888,54 +888,22 @@ export async function selectedMcpServiceEntries(defaultEnabled, context) {
     ? entries.filter(([id]) => !context.excludeServices.has(id))
     : entries;
   const sorted = included.sort(([left], [right]) => left.localeCompare(right));
-  // Wrap servers that need credential injection, POSIX #!/usr/bin/env PATH prepending, or Windows .cmd/.bat spawning. Build previews emit portable MCP_ENV_LAUNCHER; install resolves the platform invocation and injects --as-env-file for credentialed servers.
-  const launcher = context.mode === "install"
-    ? mcpLauncherInvocation({ platform: context.platform ?? process.platform })
-    : { command: MCP_ENV_LAUNCHER, argsPrefix: [] };
-  const wrapped = sorted.map(([id, service]) => {
+  // dist/ keeps the registry's commands, so generated output stays machine-agnostic and reproducible.
+  if (context.mode !== "install") return sorted;
+  // A host starts the stdio command directly (no shell), so a bare name or a leading "~/" has to become
+  // the absolute path detection resolved. A binary that still finds its interpreter through PATH runs
+  // through the wrapper, because a host's minimal PATH breaks that whole chain (an absolute npx is not
+  // enough: it spawns the server's own `#!/usr/bin/env node` bin).
+  const launcher = mcpLauncherInvocation({ platform: context.platform ?? process.platform });
+  return sorted.map(([id, service]) => {
     const server = service.mcp?.server;
     if (!server || typeof server.command !== "string") return [id, service];
-    // Wrap when the server carries credentials (env delivery) OR when its resolved launch binary
-    // defers to `/usr/bin/env <interp>`: that entire process chain resolves the interpreter through
-    // PATH, which a host's minimal PATH breaks (an absolute npx is not enough — npx then spawns the
-    // server's own `#!/usr/bin/env node` bin). Servers launching a real binary or an absolute-
-    // interpreter script (synapse/grimoire are `#!/bin/sh`) keep their direct launch path.
-    if (!serviceHasCredentials(service) && !launchNeedsRuntimePath(id, context)) return [id, service];
-    // Only a server that declares credentials is handed the env-file: a server wrapped purely to get
-    // the validated Node on PATH must not receive the project's secrets.
-    const envArgs = serviceHasCredentials(service) && context.mode === "install" && context.envFilePath
-      ? ["--as-env-file", context.envFilePath]
-      : [];
-    // Launch the real binary by the absolute path provisioning resolved (when the registry command is
-    // a bare name), so the wrapper never depends on the launch environment's PATH to find a tool
-    // installed into a directory the host does not have on PATH.
-    const launchCommand = launchCommandFor(id, server.command, context);
-    return [id, {
-      ...service,
-      mcp: { ...service.mcp, server: { ...server, command: launcher.command, args: [...launcher.argsPrefix, ...envArgs, "--", launchCommand, ...(server.args ?? []), ...launchArgsFor(id, context)] } },
-    }];
-  });
-  // Hosts posix_spawn the stdio command directly (no shell), so a literal "~" in the command the
-  // host launches is never expanded and fails (ENOENT). At install time resolve a bare command to
-  // the provisioning-resolved absolute path, then resolve a leading "~/" to an absolute $HOME path;
-  // dist/build keeps "~" so generated output stays machine-agnostic and reproducible. (A wrapped
-  // server's command is the launcher — its inner command was already resolved above.)
-  if (context.mode !== "install") return wrapped;
-  return wrapped.map(([id, service]) => {
-    const server = service.mcp?.server;
-    if (!server || typeof server.command !== "string") return [id, service];
-    // Note the wrapper before tilde expansion — expanding it to an absolute path would otherwise make
-    // the "already wrapped" test below fail and append the launch args a second time.
-    const isWrapped = server.command === launcher.command;
-    let command = server.command;
-    if (!isWrapped) command = launchCommandFor(id, command, context);
-    if (command.startsWith("~/")) command = path.join(os.homedir(), command.slice(2));
-    // A wrapped server already had its args augmented above; a non-wrapped server appends its
-    // provisioning launch args (e.g. --executablePath <browser>) to its own args here.
-    const extraArgs = isWrapped ? [] : launchArgsFor(id, context);
-    const args = extraArgs.length > 0 ? [...(server.args ?? []), ...extraArgs] : null;
-    if (command === server.command && !args) return [id, service];
-    return [id, { ...service, mcp: { ...service.mcp, server: { ...server, command, ...(args ? { args } : {}) } } }];
+    const command = expandHome(launchCommandFor(id, server.command, context));
+    const args = [...(server.args ?? []), ...launchArgsFor(id, context)];
+    const launch = launchNeedsRuntimePath(id, context)
+      ? { command: launcher.command, args: [...launcher.argsPrefix, "--", command, ...args] }
+      : { command, args };
+    return [id, { ...service, mcp: { ...service.mcp, server: { ...server, ...launch } } }];
   });
 }
 
@@ -973,20 +941,12 @@ function usesEnvShebang(file) {
 // Install-time only: wrap resolved POSIX #!/usr/bin/env scripts (for minimal-PATH hosts) and
 // Windows .cmd/.bat shims (which Node-based hosts cannot spawn directly without a shell).
 function launchNeedsRuntimePath(id, context) {
-  if (context.mode !== "install") return false;
   const resolved = context.launchWiring?.[id]?.command;
   if (typeof resolved !== "string") return false;
   const platform = context.platform ?? process.platform;
   const isAbsolute = platform === "win32" ? path.win32.isAbsolute : path.isAbsolute;
   if (!isAbsolute(resolved)) return false;
   return platform === "win32" ? /\.(cmd|bat)$/i.test(resolved) : usesEnvShebang(resolved);
-}
-
-// A server needs the env-loader wrapper only if it declares credential keys (required or optional).
-function serviceHasCredentials(service) {
-  const credentials = service.credentials;
-  if (!credentials) return false;
-  return (credentials.required?.length ?? 0) + (credentials.optional?.length ?? 0) > 0;
 }
 
 export async function externalSkillRoots({ includeOptional = true, context = { mode: "build", categoryFilter: null } } = {}) {

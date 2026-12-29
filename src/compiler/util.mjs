@@ -1,6 +1,7 @@
 // Foundational path, hash, CLI argument, and JSON helpers with no module-global state.
 import { createHash } from "node:crypto";
 import { readFile, rm, stat } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
@@ -10,6 +11,13 @@ export function isSafeRelativePath(file) {
     && !path.posix.isAbsolute(file)
     && !path.win32.isAbsolute(file)
     && !file.split(/[\\/]+/).includes("..");
+}
+
+// Resolve a leading "~/" to the home directory: neither spawn nor a host starting an MCP server expands it.
+export function expandHome(target, homedir = os.homedir()) {
+  if (target === "~") return homedir;
+  if (target.startsWith("~/")) return path.join(homedir, target.slice(2));
+  return target;
 }
 
 export function fail(message) {
@@ -46,7 +54,7 @@ export async function readFileIfExists(file) {
 
 const DEFAULT_VALUE_OPTIONS = [
   "--phase", "--target", "--runtime", "--category", "--categories", "--service",
-  "--scope", "--dest", "--agent", "--credentials-file",
+  "--scope", "--dest", "--agent",
 ];
 
 // Tokenize raw argv into ordered flag/value and positional tokens.

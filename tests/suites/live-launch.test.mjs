@@ -62,7 +62,6 @@ if (enabled) {
     assert.ok(path.isAbsolute(entry.command), `generated command must be absolute, got: ${entry.command}`);
     assert.ok(existsSync(entry.command), `generated command must exist on disk: ${entry.command}`);
     const args = entry.args ?? [];
-    assert.ok(!args.includes("--as-env-file"), "a keyless server is never handed the credential env-file");
     const browserFlags = args.filter((arg) => arg === "--executablePath");
     assert.equal(browserFlags.length, 1, "the provisioned browser is wired exactly once");
     const browser = args[args.indexOf("--executablePath") + 1];

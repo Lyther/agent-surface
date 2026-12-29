@@ -18,7 +18,7 @@ import { selectedMcpServiceEntries, targets } from "../../src/compiler/targets.m
 import {
   clineIdeUserDataRoot,
   clineUserMcpRoutes,
-  credentialServiceCheckout,
+  demoServiceCheckout,
   files,
   hasLocalOpsServerSkill,
   hasLocalPentestInitCommand,
@@ -359,7 +359,7 @@ planLacks(qwenCodeDevelopmentPlan, [
 
 const qwenCodeCybersecurityPlan = dryRun("qwen-code", ["--category", "cybersecurity"]);
 planHas(qwenCodeCybersecurityPlan, [/^categories: cybersecurity$/m, /config merges 0, blocked 0/], "qwen-code cybersecurity assets");
-planLacks(qwenCodeCybersecurityPlan, [/MCP \+=/, /fenjing|openosint/i, /mcp credentials:/], "catalogs are not direct installs");
+planLacks(qwenCodeCybersecurityPlan, [/MCP \+=/, /fenjing|openosint/i], "catalogs are not direct installs");
 for (const id of ["fenjing", "openosint"]) {
   assert.equal(Object.hasOwn(suiteOptionalRegistry, id), false, id);
   const dest = ownTmp("retired-" + id);
@@ -823,7 +823,7 @@ SUBSTITUTE_JUSTIFICATION
   try {
     const plan = run([...installArgs(single, "--category", "everything"), "--dry-run"]);
     assert.match(plan, /^categories: everything$/m);
-    assert.doesNotMatch(plan, /^mcp credentials:|fenjing|openosint/im);
+    assert.doesNotMatch(plan, /fenjing|openosint/i);
     run(installArgs(sequenced));
     run(installArgs(sequenced, "--category", "external"));
     run(installArgs(sequenced, "--category", "development,cybersecurity,private"));
@@ -1228,7 +1228,7 @@ if (process.platform !== "win32") {
     return { home, bin };
   };
   const nodeDir = path.dirname(process.execPath);
-  const fixture = credentialServiceCheckout();
+  const fixture = demoServiceCheckout();
   const installArgs = (home) => ["install", "--target", "codex", "--scope", "user", "--dest", path.join(home, "dest"), "--category", "mcps", "--service", "demo"];
   const cleanPath = (...dirs) => [...dirs, nodeDir, "/usr/bin", "/bin"].join(path.delimiter);
 
@@ -3465,25 +3465,18 @@ try {
   assert.deepEqual({ ...parsedToml.mcp_servers }, {});
   assert.match(tomlUntouched, /# keep-comment/);
 }
-// 2. D10: trailing value flags fail with missing value, option values matching switch names must
-//    never activate switches (`--credentials-file --allow-scope-root`), and zero-MCP targets (`--target dsh`)
-//    must not read or prompt on unwired `.env` files.
+// 2. D10: trailing value flags fail with missing value, and option values matching switch names must
+//    never activate switches (`--scope --allow-scope-root`).
 {
   const trailingDest = status(["install", "--target", "claude-code", "--dest"]);
   assert.notEqual(trailingDest.status, 0);
   assert.match(trailingDest.stderr, /missing value for --dest/);
-  const credValueNotSwitch = status(["install", "--target", "claude-code", "--credentials-file", "--allow-scope-root"]);
-  assert.notEqual(credValueNotSwitch.status, 0);
-  assert.match(credValueNotSwitch.stderr, /live install requires explicit --dest or --allow-scope-root/);
-  const credValueNotDest = status(["install", "--target", "claude-code", "--credentials-file", "--dest", "/tmp/x"]);
-  assert.notEqual(credValueNotDest.status, 0);
-  assert.match(credValueNotDest.stderr, /unexpected argument for install: \/tmp\/x/);
-
-  const dshDir = ownTmp("d10-dsh-env-dir");
-  mkdirSync(path.join(dshDir, ".env"), { recursive: true });
-  const dshPlan = status(["install", "--target", "dsh", "--scope", "project", "--dest", dshDir, "--category", "everything", "--dry-run"]);
-  assert.equal(dshPlan.status, 0, `zero-MCP target dsh must not read .env:\n${dshPlan.stdout}${dshPlan.stderr}`);
-  assert.doesNotMatch(dshPlan.stdout, /^mcp credentials:/m);
+  const valueNotSwitch = status(["install", "--target", "claude-code", "--agent", "--allow-scope-root"]);
+  assert.notEqual(valueNotSwitch.status, 0);
+  assert.match(valueNotSwitch.stderr, /unsafe --agent: --allow-scope-root/);
+  const valueNotDest = status(["install", "--target", "claude-code", "--agent", "--dest", "/tmp/x"]);
+  assert.notEqual(valueNotDest.status, 0);
+  assert.match(valueNotDest.stderr, /unexpected argument for install: \/tmp\/x/);
 }
 // 3. D1, D2, F015, F020: --scope project refuses obsolete user-only Cline routes and external absolute routes,
 //    while cross-OS Windows separators in persisted manifests preserve co-owned files and single-target upgrades.

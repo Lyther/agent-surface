@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-// The production CLI gates startup against the real registry. Tests needing a credentialed
-// service use an isolated registry whose only recipe writes a local shim in a disposable HOME.
+// The production CLI gates startup against the real registry. Tests needing a prerequisite that starts
+// out missing use an isolated registry whose only recipe writes a local launcher in a disposable HOME.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { cli, credentialServiceCheckout, root } from "../lib/helpers.mjs";
-import { MCP_ENV_LAUNCHER, mcpLaunchScriptCopy } from "../../src/compiler/merge.mjs";
+import { cli, demoServiceCheckout, root } from "../lib/helpers.mjs";
+import { mcpLaunchScriptCopy } from "../../src/compiler/merge.mjs";
 import { optionalPackWarningLines } from "../../src/compiler/install.mjs";
 import { dedupeActions } from "../../src/compiler/provision-exec.mjs";
 import { provisioningStatus, selectRecipe } from "../../src/compiler/provision.mjs";
 import { selectedMcpServiceEntries } from "../../src/compiler/targets.mjs";
 
-const fixture = credentialServiceCheckout();
+const fixture = demoServiceCheckout();
 const dir = mkdtempSync(path.join(os.tmpdir(), "as-prov-install-"));
 
 // REA is selected by name, never by a general or asset-category install.
@@ -173,19 +173,18 @@ try {
 
   // ---- an env-shebang launch binary is wrapped so the validated Node reaches the WHOLE chain ----
   // npx is `#!/usr/bin/env node`, and so is the MCP bin npx spawns: under a host's minimal PATH the
-  // chain dies at `env: node`. Such a server launches through the wrapper (which puts the validated
-  // Node on the child's PATH) — but must NOT receive the credential env-file, since it declares none.
+  // chain dies at `env: node`. Such a server launches through the wrapper, which puts the validated
+  // Node on the child's PATH.
   // Shebangs are a POSIX mechanism; the Windows equivalent (a .cmd shim) is asserted below.
   if (process.platform !== "win32") {
     const envShebangCmd = path.join(dir, "npx-like");
     writeFileSync(envShebangCmd, "#!/usr/bin/env node\n", { mode: 0o755 });
     const shebangWired = await selectedMcpServiceEntries(true, {
-      mode: "install", scope: "project", optionalServices: new Set(["chrome-devtools"]), envFilePath: path.join(dir, "proj.env"),
+      mode: "install", scope: "project", optionalServices: new Set(["chrome-devtools"]),
       launchWiring: { "chrome-devtools": { command: envShebangCmd, args: ["--executablePath", "/usr/bin/chromium"] } },
     });
     const [, shebangSvc] = shebangWired.find(([id]) => id === "chrome-devtools");
     assert.equal(path.basename(shebangSvc.mcp.server.command), "agent-surface-mcp-env", "an env-shebang launch binary is routed through the runtime wrapper");
-    assert.ok(!shebangSvc.mcp.server.args.includes("--as-env-file"), "a keyless server wrapped only for the runtime PATH is NOT handed the credential env-file");
     assert.equal(shebangSvc.mcp.server.args.filter((a) => a === "--executablePath").length, 1, "the browser path is appended exactly once");
     assert.equal(shebangSvc.mcp.server.args[shebangSvc.mcp.server.args.indexOf("--") + 1], envShebangCmd, "the real command follows the -- terminator");
   }
@@ -199,13 +198,11 @@ try {
   const winChrome = "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe";
   const winWired = await selectedMcpServiceEntries(true, {
     mode: "install", scope: "project", platform: "win32", optionalServices: new Set(["chrome-devtools"]),
-    envFilePath: path.join(dir, "proj.env"),
     launchWiring: { "chrome-devtools": { command: winCmd, args: ["--executablePath", winChrome] } },
   });
   const [, winSvc] = winWired.find(([id]) => id === "chrome-devtools");
   assert.equal(winSvc.mcp.server.command, process.execPath, "on Windows the wrapper is the install-pinned node.exe — a real executable every host can spawn");
   assert.equal(winSvc.mcp.server.args[0], mcpLaunchScriptCopy(), "the per-user launcher copy, not the checkout's module, is node's first argument");
-  assert.ok(!winSvc.mcp.server.args.includes("--as-env-file"), "a keyless server still receives no credential env-file on Windows");
   assert.equal(winSvc.mcp.server.args[winSvc.mcp.server.args.indexOf("--") + 1], winCmd, "the real .cmd shim follows the -- terminator (the launcher runs it through cmd.exe)");
   assert.deepEqual(winSvc.mcp.server.args.slice(-2), ["--executablePath", winChrome], "the provisioned Windows browser path is wired exactly once");
   assert.equal(winSvc.mcp.server.args.filter((a) => a === "--executablePath").length, 1);
@@ -230,7 +227,6 @@ try {
   const [, synapseWin] = fpWin.find(([id]) => id === "synapse");
   assert.equal(synapseWin.mcp.server.command, process.execPath, "a .cmd launcher is routed through the pinned node.exe wrapper, which no host can spawn a batch file without");
   assert.equal(synapseWin.mcp.server.args[synapseWin.mcp.server.args.indexOf("--") + 1], winShim, "the resolved .cmd shim follows the -- terminator, not the registry's extensionless spelling");
-  assert.ok(!synapseWin.mcp.server.args.includes("--as-env-file"), "a keyless first-party server receives no credential env-file");
 
   if (process.platform !== "win32") {
     const posixShim = path.join(dir, "synapse-bridge");
@@ -246,7 +242,7 @@ try {
   // dist/build must stay machine-agnostic: no host Node path and no platform baked in.
   const fixtureTargets = await import(pathToFileURL(path.join(fixture.root, "src", "compiler", "targets.mjs")));
   const built = await fixtureTargets.selectedMcpServiceEntries(true, { mode: "build", scope: "project", platform: "win32", optionalServices: new Set(["demo"]) });
-  assert.equal(built.find(([id]) => id === "demo")[1].mcp.server.command, MCP_ENV_LAUNCHER, "build output keeps the portable launcher path (never a host's node.exe)");
+  assert.deepEqual(built.find(([id]) => id === "demo")[1].mcp.server, { type: "stdio", command: "surface-demo", args: [] }, "build output keeps the registry's command (never a host's node.exe)");
 
   // A launch binary that is NOT an env-shebang script keeps its direct launch path (no wrapper) —
   // this is why synapse/grimoire (`#!/bin/sh`, absolute interpreter) are untouched.

@@ -5,9 +5,8 @@
 // planning so the planner can call it in dry-run and headless modes without side effects.
 //
 // Detection is deliberately strict: an existing path only counts when it is a regular, executable
-// file (a directory or a non-executable file is not a usable launch binary); a declared runtime
-// floor is checked against the resolved binary; and a Python library requirement is checked inside
-// the tool's own interpreter environment, so an installed launcher never masks missing extras.
+// file (a directory or a non-executable file is not a usable launch binary), and a declared runtime
+// floor is checked against the resolved binary.
 // Each platform's recipes are ordered alternatives: the planner selects the first whose `requires`
 // command is present (or that declares none), so Linux picks the actual package manager instead of
 // assuming apt.
@@ -15,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expandHome } from "./mcp-env-launch.mjs";
+import { expandHome } from "./util.mjs";
 
 export const PLATFORM = process.platform; // "darwin" | "linux" | "win32"
 
@@ -135,62 +134,11 @@ export function selectRecipe(candidates, { platform = PLATFORM, env = process.en
   return null;
 }
 
-// Read a single directory path a tool prints (e.g. `uv tool dir`). Null on any failure, so an
-// unavailable manager degrades to the declared fallback locations instead of throwing.
-function readPathOutput(binPath, args, env) {
-  try {
-    const res = spawnSync(binPath, args, { encoding: "utf8", env });
-    if (res.status !== 0 || typeof res.stdout !== "string") return null;
-    return res.stdout.split("\n")[0].trim() || null;
-  } catch {
-    return null;
-  }
-}
-
-// Candidate interpreters, most authoritative first. A tool manager knows where it puts its
-// environments and the layout is platform-specific (uv: `~/.local/share/uv/tools` on POSIX,
-// `%APPDATA%\uv\data\tools` on Windows, and either can be redirected by env/config), so ask the
-// manager that was already detected for this service rather than hard-coding another directory
-// variant per platform. The literal `interpreter` list remains as the fallback for when the manager
-// cannot be resolved. Registry order guarantees the manager is detected before its dependents.
-function pythonInterpreterCandidates(python, { homedir, env, siblings }) {
-  const candidates = [];
-  const root = python.interpreter_root;
-  const managerPath = root ? siblings?.get(root.prerequisite)?.resolvedPath : null;
-  if (managerPath) {
-    const dir = readPathOutput(managerPath, root.run ?? [], env);
-    if (dir) for (const sub of python.interpreter_subpaths ?? []) candidates.push(path.join(dir, sub));
-  }
-  for (const literal of python.interpreter ?? []) candidates.push(expandHome(literal, homedir));
-  return candidates;
-}
-
-// Check a Python library requirement inside a specific interpreter's environment (e.g. a uv tool
-// venv), using importlib.util.find_spec so nothing is imported/executed. Returns whether every
-// module is importable there, plus the interpreter used. An installed console script therefore
-// never hides missing library extras — the modules are probed in the environment that actually
-// runs the tool.
-function detectPython(python, { homedir, env, platform, siblings }) {
-  const interpreter = pythonInterpreterCandidates(python, { homedir, env, siblings })
-    .find((candidate) => isExecutableFile(candidate, platform, env)) ?? null;
-  if (!interpreter) return { ok: false, interpreter: null };
-  const modules = python.modules ?? [];
-  const probe = `import importlib.util as u, sys; sys.exit(0 if all(u.find_spec(m) for m in ${JSON.stringify(modules)}) else 1)`;
-  try {
-    const res = spawnSync(interpreter, ["-c", probe], { encoding: "utf8", env });
-    return { ok: res.status === 0, interpreter };
-  } catch {
-    return { ok: false, interpreter };
-  }
-}
-
 // Detect one prerequisite (read-only): resolve its executable path (explicit locations first, then
-// PATH), check any runtime floor against the resolved binary, and check any Python modules inside
-// the tool's own interpreter. Returns the selected recipe alternative for the current platform when
-// it is missing/unsatisfied (null when nothing here can install it). `siblings` are this service's
-// earlier prerequisite detections (registry order is dependency order), so a dependent can ask an
-// already-resolved tool where it keeps its environments instead of guessing per-platform layouts.
-export function detectPrerequisite(prereq, { platform = PLATFORM, homedir = os.homedir(), env = process.env, execPath = process.execPath, cwd = process.cwd() } = {}, siblings = null) {
+// PATH) and check any runtime floor against the resolved binary. Returns the selected recipe
+// alternative for the current platform when it is missing/unsatisfied (null when nothing here can
+// install it).
+export function detectPrerequisite(prereq, { platform = PLATFORM, homedir = os.homedir(), env = process.env, execPath = process.execPath, cwd = process.cwd() } = {}) {
   const detect = prereq.detect ?? {};
   const declaresPath = (detect.paths?.length ?? 0) > 0 || Boolean(detect.command);
   let resolvedPath = null;
@@ -225,15 +173,7 @@ export function detectPrerequisite(prereq, { platform = PLATFORM, homedir = os.h
     nodeOk = satisfiesFloor(nodeActual, detect.node);
   }
 
-  let pythonOk = true;
-  let pythonInterpreter = null;
-  if (detect.python) {
-    const result = detectPython(detect.python, { homedir, env, platform, siblings });
-    pythonOk = result.ok;
-    pythonInterpreter = result.interpreter;
-  }
-
-  const satisfied = pathOk && filesOk && nodeOk && pythonOk;
+  const satisfied = pathOk && filesOk && nodeOk;
   const candidates = prereq.recipes?.[platform] ?? [];
   return {
     id: prereq.id,
@@ -246,9 +186,6 @@ export function detectPrerequisite(prereq, { platform = PLATFORM, homedir = os.h
     nodeFloor: detect.node ?? null,
     nodeActual,
     nodeOk,
-    pythonModules: detect.python ? (detect.python.modules ?? []) : null,
-    pythonOk,
-    pythonInterpreter,
     recipe: satisfied ? null : selectRecipe(candidates, { platform, env }),
     recipeCandidates: candidates.length,
   };
@@ -261,17 +198,8 @@ export function detectPrerequisite(prereq, { platform = PLATFORM, homedir = os.h
 export function provisioningStatus(serviceEntries, options = {}) {
   const services = [];
   for (const [id, service] of serviceEntries) {
-    const provisioning = service.provisioning;
-    if (!provisioning) continue;
-    // Detect in registry order and carry the results forward: a prerequisite may need an earlier
-    // one's resolved path (e.g. asking uv for its tool directory instead of assuming the layout).
-    const detected = new Map();
-    const prerequisites = provisioning.prerequisites.map((prereq) => {
-      const result = detectPrerequisite(prereq, options, detected);
-      detected.set(prereq.id, result);
-      return result;
-    });
-    services.push({ id, prerequisites });
+    if (!service.provisioning) continue;
+    services.push({ id, prerequisites: service.provisioning.prerequisites.map((prereq) => detectPrerequisite(prereq, options)) });
   }
   return services;
 }

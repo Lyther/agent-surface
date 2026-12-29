@@ -157,9 +157,10 @@ Notable changes to agent-surface and its first-party MCP services. Format: [Keep
 
 ### Removed
 
+- **Credential handling in `install`** (`src/compiler/credentials.mjs`, `src/compiler/mcp-env-launch.mjs`, `src/compiler/provision.mjs`) - no shipped MCP server declares a credential any more, so the prompts, the `.env` reading and writing, `--credentials-file` and the registry's `credentials` and `detect.python` fields are gone. `agent-surface-mcp-env` stays for servers that find Node through `PATH`, such as npx; it takes only `-- <command> [args...]` and no longer checks the Node version it falls back to. Existing `.env` files are left as they are.
 - **Formal workflow** (`src/compiler/workflow.mjs`, `src/schemas/workflow.*`, `mcps/grimoire/skills/workflow-*`) - the `workflow` CLI command, its ledger schemas, the nine role playbooks and the "Formal workflow" line in `rules/task.md` are gone, along with the `ajv-formats` dependency that only those schemas used. Grimoire keeps `17` first-party specialists. Existing `.agent-surface/workflows/` run folders are left as they are.
 - **Evaluation lab** (`evals/`) - the Python lab, its CI job and its ignore rules are gone. Git history keeps the code and the earlier results stay recorded in this file.
-- **Direct Fenjing and OpenOSINT installation** — Both names remain in the private Grimoire MCP list. The installer no longer selects or provisions either service. CI exercises credential delivery with a local test launcher.
+- **Direct Fenjing and OpenOSINT installation** — Both names remain in the private Grimoire MCP list. The installer no longer selects or provisions either service.
 
 - **Forced signing in `ship-commit`** (`commands/ship-commit.md`) - the command no longer adds `-S` when a signing key is configured, and signing is off its list of commit blockers to fix. Signing is left to the human; the kernel `Signed-off-by:` rules are unchanged.
 - **Public `ops-pentest-report` specialist and `boot-new` security hash targets** (`mcps/grimoire/skills/ops-pentest-report/`, `commands/boot-new/references/security.md`, `commands/ops-docs/`, `commands/boot-report.md`) - retires the public `ops-pentest-report` Grimoire skill (`26` first-party specialists remain) and replaces `SHA256SUMS` hash targets in `boot-new`'s security workspace blueprint with an ignored-file `make check` guard.

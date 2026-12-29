@@ -16,11 +16,10 @@ function wipeDist() {
 
 const suites = [
   "roots.test.mjs",
-  "credentials.test.mjs",
   "mcp-env-launch.test.mjs",
   "mcp-shims.test.mjs",
   "mcp-build.test.mjs",
-  "mcp-credential-launch.test.mjs",
+  "mcp-wrapper-launch.test.mjs",
   "provision.test.mjs",
   "provision-exec.test.mjs",
   "provision-install.test.mjs",

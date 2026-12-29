@@ -87,17 +87,16 @@ jobs:
         env:
           AGENT_SURFACE_LIVE_FIRST_PARTY: "1"
         run: node tests/suites/live-first-party.test.mjs
-      # Exercise local provisioning and credential forwarding with the just-built server.
+      # Exercise local provisioning with the just-built server.
       - name: native provisioning acceptance
         env:
           AGENT_SURFACE_LIVE_PROVISION: "1"
         run: node tests/suites/live-provision.test.mjs
       # Cross-platform suites, ensure each test's exit code is respected
-      - run: node tests/suites/credentials.test.mjs
       - run: node tests/suites/mcp-env-launch.test.mjs
       - run: node tests/suites/mcp-shims.test.mjs
       - run: node tests/suites/mcp-build.test.mjs
-      - run: node tests/suites/mcp-credential-launch.test.mjs
+      - run: node tests/suites/mcp-wrapper-launch.test.mjs
       - run: node tests/suites/provision.test.mjs
       - run: node tests/suites/provision-exec.test.mjs
       - run: node tests/suites/provision-install.test.mjs

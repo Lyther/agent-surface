@@ -142,7 +142,6 @@ if (enabled) {
       assert.ok(path.isAbsolute(target) && existsSync(target), `${id}'s launch target is an absolute path that exists: ${target}`);
       // The shim is named in the platform's idiom; the registry still spells it without an extension.
       assert.match(path.basename(target), windows ? /^(synapse-bridge|grimoire-server)\.cmd$/ : /^(synapse-bridge|grimoire-server)$/, `unexpected launch target: ${target}`);
-      assert.ok(!(servers[id].args ?? []).includes("--as-env-file"), `${id} is keyless and is never handed a credential env-file`);
       console.log(`wired ${id}: ${servers[id].command} ${JSON.stringify(servers[id].args ?? [])}`);
     }
 

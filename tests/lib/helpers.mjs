@@ -197,13 +197,13 @@ export function disposableCheckout({ linkSubmodules = false } = {}) {
 }
 
 // SUBSTITUTE_JUSTIFICATION
-// - substitute: an optional credentialed service in an isolated registry
-// - replaces: a dependency on an operator-installed third-party application
-// - necessity: the shipped registry has no credentialed MCP
-// - real-option: the CLI runs a local shim installation recipe and resolves it off PATH
-// - proof-limit: no third-party package manager or remote provider is exercised
+// - substitute: a demo service in an isolated registry, whose recipe writes a local launcher
+// - replaces: installing a third-party application to get a prerequisite that starts out missing
+// - necessity: every shipped recipe runs a package manager or an MCP build
+// - real-option: the CLI runs the recipe, resolves the launcher off PATH and wires it
+// - proof-limit: no third-party package manager is exercised
 // - real-proof: live-provision starts the built Grimoire server via the generated command
-export function credentialServiceCheckout() {
+export function demoServiceCheckout() {
   const sandbox = disposableCheckout();
   const file = path.join(sandbox.root, "src", "registry", "optional-services.json");
   const registry = JSON.parse(readFileSync(file, "utf8"));
@@ -219,7 +219,6 @@ export function credentialServiceCheckout() {
       server: { type: "stdio", command: "surface-demo", args: [] },
       validation_hint: "Start the generated command and verify Grimoire's tools/list response.",
     },
-    credentials: { optional: [{ name: "DEMO_LABEL" }] },
     provisioning: { prerequisites: [
       {
         id: "surface-demo", kind: "launch-binary",
@@ -242,7 +241,7 @@ export function ownTempRoot(suite) {
   return (...parts) => path.join(dir, ...parts);
 }
 
-// An install that wires a wrapped MCP server writes the shared env launcher into $HOME/.local/bin
+// An install that wires a wrapped MCP server writes the launch wrapper into $HOME/.local/bin
 // and its launcher module into $HOME/.local/share/agent-surface. A suite that runs such installs calls this
 // first: HOME points at a disposable home with the operator's provisioned binaries
 // linked in, so prerequisite detection finds the real tools while the launcher lands

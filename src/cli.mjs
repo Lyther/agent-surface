@@ -26,7 +26,7 @@ const COMMAND_FLAGS = {
   "check subagents": {},
   build: { values: ["--target"], switches: ["--dry-run"] },
   install: {
-    values: ["--target", "--runtime", "--category", "--categories", "--service", "--scope", "--dest", "--agent", "--credentials-file"],
+    values: ["--target", "--runtime", "--category", "--categories", "--service", "--scope", "--dest", "--agent"],
     lists: ["--target", "--runtime", "--category", "--categories", "--service"],
     switches: ["--allow-scope-root", "--dry-run", "--no-mcps", "-y"],
   },
@@ -112,7 +112,7 @@ Usage:
   agent-surface check ignores
   agent-surface check subagents
   agent-surface build --target <target|all> [--dry-run]
-  agent-surface install --target <target>[,<target>...] [--runtime <runtime>[,<runtime>...]] [--category <category>[,<category>...]] [--categories <category>[,<category>...]] [--service <id>[,<id>...]] [--scope project|user] [--dest <path>] [--agent <name>] [--credentials-file <path>] [--allow-scope-root] [--dry-run] [--no-mcps] [-y]
+  agent-surface install --target <target>[,<target>...] [--runtime <runtime>[,<runtime>...]] [--category <category>[,<category>...]] [--categories <category>[,<category>...]] [--service <id>[,<id>...]] [--scope project|user] [--dest <path>] [--agent <name>] [--allow-scope-root] [--dry-run] [--no-mcps] [-y]
 `);
 }
 
