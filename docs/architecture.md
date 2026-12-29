@@ -1,6 +1,6 @@
 # Architecture
 
-`agent-surface` is a single-process Node CLI (`src/cli.mjs`, Node `>= 20.12`) that compiles canonical Markdown sources into native files and config merges for 24 agent hosts. Two standalone TypeScript MCP packages under `mcps/` (Node `>= 22.17`, `node:sqlite`) provide local shared memory and on-demand skill retrieval. An isolated Python lab under `evals/` evaluates rule and skill behavior outside the compiler runtime.
+`agent-surface` is a single-process Node CLI (`src/cli.mjs`, Node `>= 20.12`) that compiles canonical Markdown sources into native files and config merges for 24 agent hosts. Two standalone TypeScript MCP packages under `mcps/` (Node `>= 22.17`, `node:sqlite`) provide local shared memory and on-demand skill retrieval.
 
 ## Compiler pipeline
 
@@ -44,5 +44,3 @@ Live writes to a scope root require `--allow-scope-root` (or `--dest`). `src/com
 First-party MCP packages [Synapse](../mcps/synapse/README.md) and [Grimoire](../mcps/grimoire/README.md) auto-merge into all 23 MCP-capable targets.
 
 For optional multi-workstream runs, `src/compiler/workflow.mjs` drives `.agent-surface/workflows/<run_id>/` via `workflow init|apply|doctor|close`, appending hash-chained events to `events.ndjson` and checking role artifacts against `src/schemas/workflow.*.schema.json`. Single-owner work never creates a ledger; role playbooks live in Grimoire (`mcps/grimoire/skills/`).
-
-The evaluation lab in [evals/](../evals/README.md) is a standalone `uv`-managed Python project with no imports from `src/` or `mcps/`. It runs the real CLI with `--no-mcps` into reproducible arm tarballs and grades host CLI runs inside disposable Docker containers.

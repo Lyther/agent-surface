@@ -157,6 +157,7 @@ Notable changes to agent-surface and its first-party MCP services. Format: [Keep
 
 ### Removed
 
+- **Evaluation lab** (`evals/`) - the Python lab, its CI job and its ignore rules are gone. Git history keeps the code and the earlier results stay recorded in this file.
 - **Direct Fenjing and OpenOSINT installation** — Both names remain in the private Grimoire MCP list. The installer no longer selects or provisions either service. CI exercises credential delivery with a local test launcher.
 
 - **Forced signing in `ship-commit`** (`commands/ship-commit.md`) - the command no longer adds `-S` when a signing key is configured, and signing is off its list of commit blockers to fix. Signing is left to the human; the kernel `Signed-off-by:` rules are unchanged.

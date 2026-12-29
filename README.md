@@ -15,7 +15,7 @@ node src/cli.mjs install --target claude-code --scope user --allow-scope-root
 
 `install` compiles and links missing first-party MCP launchers (`~/.local/bin/synapse-bridge`, `synapse-hook`, `grimoire-server`) before merging host configs. Run `npm run install:mcps` manually after pulling changes under `mcps/`.
 
-Pass `--no-mcps` for render-only installs into `--dest` (for example CI or evaluation arms). It skips MCP configs, hooks, launchers, and provisioning, and rejects `--service` and `--category mcps`.
+Pass `--no-mcps` for render-only installs into `--dest` (for example in CI). It skips MCP configs, hooks, launchers, and provisioning, and rejects `--service` and `--category mcps`.
 
 ## Four-layer model
 
@@ -65,7 +65,6 @@ Fenjing and OpenOSINT are catalog-only entries in the local Grimoire MCP list. D
 - [Synapse MCP](mcps/synapse/README.md) (local shared memory, advisory locks, `PostToolUse` hook)
 - [Grimoire MCP](mcps/grimoire/README.md) (read-only FTS5 catalog of skills, MCP lists, and tool lists)
 - [REA setup runbook](docs/runbooks/rea.md)
-- [Evaluation lab](evals/README.md)
 - [Contributing and test setup](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 ## License
