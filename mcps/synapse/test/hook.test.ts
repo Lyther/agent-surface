@@ -13,7 +13,6 @@ import { fileURLToPath } from "node:url";
 import { SystemClock } from "../src/clock.js";
 import { LIMITS } from "../src/contract.js";
 import { HEADER, readUtf8Stream, runHook } from "../src/hook.js";
-import { decId } from "../src/model.js";
 import { hashKey, projectKey } from "../src/namespace.js";
 import { Store } from "../src/store.js";
 import { HOOK_JS } from "./helpers.js";
@@ -27,18 +26,23 @@ function setup() {
   const dbDir = join(dir, "db");
   const project = join(dir, "project");
   mkdirSync(project);
-  const projectDbPath = join(dbDir, `${hashKey(projectKey(project))}.sqlite`);
+  const dbOf = (folder: string): string => join(dbDir, `${hashKey(projectKey(folder))}.sqlite`);
+  const projectDbPath = dbOf(project);
   const store = new Store({ clock: new SystemClock(), dbDir, globalDbPath: join(dbDir, "global.sqlite") });
   const env = { PATH: process.env["PATH"] ?? "", HOME: dir, SYNAPSE_DB_DIR: dbDir };
   const event = (name: string, overrides: Partial<HookPayload> = {}): HookPayload =>
     ({ ...(JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")) as HookPayload), cwd: project, ...overrides });
-  const write = (content: string, global = false): number => store.remember({ projectDbPath, agentId: "writer", content, global }).id;
+  const write = (content: string, global = false, folder = project): number =>
+    store.remember({ projectDbPath: dbOf(folder), agentId: "writer", content, global }).id;
+  // The ids memory_recall returns for a hook's "since".
+  const recall = (since: number): number[] =>
+    store.recall({ projectDbPath, agentId: "reader", since, limit: LIMITS.PAGE_LIMIT_MAX, maxBytes: LIMITS.MAXBYTES_MAX, mode: "compact" }).results.map((r) => r.id);
   const hook = (payload: unknown) => {
     const r = spawnSync(process.execPath, [HOOK_JS], { input: typeof payload === "string" ? payload : JSON.stringify(payload), env, encoding: "utf8" });
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
   };
   const cleanup = () => { store.close(); rmSync(dir, { recursive: true, force: true }); };
-  return { dir, dbDir, project, projectDbPath, env, event, write, hook, cleanup };
+  return { dir, dbDir, project, projectDbPath, store, env, event, write, recall, hook, cleanup };
 }
 
 /** The added context of one run, or "" when the hook printed nothing. */
@@ -50,13 +54,16 @@ function contextOf(run: { status: number | null; stdout: string; stderr: string 
   return out.hookSpecificOutput.additionalContext;
 }
 
-const deliveredIds = (context: string): number[] => [...context.matchAll(/^\[(?:project|global) #(\d+)\]/gm)].map((m) => Number(m[1]));
+const deliveredIds = (context: string): number[] => [...context.matchAll(/^\[project #(\d+)\]/gm)].map((m) => Number(m[1]));
 
-test("stays silent and creates no file in a project where no agent used Synapse", () => {
+test("a session that was running before the project's first record gets that record", () => {
   const t = setup();
   try {
+    assert.equal(contextOf(t.hook(t.event("claude-shell"))), "", "nothing to hand over yet");
+    assert.equal(existsSync(t.projectDbPath), false, "the hook creates no file for a project no agent wrote to");
+    const id = t.write("the project's first record");
+    assert.deepEqual(deliveredIds(contextOf(t.hook(t.event("claude-shell")))), [id]);
     assert.equal(contextOf(t.hook(t.event("claude-shell"))), "");
-    assert.equal(existsSync(t.dbDir), false, "the hook created nothing under the data directory");
   } finally { t.cleanup(); }
 });
 
@@ -98,27 +105,6 @@ for (const host of HOSTS) {
   });
 }
 
-test("a record this session wrote past the byte budget is still never handed back", () => {
-  const t = setup();
-  try {
-    t.write("seed");
-    const mine = t.event("claude-mcp");
-    t.hook(mine);
-    const peers = Array.from({ length: 60 }, (_, i) => t.write(`peer backlog ${i} ${"x".repeat(400)}`));
-    const own = t.write("written by this session");
-    const response = JSON.stringify(mine.tool_response).replace(/(\\"id\\":\s*)\d+/, `$1${own}`);
-    const first = contextOf(t.hook({ ...mine, tool_response: JSON.parse(response) }));
-    assert.ok(deliveredIds(first).length < peers.length, "premise: the budget stops this run before the session's own record");
-    const delivered = [...deliveredIds(first)];
-    for (let runs = 0; runs < 20; runs++) {
-      const context = contextOf(t.hook(t.event("claude-shell")));
-      if (context === "") break;
-      delivered.push(...deliveredIds(context));
-    }
-    assert.deepEqual(delivered, peers, "every peer record once, in order, and not the session's own");
-  } finally { t.cleanup(); }
-});
-
 test("routes like the server: an empty SYNAPSE_NAMESPACE leaves the project to the session's folder, SYNAPSE_PROJECT names it", () => {
   const t = setup();
   try {
@@ -138,6 +124,36 @@ test("routes like the server: an empty SYNAPSE_NAMESPACE leaves the project to t
   } finally { t.cleanup(); }
 });
 
+test("a session that moves between projects keeps its place in each", () => {
+  const t = setup();
+  try {
+    for (let i = 0; i < 5; i++) t.write(`seed ${i}`);
+    assert.equal(contextOf(t.hook(t.event("claude-shell"))), "");
+    const other = join(t.dir, "other");
+    mkdirSync(other);
+    const inOther = t.event("claude-shell", { cwd: other });
+    assert.equal(contextOf(t.hook(inOther)), "");
+    const there = t.write("in the other project", false, other);
+    const here = t.write("in the first project");
+    assert.deepEqual(deliveredIds(contextOf(t.hook(inOther))), [there]);
+    assert.deepEqual(deliveredIds(contextOf(t.hook(t.event("claude-shell")))), [here]);
+  } finally { t.cleanup(); }
+});
+
+test("a record replaced or forgotten before delivery is not handed over", () => {
+  const t = setup();
+  try {
+    t.write("seed");
+    t.hook(t.event("droid-shell"));
+    const [replaced, leaked] = [t.write("old decision"), t.write("a leaked token")];
+    t.store.forget({ projectDbPath: t.projectDbPath, agentId: "writer", id: leaked, reason: "leaked" });
+    const kept = t.store.remember({ projectDbPath: t.projectDbPath, agentId: "writer", content: "new decision", supersedes: replaced }).id;
+    assert.deepEqual(deliveredIds(contextOf(t.hook(t.event("droid-shell")))), [kept]);
+    t.store.forget({ projectDbPath: t.projectDbPath, agentId: "writer", id: t.write("withdrawn"), reason: "wrong" });
+    assert.equal(contextOf(t.hook(t.event("droid-shell"))), "", "nothing live is left to announce");
+  } finally { t.cleanup(); }
+});
+
 test("a subagent is its own receiver: Claude Code by agent_id, Droid by its own session_id", () => {
   const t = setup();
   try {
@@ -149,43 +165,37 @@ test("a subagent is its own receiver: Claude Code by agent_id, Droid by its own 
   } finally { t.cleanup(); }
 });
 
-test("global records arrive through their own cursor, in time order with project records", async () => {
+test("global records are left to memory_recall", () => {
   const t = setup();
   try {
     t.write("seed");
     t.hook(t.event("codex-shell"));
-    // Records written in one millisecond share a timestamp; the waits make the time order the written order.
-    const p1 = t.write("project one");
-    await delay(5);
-    const g1 = t.write("global one", true);
-    await delay(5);
-    const p2 = t.write("project two");
-    const context = contextOf(t.hook(t.event("codex-shell")));
-    assert.deepEqual(deliveredIds(context), [p1, g1, p2]);
-    assert.match(context, new RegExp(`^\\[global #${g1}\\] writer .*: global one$`, "m"));
-    assert.ok(g1 >= 1_000_000_000_000, "a global record shows the id memory_get takes");
+    t.write("global one", true);
     assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
+    const id = t.write("project one");
+    assert.deepEqual(deliveredIds(contextOf(t.hook(t.event("codex-shell")))), [id]);
   } finally { t.cleanup(); }
 });
 
-test("records beyond the byte budget arrive with later runs, each once", () => {
+test("records beyond the byte budget are counted, and the named recall returns exactly those", () => {
   const t = setup();
   try {
     t.write("seed");
-    t.hook(t.event("droid-shell"));
-    const written = Array.from({ length: 60 }, (_, i) => t.write(`backlog ${i} ${"x".repeat(400)}`));
-    const seen: number[] = [];
-    let runs = 0;
-    for (; runs < 20; runs++) {
-      const context = contextOf(t.hook(t.event("droid-shell")));
-      if (context === "") break;
-      assert.ok(Buffer.byteLength(context, "utf8") <= LIMITS.MAXBYTES_DEFAULT, `run ${runs} stays within the budget`);
-      const ids = deliveredIds(context);
-      if (seen.length + ids.length < written.length) assert.match(context, /\n\(\d+ more; they arrive after later tool calls/);
-      seen.push(...ids);
-    }
-    assert.ok(runs > 1, "the backlog needed more than one run");
-    assert.deepEqual(seen, written, "every record arrived once, in order");
+    const mine = t.event("claude-mcp");
+    t.hook(mine);
+    const peers = Array.from({ length: 60 }, (_, i) => t.write(`backlog ${i} ${"x".repeat(400)}`));
+    const own = t.write("written by this session");
+    const response = JSON.stringify(mine.tool_response).replace(/(\\"id\\":\s*)\d+/, `$1${own}`);
+    const context = contextOf(t.hook({ ...mine, tool_response: JSON.parse(response) }));
+    assert.ok(Buffer.byteLength(context, "utf8") <= LIMITS.MAXBYTES_DEFAULT);
+    const shown = deliveredIds(context);
+    const rest = /\n\((\d+) more: memory_recall\((\{"since":\d+\})\)\)$/.exec(context);
+    assert.ok(rest, context.slice(-200));
+    const { since } = JSON.parse(rest[2]!) as { since: number };
+    const recalled = t.recall(since).filter((id) => id !== own);
+    assert.equal(recalled.length, Number(rest[1]), "the count leaves out the session's own record");
+    assert.deepEqual([...shown, ...recalled], peers, "shown plus recalled is every peer record once, in order");
+    assert.equal(contextOf(t.hook(t.event("claude-shell"))), "", "the rest is not pushed later");
   } finally { t.cleanup(); }
 });
 
@@ -219,9 +229,14 @@ test("concurrent runs for one receiver hand each record over once", async () => 
       child.on("close", (status) => resolve(contextOf({ status, stdout: out, stderr: err })));
       child.stdin.end(JSON.stringify(t.event("claude-shell")));
     });
-    const contexts = await Promise.all(Array.from({ length: 6 }, runOnce));
-    const delivered = contexts.flatMap(deliveredIds);
-    assert.deepEqual([...delivered].sort((a, b) => a - b), written, "every record once across the concurrent runs");
+    // While the write lock is held, every run reads the same position and none can move it.
+    const holder = new DatabaseSync(join(t.dbDir, "global.sqlite"));
+    holder.exec("BEGIN IMMEDIATE");
+    const runs = Promise.all(Array.from({ length: 6 }, runOnce));
+    await delay(1000);
+    holder.exec("ROLLBACK");
+    holder.close();
+    assert.deepEqual((await runs).flatMap(deliveredIds), written, "one of the concurrent runs hands them over");
   } finally { t.cleanup(); }
 });
 
@@ -230,13 +245,13 @@ test("with nothing new the hook takes no write lock", () => {
   try {
     t.write("seed");
     t.hook(t.event("codex-shell"));
-    const holder = new DatabaseSync(t.projectDbPath);
-    holder.exec("BEGIN IMMEDIATE");
+    const holders = [t.projectDbPath, join(t.dbDir, "global.sqlite")].map((file) => new DatabaseSync(file));
+    for (const holder of holders) holder.exec("BEGIN IMMEDIATE");
     try {
       const started = Date.now();
       assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
-      assert.ok(Date.now() - started < 4000, "it did not wait on the held write lock");
-    } finally { holder.exec("ROLLBACK"); holder.close(); }
+      assert.ok(Date.now() - started < 4000, "it did not wait on a held write lock");
+    } finally { for (const holder of holders) { holder.exec("ROLLBACK"); holder.close(); } }
   } finally { t.cleanup(); }
 });
 
@@ -257,88 +272,12 @@ test("a malformed event exits 1 with one stderr line and prints nothing", () => 
   } finally { t.cleanup(); }
 });
 
-test("delivers unseen global records without creating a project DB, then transitions cleanly when project writes arrive", async () => {
-  const t = setup();
-  try {
-    const g0 = t.write("global before session", true);
-    assert.ok(g0 >= 1_000_000_000_000);
-    assert.equal(existsSync(t.projectDbPath), false, "global-only write left project DB absent");
-    assert.equal(contextOf(t.hook(t.event("codex-shell"))), "", "first hook sets global baseline without creating project DB");
-    assert.equal(existsSync(t.projectDbPath), false, "baseline still does not create project DB");
-
-    await delay(5);
-    const g1 = t.write("global after baseline", true);
-    const first = contextOf(t.hook(t.event("codex-shell")));
-    assert.deepEqual(deliveredIds(first), [g1]);
-    assert.equal(existsSync(t.projectDbPath), false, "delivering global record still creates no project DB");
-    assert.equal(contextOf(t.hook(t.event("codex-shell"))), "", "global record delivered once");
-
-    await delay(5);
-    const p1 = t.write("first project decision", false);
-    assert.equal(existsSync(t.projectDbPath), true);
-    const second = contextOf(t.hook(t.event("codex-shell")));
-    assert.deepEqual(deliveredIds(second), [p1], "delivers first project record without re-delivering prior global records");
-    assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
-  } finally { t.cleanup(); }
-});
-
 test("compiled hook hot-path modules do not import zod or contract", () => {
   const srcDir = dirname(HOOK_JS);
   for (const file of ["hook.js", "store.js", "model.js"]) {
     const code = readFileSync(join(srcDir, file), "utf8");
     assert.doesNotMatch(code, /["'](\.\/contract\.js|zod)["']/, `${file} stays free of runtime contract/zod imports`);
   }
-});
-
-test("global-to-project cursor handoff delivers each global record once even under write-lock contention", async () => {
-  const t = setup();
-  try {
-    t.write("global baseline", true);
-    assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
-
-    await delay(5);
-    const gPending = t.write("global pending before project init", true);
-
-    // Simulate Hook A in flight holding global.sqlite's write lock before updating global_after,
-    // while a project write creates projectDbPath and Hook B starts concurrently for the same session.
-    const globalHolder = new DatabaseSync(join(t.dbDir, "global.sqlite"));
-    try {
-      globalHolder.exec("PRAGMA busy_timeout=5000");
-      globalHolder.exec("BEGIN IMMEDIATE");
-      const p1 = t.write("first project record", false);
-
-      const child = spawn(process.execPath, [HOOK_JS], { env: t.env, stdio: ["pipe", "pipe", "pipe"] });
-      let stdout = "";
-      let stderr = "";
-      child.stdout.setEncoding("utf8");
-      child.stderr.setEncoding("utf8");
-      child.stdout.on("data", (d) => { stdout += d; });
-      child.stderr.on("data", (d) => { stderr += d; });
-      const closed = new Promise<{ status: number | null }>((resolve) => child.on("close", (status) => resolve({ status })));
-      child.stdin.end(JSON.stringify(t.event("codex-shell")));
-
-      await delay(50);
-      const evt = t.event("codex-shell");
-      globalHolder.prepare("UPDATE hook_cursors SET global_after=?, updated_at=? WHERE receiver=?")
-        .run(decId(gPending).rowid, Date.now(), evt.session_id);
-      globalHolder.exec("COMMIT");
-
-      const done = await closed;
-      const ctx = contextOf({ status: done.status, stdout, stderr });
-      assert.deepEqual(deliveredIds(ctx), [p1], "Hook B must wait for Hook A's global commit and never re-deliver the global record");
-      assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
-
-      const gAfter = t.write("global after handoff", true);
-      assert.deepEqual(
-        deliveredIds(contextOf(t.hook(t.event("codex-shell")))),
-        [gAfter],
-        "F021: migrated raw global_after rowid must deliver subsequent global records exactly once",
-      );
-      assert.equal(contextOf(t.hook(t.event("codex-shell"))), "");
-    } finally {
-      globalHolder.close();
-    }
-  } finally { t.cleanup(); }
 });
 
 test("hook stdin preserves multibyte UTF-8 characters split across chunk boundaries", async () => {

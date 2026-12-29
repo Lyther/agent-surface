@@ -27,9 +27,9 @@ Every tool returns typed `structuredContent` plus a JSON mirror in `content[0].t
 
 ## PostToolUse hook (`synapse-hook`)
 
-`synapse-hook` reads the host event JSON on stdin, claims unseen rows from `<project-hash>.sqlite` and `global.sqlite`, prints `additionalContext` JSON (or nothing), and exits `0`. Errors print one `[synapse-hook] <reason>` line to stderr and exit `1` (never `2`, so tool execution is never blocked).
+`synapse-hook` reads the host event JSON on stdin, prints as `additionalContext` what other agents stored in this project since the receiver's last look (or nothing), and exits `0`. Errors print one `[synapse-hook] <reason>` line to stderr and exit `1` (never `2`, so tool execution is never blocked).
 
-The first run records current max IDs as a baseline and prints nothing (fetch earlier records with `memory_recall`). Later runs deliver unseen rows oldest-first at most once per receiver (`session_id`, plus `:<agent_id>` on Claude Code) up to 8 KiB, truncating long records to 240-char UTF-16-safe snippets with an ID for `memory_get`, while skipping records written by the session's own `memory_remember` call. Idle runs return without opening SQLite if no DB exists and take zero write locks when nothing is new. `synapse-hook` imports neither `zod` nor `@modelcontextprotocol/sdk`.
+A receiver is one host session (`session_id`), or one Claude Code subagent (plus `:<agent_id>`). Its first run only sets where it starts; fetch earlier records with `memory_recall`. After that every project record reaches it at most once, oldest first, except those its own `memory_remember` calls wrote. A run prints up to 8 KiB, with long records cut to 240-char snippets that keep the ID for `memory_get`. It counts what does not fit and names the `memory_recall({"since":<id>})` that lists it; those records are not pushed later. Global records are never pushed. `global.sqlite` keeps every receiver's position, and a run with nothing new takes no write lock. `synapse-hook` imports neither `zod` nor `@modelcontextprotocol/sdk`.
 
 Hosts without hook delivery poll with `memory_recall({ since })`.
 

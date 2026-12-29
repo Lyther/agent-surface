@@ -3,7 +3,7 @@
 // cross-read. Every session runs its own process over the same files: WAL plus busy_timeout
 // lets SQLite serialize their writers, and each write takes the write lock up front.
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { LIMITS, SynapseInputError, SynapsePayloadError, utf8Bytes } from "./constants.js";
 import type {
@@ -81,22 +81,15 @@ export interface StoreOptions {
 }
 
 interface RowHit { row: MemoryRow; rank?: number }
-/** A live record a hook receiver has not been handed yet; `id` is the external id memory_get takes. */
-export interface UnseenRecord { id: Offset; store: Scope; ts: number; agentId: string; content: string }
-export interface Claim { baseline: boolean; taken: number; remaining: number }
-type UnseenRow = { id: number; ts: number; agent_id: string; content: string };
 type AcquireResult = { ok: true; lock: LockRecord } | { ok: false; heldBy: string; expiresAt: number };
+
+const maxId = (db: DatabaseSync | null): number =>
+  db ? (db.prepare("SELECT COALESCE(MAX(id),0) AS m FROM memory").get() as unknown as { m: number }).m : 0;
 
 /**
  * Run one write under BEGIN IMMEDIATE. Taking the write lock first matters with several processes: a
  * read transaction that later upgrades can fail with SQLITE_BUSY, which busy_timeout does not retry.
  */
-const maxId = (db: DatabaseSync | null): number =>
-  db ? (db.prepare("SELECT COALESCE(MAX(id),0) AS m FROM memory").get() as unknown as { m: number }).m : 0;
-const countLiveAfter = (db: DatabaseSync | null, after: number, except: number[]): number =>
-  db ? (db.prepare("SELECT COUNT(*) AS n FROM memory WHERE status='live' AND id > ? AND id NOT IN (SELECT value FROM json_each(?))")
-    .get(after, JSON.stringify(except)) as unknown as { n: number }).n : 0;
-
 function writeTx<T>(db: DatabaseSync, apply: () => T): T {
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -206,7 +199,7 @@ export class Store implements IStore {
       return opened.db;
     };
     try {
-    const primaryDb: DatabaseSync | null = q.project ? this.crossDb(q.project) : openRo(q.projectDbPath);
+    const primaryDb: DatabaseSync | null = q.project ? this.readDb(resolveProjectRef(q.project, this.dbDir)) : openRo(q.projectDbPath);
     // A recall that carries a cursor, with or without a query, is a forward drain: page the
     // project ASCending by id so delivered rows form a contiguous block above `since` and the
     // cursor can advance without ever skipping the sub-window (DESC/rank + MAX(id) would strand it).
@@ -283,9 +276,7 @@ export class Store implements IStore {
       const cursor = firstDroppedProjectId ? firstDroppedProjectId - 1 : projectScannedMax;
       return { results, truncated: firstDroppedProjectId !== 0 || projectCapped, cursor };
     }
-    const browseCursor = primaryDb
-      ? (primaryDb.prepare("SELECT COALESCE(MAX(id),0) AS m FROM memory").get() as unknown as { m: number }).m
-      : 0;
+    const browseCursor = maxId(primaryDb);
     // A truncated ranked page is not a contiguous id block, so MAX(id) would skip the matches it
     // left out; cursor 0 makes the follow-up an ascending drain over every match instead.
     const pageTruncated = truncated || sourceCapped;
@@ -394,11 +385,9 @@ export class Store implements IStore {
     }
   }
 
-  private crossDb(ref: string): DatabaseSync | null {
-    const path = resolveProjectRef(ref, this.dbDir);
-    if (this.rw.has(path)) return this.rw.get(path)!; // already open RW (it's an active project)
-    const cached = this.ro.get(path);
-    if (cached) return cached;
+  private readDb(path: string): DatabaseSync | null {
+    const open = this.rw.get(path) ?? this.ro.get(path);
+    if (open) return open;
     // Cache only opened handles: a missing database is rechecked on the next read, so a long-lived
     // session sees the related project once it writes its first record.
     if (!existsSync(path)) return null;
@@ -409,120 +398,25 @@ export class Store implements IStore {
 
   // ---- hook delivery ---------------------------------------------------------
   /**
-   * Hand a hook receiver the live records it has not seen, at most once. Its first claim only
-   * records the current max ids as its baseline. Later claims offer records to `take` oldest
-   * first, each store's records in id order, until `take` returns false; each cursor then moves past
-   * what was taken and past the ids in `skip`, which the receiver wrote itself. A skipped id the cursor
-   * has not reached when `take` stops is kept with the cursor, so a later claim skips it too. With
-   * nothing new, the claim reads only and takes no write lock. The global file is read only if it exists.
+   * The live project records `receiver` has not been handed yet, oldest first, each at most once. Its
+   * first claim only sets where it starts. Positions live in the global file, so a session that was
+   * running before this project's first record still gets that record.
    */
-  claimUnseen(q: { projectDbPath: string; receiver: string; skip: Offset[]; take: (r: UnseenRecord) => boolean }): Claim {
-    const cursorOf = (db: DatabaseSync): { p: number; g: number; own: string } | undefined =>
-      db.prepare("SELECT project_after AS p, global_after AS g, own_ids AS own FROM hook_cursors WHERE receiver=?")
-        .get(q.receiver) as unknown as { p: number; g: number; own: string } | undefined;
-    const liveAfter = (db: DatabaseSync | null, after: number): boolean =>
-      db !== null && db.prepare("SELECT 1 FROM memory WHERE status='live' AND id > ? LIMIT 1").get(after) !== undefined;
-
-    for (;;) {
-      const projectExists = this.rw.has(q.projectDbPath) || existsSync(q.projectDbPath);
-      const globalExists = this.rw.has(this.globalDbPath) || existsSync(this.globalDbPath);
-      if (!projectExists && !globalExists) return { baseline: false, taken: 0, remaining: 0 };
-
-      // Fast path: peek read-only before opening RW or running SCHEMA_SQL so idle hook calls take no lock.
-      if (!this.rw.has(q.projectDbPath) && !this.rw.has(this.globalDbPath)) {
-        const cursorPath = projectExists ? q.projectDbPath : this.globalDbPath;
-        const cursorRo = openDb(cursorPath, true);
-        let globalRo: DatabaseSync | null = null;
-        try {
-          const seen = cursorOf(cursorRo);
-          if (seen) {
-            if (projectExists) {
-              globalRo = globalExists ? openDb(this.globalDbPath, true) : null;
-              if (!liveAfter(cursorRo, seen.p) && !liveAfter(globalRo, seen.g)) {
-                return { baseline: false, taken: 0, remaining: 0 };
-              }
-            } else if (!liveAfter(cursorRo, seen.g)) {
-              return { baseline: false, taken: 0, remaining: 0 };
-            }
-          }
-        } catch {
-          // Older unmigrated DB lacking hook_cursors/status falls through to the RW path cleanly.
-        } finally {
-          globalRo?.close();
-          cursorRo.close();
-        }
-      }
-
-      const project = projectExists ? this.rwDb(q.projectDbPath) : null;
-      const global = globalExists ? this.globalDb() : null;
-      const cursorDb = (project ?? global)!;
-      const seen = cursorOf(cursorDb);
-      if (seen && !liveAfter(project, seen.p) && !liveAfter(global, seen.g)) return { baseline: false, taken: 0, remaining: 0 };
-
-      const claim = writeTx(cursorDb, (): Claim | null => {
-        // Re-check inside global's write lock: if a project DB appeared before we acquired
-        // global, hand cursor ownership to the project DB instead of racing on global.hook_cursors.
-        if (project === null && existsSync(q.projectDbPath)) return null;
-
-        const now = this.clock.now();
-        let cursor = cursorOf(cursorDb);
-        if (!cursor) {
-          // Strict lock order (project -> global): serialize with any in-flight global-only claim
-          // so we inherit its committed global_after rather than delivering the same global row twice.
-          const inherited = project !== null && global !== null ? writeTx(global, () => cursorOf(global)) : undefined;
-          if (inherited) {
-            cursorDb.prepare("INSERT INTO hook_cursors(receiver,project_after,global_after,own_ids,updated_at) VALUES(?,?,?,?,?)")
-              .run(q.receiver, 0, inherited.g, inherited.own, now);
-            cursor = { p: 0, g: inherited.g, own: inherited.own };
-            if (!liveAfter(project, 0) && !liveAfter(global, inherited.g)) {
-              return { baseline: false, taken: 0, remaining: 0 };
-            }
-          } else {
-            cursorDb.prepare("INSERT INTO hook_cursors(receiver,project_after,global_after,updated_at) VALUES(?,?,?,?)")
-              .run(q.receiver, maxId(project), maxId(global), now);
-            return { baseline: true, taken: 0, remaining: 0 };
-          }
-        }
-        const skip = new Set([...q.skip, ...(JSON.parse(cursor.own) as Offset[])]);
-        const unseen = (db: DatabaseSync | null, after: number): Iterator<UnseenRow> => (db
-          ? db.prepare("SELECT id,ts,agent_id,content FROM memory WHERE status='live' AND id > ? ORDER BY id").iterate(after) as unknown as Iterator<UnseenRow>
-          : [][Symbol.iterator]());
-        const sources = [
-          { store: "project" as const, rows: unseen(project, cursor.p), after: cursor.p },
-          { store: "global" as const, rows: unseen(global, cursor.g), after: cursor.g },
-        ];
-        const heads = sources.map((s) => s.rows.next());
-        let taken = 0;
-        for (;;) {
-          // Oldest head first; a store's own rows stay in id order, so each cursor only ever covers a prefix.
-          const live = [0, 1].filter((i) => !heads[i]!.done);
-          if (live.length === 0) break;
-          const i = live.reduce((a, b) => ((heads[b]!.value as UnseenRow).ts < (heads[a]!.value as UnseenRow).ts ? b : a));
-          const source = sources[i]!;
-          const row = heads[i]!.value as UnseenRow;
-          const id = extId(source.store, row.id);
-          if (!skip.has(id)) {
-            if (!q.take({ id, store: source.store, ts: row.ts, agentId: row.agent_id, content: row.content })) break;
-            taken += 1;
-          }
-          source.after = row.id;
-          heads[i] = source.rows.next();
-        }
-        for (const s of sources) s.rows.return?.();
-        const [p, g] = [sources[0]!.after, sources[1]!.after];
-        const ahead = { project: [] as number[], global: [] as number[] };
-        for (const id of skip) {
-          const d = decId(id);
-          if (d.store === "project" && d.rowid > p) ahead.project.push(d.rowid);
-          if (d.store === "global" && d.rowid > g) ahead.global.push(d.rowid);
-        }
-        const own = [...ahead.project.map((r) => extId("project", r)), ...ahead.global.map((r) => extId("global", r))];
-        cursorDb.prepare("UPDATE hook_cursors SET project_after=?, global_after=?, own_ids=?, updated_at=? WHERE receiver=?")
-          .run(p, g, JSON.stringify(own), now, q.receiver);
-        return { baseline: false, taken, remaining: countLiveAfter(project, p, ahead.project) + countLiveAfter(global, g, ahead.global) };
-      });
-      if (claim !== null) return claim;
+  claimUnseen(q: { projectDbPath: string; receiver: string }): MemoryRow[] {
+    const key = `${basename(q.projectDbPath, ".sqlite")}/${q.receiver}`;
+    const project = this.readDb(q.projectDbPath);
+    const state = this.globalDb();
+    const seen = state.prepare("SELECT last_id AS id FROM hook_seen WHERE receiver=?").get(key) as unknown as { id: number } | undefined;
+    if (!seen) {
+      state.prepare("INSERT OR IGNORE INTO hook_seen(receiver,last_id) VALUES(?,?)").run(key, maxId(project));
+      return [];
     }
+    const rows = (project?.prepare("SELECT * FROM memory WHERE id > ? ORDER BY id").all(seen.id) ?? []) as unknown as MemoryRow[];
+    const newest = rows.at(-1);
+    if (!newest) return [];
+    // Hosts run the hooks of parallel tool calls at once: the run that moves the position owns these rows.
+    const moved = state.prepare("UPDATE hook_seen SET last_id=? WHERE receiver=? AND last_id=?").run(newest.id, key, seen.id);
+    return Number(moved.changes) === 1 ? rows.filter((r) => r.status === "live") : [];
   }
 
   close(): void {

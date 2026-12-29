@@ -51,6 +51,7 @@ Notable changes to agent-surface and its first-party MCP services. Format: [Keep
 
 ### Changed
 
+- **Synapse hook hands over project records only** (`mcps/synapse/src/{hook,store,model}.ts`) - `synapse-hook` no longer pushes global records, which `memory_recall` still returns. It prints what fits 8 KiB once and counts the rest with the `memory_recall({"since":<id>})` that lists it, instead of pushing the backlog over later tool calls. A session that made a tool call before a project's first record was written now always gets that record. Positions move from each project file to the new `hook_seen` table in `global.sqlite`, so a session open during the upgrade starts again from the newest record.
 - **Grimoire contract v2.2.0 and schema v7** — Search and browse accept an independent `type` filter for skills, MCP lists and tool lists. Hits and full entries expose that type. Rebuild existing indexes with `npm run install:grimoire`.
 - **Private report handoff** — The local report command now specifies a single standalone deliverable with essential material inline and supporting material in the final appendix.
 
