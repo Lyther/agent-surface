@@ -41,17 +41,25 @@ export const readCommands = () => readProcedures("commands");
 export const readSkills = () => readProcedures("skills");
 export const readPackSkills = () => readProcedures("mcps/grimoire/skills");
 
-// A file ships when a local overlay names it or, outside the overlays, when Git does not ignore it.
+// Of one level of a folder's paths, those that ship: what a local overlay names or, outside the overlays,
+// what Git does not ignore.
+function shippedPaths(paths) {
+  const repoPath = (file) => relative(file).split(path.sep).join("/");
+  const ignored = gitIgnoredPaths(paths.map(repoPath));
+  return paths.filter((file) => overlayShips(repoPath(file)) ?? !ignored.has(repoPath(file)));
+}
+
+// Whether a local overlay ships this file, or a file below this folder; undefined outside the overlays.
+function overlayShips(repoPath) {
+  const [folder, entry, ...rest] = repoPath.split("/");
+  const inside = rest.join("/");
+  return localOverlays.get(`${folder}/${entry}`)?.some((name) => inside === "" || name === inside || name.startsWith(`${inside}/`));
+}
+
 async function readProcedures(folder) {
-  const found = (await files(folder, SKILL_RESOURCE_EXTENSIONS)).map((file) => {
-    const repoPath = relative(file).split(path.sep).join("/");
-    const [entry, ...rest] = repoPath.slice(folder.length + 1).split("/");
-    return { file, repoPath, entry, resourcePath: rest.join("/") };
-  });
-  const ignored = gitIgnoredPaths(found.map((item) => item.repoPath));
-  const shipped = found.filter(({ entry, resourcePath, repoPath }) => {
-    const overlay = localOverlays.get(`${folder}/${entry}`);
-    return overlay ? overlay.includes(resourcePath) : !ignored.has(repoPath);
+  const shipped = (await files(folder, SKILL_RESOURCE_EXTENSIONS, shippedPaths)).map((file) => {
+    const [entry, ...rest] = relative(file).slice(folder.length + 1).split(path.sep);
+    return { file, entry, resourcePath: rest.join("/") };
   });
   const isProcedure = ({ entry, resourcePath }) => resourcePath === "SKILL.md"
     || (folder === "commands" && resourcePath === "" && entry.endsWith(".md"));

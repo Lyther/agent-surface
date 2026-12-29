@@ -145,8 +145,8 @@ assert.equal(
 // the rewrite nor an interrupted run can reach the shared one.
 const sandbox = disposableCheckout({ linkSubmodules: true });
 
-// Undeclared Git-ignored skills and companions (even unreadable local overlays like
-// 000 files or local .vscode/ editor settings) must be filtered before opening/copying.
+// Undeclared Git-ignored skills and companions (even unreadable ones, such as a 000 file or a local
+// .vscode/ folder) must be filtered before opening/copying.
 {
   const gitignorePath = path.join(sandbox.root, ".gitignore");
   const gitignoreOriginal = readFileSync(gitignorePath, "utf8");
@@ -175,23 +175,25 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
     assert.equal(existsSync(path.join(destDir, ".agents", "skills", "dev-fix", ".vscode", "settings.json")), false, "gitignored companion .vscode/settings.json must not leak into codex install");
 
     if (process.platform !== "win32") {
-      chmodSync(legacyCompanion, 0o000);
+      const ignored = [legacyCompanion, legacySkillFile, devFixVscodeDir];
+      for (const item of ignored) chmodSync(item, 0o000);
       try {
-        const listedWithUnreadableCompanion = JSON.parse(sandbox.run(["skills", "--json"]));
-        assert.equal(listedWithUnreadableCompanion.skills.some((skill) => skill.name === "ops-legacy-ignored"), false);
-        sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", devDest], { env: { ...process.env, HOME: devDest, USERPROFILE: devDest } });
-      } finally {
-        chmodSync(legacyCompanion, 0o600);
-      }
-
-      chmodSync(legacySkillFile, 0o000);
-      try {
-        const listedWithUnreadableBody = JSON.parse(sandbox.run(["skills", "--json"]));
-        assert.equal(listedWithUnreadableBody.skills.some((skill) => skill.name === "ops-legacy-ignored"), false);
+        const listedBesideUnreadable = JSON.parse(sandbox.run(["skills", "--json"]));
+        assert.equal(listedBesideUnreadable.skills.some((skill) => skill.name === "ops-legacy-ignored"), false);
         assert.equal(sandbox.run(["check"]).trim(), "check: ok");
         sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", devDest], { env: { ...process.env, HOME: devDest, USERPROFILE: devDest } });
       } finally {
-        chmodSync(legacySkillFile, 0o600);
+        for (const item of ignored) chmodSync(item, 0o700);
+      }
+      // One that ships still stops the run when it cannot be read.
+      const shippedDir = path.join(sandbox.root, "skills", "dev-fix", "references");
+      chmodSync(shippedDir, 0o000);
+      try {
+        const unreadable = sandbox.status(["skills", "--json"]);
+        assert.equal(unreadable.status, 1);
+        assert.match(unreadable.stderr, /EACCES.*dev-fix.references/);
+      } finally {
+        chmodSync(shippedDir, 0o755);
       }
     }
   } finally {
