@@ -19,7 +19,7 @@ import {
   hasLocalOpsServerSkill,
   hasLocalPentestInitCommand,
   hasLocalPentestReportCommand,
-  hasLocalPentestVulnCtfSkill,
+  hasLocalPentestRunSkill,
   installClineExtension,
   MAX_CAPTURE_BYTES,
   ownTempRoot,
@@ -255,7 +255,7 @@ planLacks(qwenCodeDevelopmentPlan, [
   /ops-pentest-report/,
   /pentest-init/,
   /pentest-report/,
-  /pentest-vuln-ctf/,
+  /pentest-run/,
   /skills\/archify\//,
   /skills\/book-study\//,
   /skills\/ctf-ai-ml\//,
@@ -272,7 +272,7 @@ for (const id of ["fenjing", "openosint"]) {
   assert.match(retired.stderr, new RegExp("missing optional MCP service: " + id));
   assert.equal(existsSync(dest), false);
 }
-planLacks(qwenCodeCybersecurityPlan, [/skills\/dev-feature\//, /skills\/ctf-ai-ml\//, /pentest-ai/, /pentest-init/, /pentest-report/, /pentest-vuln-ctf/, /ida-pro-mcp/], "qwen-code cybersecurity isolation");
+planLacks(qwenCodeCybersecurityPlan, [/skills\/dev-feature\//, /skills\/ctf-ai-ml\//, /pentest-ai/, /pentest-init/, /pentest-report/, /pentest-run/, /ida-pro-mcp/], "qwen-code cybersecurity isolation");
 
 const qwenCodeChromePlan = dryRun("qwen-code", ["--category", "mcps", "--service", "chrome-devtools"]);
 planHas(qwenCodeChromePlan, [/\.qwen\/settings\.json MCP \+= chrome-devtools/], "qwen-code explicit Chrome DevTools MCP");
@@ -296,7 +296,7 @@ if (hasLocalOpsServerSkill) {
   const codexPrivatePlan = dryRun("codex", ["--category", "private"]);
   planHas(codexPrivatePlan, [
     /\.agents\/skills\/ops-server\/SKILL\.md <- skills\/ops-server\/SKILL\.md/,
-    ...(hasLocalPentestVulnCtfSkill ? [/\.agents\/skills\/pentest-vuln-ctf\/SKILL\.md <- skills\/pentest-vuln-ctf\/SKILL\.md/] : []),
+    ...(hasLocalPentestRunSkill ? [/\.agents\/skills\/pentest-run\/SKILL\.md <- skills\/pentest-run\/SKILL\.md/] : []),
     ...(hasLocalPentestInitCommand ? [/\.agents\/skills\/pentest-init\/SKILL\.md <- commands\/pentest-init\/SKILL\.md/] : []),
     ...(hasLocalPentestReportCommand ? [/\.agents\/skills\/pentest-report\/SKILL\.md <- commands\/pentest-report\/SKILL\.md/] : []),
   ], "codex private assets");
@@ -311,10 +311,10 @@ if (hasLocalOpsServerSkill) {
     );
     assert.equal(existsSync(path.join(dest, ".cursor", "skills", "ops-server", "SKILL.md")), true);
     assert.equal(existsSync(path.join(dest, ".dsh", "skills", "ops-server", "SKILL.md")), true);
-    if (hasLocalPentestVulnCtfSkill) {
-      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-vuln-ctf", "SKILL.md")), true);
-      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-vuln-ctf", "references", "ttps-linux.md")), true);
-      assert.equal(existsSync(path.join(dest, ".dsh", "skills", "pentest-vuln-ctf", "SKILL.md")), true);
+    if (hasLocalPentestRunSkill) {
+      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-run", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-run", "references", "ttps-linux.md")), true);
+      assert.equal(existsSync(path.join(dest, ".dsh", "skills", "pentest-run", "SKILL.md")), true);
     }
     if (hasLocalPentestInitCommand) {
       assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-init", "SKILL.md")), true);
@@ -2322,8 +2322,8 @@ assert.equal(
   "skills/ops-server/SKILL.md",
 );
 assert.equal(
-  execFileSync("git", ["check-ignore", "skills/pentest-vuln-ctf/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
-  "skills/pentest-vuln-ctf/SKILL.md",
+  execFileSync("git", ["check-ignore", "skills/pentest-run/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
+  "skills/pentest-run/SKILL.md",
 );
 assert.equal(
   execFileSync("git", ["check-ignore", "mcps/grimoire/private-skills/pentest-security-mcps/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),

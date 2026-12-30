@@ -26,7 +26,7 @@ export const localOverlays = new Map([
     "references/runtime-catalog.md",
     "references/runtime-launch.md",
   ]],
-  ["skills/pentest-vuln-ctf", [
+  ["skills/pentest-run", [
     "SKILL.md",
     "references/historical-experiences.md",
     "references/ttps-cloud.md",

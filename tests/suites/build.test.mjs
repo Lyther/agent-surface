@@ -16,7 +16,7 @@ import {
   hasLocalOpsSwarmSkill,
   hasLocalPentestInitCommand,
   hasLocalPentestReportCommand,
-  hasLocalPentestVulnCtfSkill,
+  hasLocalPentestRunSkill,
   ownTempRoot, root, run, status, withUmask,
 } from "../lib/helpers.mjs";
 
@@ -128,9 +128,9 @@ for (const target of Object.keys(targets)) {
     const opsSwarm = targetFiles.find((file) => file.endsWith(`${path.sep}ops-swarm${path.sep}SKILL.md`));
     assert.ok(opsSwarm, `${target}: private ops-swarm skill missing`);
   }
-  if (hasLocalPentestVulnCtfSkill) {
-    const pentestSkill = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-vuln-ctf${path.sep}SKILL.md`));
-    assert.ok(pentestSkill, `${target}: private pentest-vuln-ctf skill missing`);
+  if (hasLocalPentestRunSkill) {
+    const pentestSkill = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-run${path.sep}SKILL.md`));
+    assert.ok(pentestSkill, `${target}: private pentest-run skill missing`);
   }
   if (hasLocalPentestInitCommand && target !== "dsh") {
     const pentestInit = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-init${path.sep}SKILL.md`));
