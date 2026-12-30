@@ -33,15 +33,11 @@ export function parseJsoncResult(text) {
   }
 }
 
-export function mergeKiloInstructionJsonc(text, addInstructions, removeInstructions) {
+export function mergeKiloInstructionJsonc(text, addInstructions) {
   const parsed = parseJsonc(text, "instructions");
   const current = parsed.instructions ?? [];
   if (!Array.isArray(current)) throw new Error("instructions: instructions must be an array");
-  const removed = new Set(removeInstructions);
-  return setJsoncRootProperty(text, "instructions", [
-    ...current.filter((value) => !removed.has(value)),
-    ...addInstructions,
-  ]);
+  return setJsoncRootProperty(text, "instructions", [...current, ...addInstructions]);
 }
 
 export function setJsoncRootProperty(text, key, value) {

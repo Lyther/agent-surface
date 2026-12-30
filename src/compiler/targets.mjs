@@ -15,7 +15,7 @@ import { firstHeading, foldedBlockScalar, renderAlwaysApplyRuleDocument, renderA
 import {
   antigravityCliStagedPlugin, auggieLayout, claudeMcpPath, claudeRulesDocument, claudeSettingsPath,
   clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot,
-  clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, codexInstructionPath,
+  clineVsCodeExtensionMcpPath, codexInstructionPath,
   copilotLayout, copilotMcpPath, crushLayout, deepagentsLayout, deepagentsMcpPath,
   deepagentsSubagentOutputName, droidInstructionPath, gooseMcpPath, grokBuildLayout, hermesLayout,
   installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode,
@@ -160,8 +160,6 @@ export const targets = defineTargets({
     renderSubagent: renderCodexSubagent,
     installRoot: installRootCodex,
     staticOutputs: codexStaticOutputs,
-    // Earlier project installs wrote the instructions to .codex/AGENTS.md, which Codex never reads.
-    movedRoutes: [{ from: (context) => (context.scope === "project" ? path.join(".codex", "AGENTS.md") : null), to: codexInstructionPath }],
     mcpConfig: {
       relativeOutput: () => path.join(".codex", "config.toml"),
       format: "codex-toml",
@@ -207,12 +205,6 @@ export const targets = defineTargets({
       format: "goose-extensions",
       scopes: ["user"],
     },
-    // Windows user installs before the per-OS route merged into ~/.config/goose/config.yaml, which
-    // Windows Goose never reads.
-    cleanupConfigRoutes: [{
-      relativeOutput: (context) => windowsUserRoute(context, path.join(".config", "goose", "config.yaml")),
-      format: "goose-extensions",
-    }],
   },
   "grok-build": {
     label: "Grok Build skills, agents and instructions",
@@ -225,7 +217,6 @@ export const targets = defineTargets({
       relativeOutput: grokBuildLayout.instruction,
     }),
     mcpConfig: { relativeOutput: grokBuildLayout.file("config.toml"), format: "codex-toml" },
-    cleanupConfigRoutes: [{ relativeOutput: grokBuildLayout.file("settings.json"), format: "mcpServers" }],
   },
   dsh: {
     label: "DSH Agent Skills",
@@ -251,8 +242,6 @@ export const targets = defineTargets({
       label: "Poolside instructions",
       relativeOutput: poolLayout.instruction,
     }),
-    // Earlier installs wrote the personal instructions to .poolside.
-    movedRoutes: [{ from: (context) => (context.scope === "user" ? path.join(".config", "poolside", ".poolside") : null), to: poolLayout.instruction }],
     mcpConfig: { relativeOutput: poolLayout.file("settings.yaml"), format: "poolside-mcp" },
   },
   cline: {
@@ -295,10 +284,6 @@ export const targets = defineTargets({
         editorExtension: { ...CLINE_EXTENSION, extensionsDir: ".devin" },
       },
     ],
-    cleanupConfigRoutes: [
-      { relativeOutput: () => path.join(".cline", "mcp.json"), format: "mcpServers" },
-      { relativeOutput: (context) => (context.scope === "user" ? clineWindsurfExtensionMcpPath(context) : null), format: "mcpServers" },
-    ],
   },
   kilo: {
     label: "Kilo skills, instructions, and subagents",
@@ -326,8 +311,6 @@ export const targets = defineTargets({
       label: "Kimi Code instructions",
       relativeOutput: kimiCodeLayout.instruction,
     }),
-    // Earlier project installs wrote .kimi-code/AGENTS.md beside the root AGENTS.md Kimi Code also reads.
-    movedRoutes: [{ from: (context) => (context.scope === "project" ? path.join(".kimi-code", "AGENTS.md") : null), to: kimiCodeLayout.instruction }],
     mcpConfigs: [
       {
         relativeOutput: kimiCodeLayout.file("config.toml"),
@@ -366,8 +349,6 @@ export const targets = defineTargets({
       label: "Qwen Code instructions",
       relativeOutput: qwenCodeLayout.instruction,
     }),
-    // Earlier project installs wrote a root QWEN.md beside the shared AGENTS.md Qwen Code also reads.
-    movedRoutes: [{ from: (context) => (context.scope === "project" ? "QWEN.md" : null), to: qwenCodeLayout.instruction }],
     mcpConfig: { relativeOutput: qwenCodeLayout.file("settings.json"), format: "kimi-mcp" },
   },
   kiro: {
@@ -390,12 +371,6 @@ export const targets = defineTargets({
       relativeOutput: () => path.join(antigravityCliStagedPlugin, "mcp_config.json"),
       format: "mcpServers",
     },
-    // The former direct-import route is trusted only while an old manifest owns it.
-    // It is never emitted, so a later runtime-owned import remains untouched.
-    cleanupConfigRoutes: [{
-      relativeOutput: () => path.join("config", "plugins", "agent-surface", "mcp_config.json"),
-      format: "mcpServers",
-    }],
   },
   cursor: {
     label: "Cursor global skills, rules, and subagents",
@@ -416,7 +391,6 @@ export const targets = defineTargets({
     // skill twice whenever another `.agents/skills` host is installed. The shared root holds both
     // skills and manual commands; droids, rules and MCP stay under `.factory`.
     skillOutputRoot: sharedAgentSkillRoot,
-    relocatedRoutes: droidRelocatedRoutes,
     renderCommand: renderManualPortableSkill,
     staticOutputs: rulesStaticOutputs({
       title: "AGENTS.md - agent-surface Droid rules",
@@ -432,14 +406,6 @@ export const targets = defineTargets({
     skillOutputRoot: copilotLayout.skills,
     renderCommand: renderManualSlashSkill,
     staticOutputs: copilotStaticOutputs,
-    // Earlier user installs wrote the VS Code profile document to Code/User/instructions, which VS
-    // Code does not scan, under a Copilot-specific name.
-    movedRoutes: [{
-      from: (context) => (context.scope === "user"
-        ? path.join(vsCodeUserRoot("Code", context), "instructions", "agent-surface-copilot.instructions.md")
-        : null),
-      to: (context) => path.join(vsCodeUserRoot("Code", context), "prompts", "agent-surface.instructions.md"),
-    }],
     mcpConfig: { relativeOutput: copilotMcpPath, format: "mcpServers" },
   },
   vscode: {
@@ -449,13 +415,6 @@ export const targets = defineTargets({
     renderCommand: renderManualPortableSkill,
     installRoot: installRootVsCode,
     staticOutputs: vscodeStaticOutputs,
-    // Earlier installs wrote the profile document to Code/User/instructions, which VS Code does not scan.
-    movedRoutes: [{
-      from: (context) => (context.scope === "user"
-        ? path.join(vsCodeUserRoot("Code", context), "instructions", "agent-surface.instructions.md")
-        : null),
-      to: (context) => path.join(vsCodeUserRoot("Code", context), "prompts", "agent-surface.instructions.md"),
-    }],
     mcpConfig: {
       relativeOutput: (context) => path.join(vsCodeUserRoot("Code", context), "mcp.json"),
       format: "vscode-servers",
@@ -482,6 +441,7 @@ export const targets = defineTargets({
   // The international IDE and the CLI co-own the ~/.trae skill and agent roots.
   trae: {
     label: "Trae international IDE skills, rules, subagents, and MCP",
+    // The international IDE's documentation names ~/.trae-cn/agents.
     subagentOutputRoot: traeCnLayout.agents,
     skillOutputRoot: path.join(".trae", "skills"),
     renderCommand: renderManualPortableSkill,
@@ -493,15 +453,6 @@ export const targets = defineTargets({
       emitOutput: false,
       ideUserData: true,
     }],
-    // Before the split this key merged a user ~/.trae/mcp.json that no Trae build reads.
-    cleanupConfigRoutes: [{ relativeOutput: () => path.join(".trae", "mcp.json"), format: "mcpServers" }],
-    // What this key wrote for the CN IDE and the CLI before the split now belongs to their keys, and
-    // stays untouched here until their own manifests claim it. The international IDE keeps writing
-    // ~/.trae-cn/agents, which its documentation names.
-    successors: [
-      { target: "trae-cn", paths: [path.join(".trae-cn", "user_rules")] },
-      { target: "trae-cli", configRoutes: [{ relativeOutput: traeCliConfigPath, format: "codex-toml" }] },
-    ],
   },
   "trae-cn": {
     label: "Trae CN IDE skills, rules, subagents, and MCP",
@@ -538,12 +489,6 @@ export const targets = defineTargets({
       relativeOutput: zedInstructionPath,
     }),
     mcpConfig: { relativeOutput: zedMcpPath, format: "zed-context-servers" },
-    // Windows user installs before the per-OS route wrote ~/.config/zed, which Windows Zed never reads.
-    cleanupConfigRoutes: [{
-      relativeOutput: (context) => windowsUserRoute(context, path.join(".config", "zed", "settings.json")),
-      format: "zed-context-servers",
-    }],
-    movedRoutes: [{ from: (context) => windowsUserRoute(context, path.join(".config", "zed", "AGENTS.md")), to: zedInstructionPath }],
   },
 });
 
@@ -1001,12 +946,8 @@ export function outputAppliesToCategory(output, categoryFilter) {
 
 // Kilo resolves a relative `instructions` entry against the project directory, even one in the user
 // config, so user-scope entries name the rules by home path; Kilo expands a leading `~/`.
-export function kiloRuleInstructionRoot(scope) {
-  return scope === "user" ? "~/.config/kilo/rules" : ".kilo/rules";
-}
-
 export async function kiloRuleInstructionPaths(scope) {
-  const prefix = kiloRuleInstructionRoot(scope);
+  const prefix = scope === "user" ? "~/.config/kilo/rules" : ".kilo/rules";
   return (await readRules()).map((rule) => `${prefix}/${ruleFileName(rule.name)}`);
 }
 
@@ -1133,43 +1074,17 @@ export function clineDocumentsOutputs(outputs, context) {
 }
 
 // A rule file under <root>/Cline, whichever Documents folder <root> is.
-const CLINE_DOCUMENTS_OUTPUT = /^(?:(.+?)[\\/])?Cline[\\/](Rules[\\/].+)$/;
+const CLINE_DOCUMENTS_OUTPUT = /^(?:.+?[\\/])?Cline[\\/](Rules[\\/].+)$/;
 
-// A workflow or rule an earlier install wrote under another Documents folder, and this plan writes
-// elsewhere, moved with that folder: its new place is the relocated copy when there is one, and
-// the old route is retired once the new one is written.
+// The rules an earlier install wrote under another Documents folder, and this plan writes elsewhere:
+// they moved with that folder, so the old copies are retired once the new ones are written.
 export function clineRelocatedRoutes(previousOutputs, plannedOutputs) {
-  const place = (output) => {
-    const match = CLINE_DOCUMENTS_OUTPUT.exec(output);
-    return match ? { root: match[1] ?? "", file: match[2].split(/[\\/]+/).join("/") } : null;
-  };
+  const ruleFile = (output) => CLINE_DOCUMENTS_OUTPUT.exec(output)?.[1].split(/[\\/]+/).join("/");
   const planned = new Set(plannedOutputs.map((output) => path.normalize(output)));
-  const destinations = new Map();
-  for (const output of plannedOutputs) {
-    const found = place(output);
-    if (!found) continue;
-    const current = destinations.get(found.file);
-    if (!current || place(current).root === "Documents") destinations.set(found.file, output);
-  }
-  return previousOutputs.flatMap((output) => {
-    const found = place(output);
-    const to = found && destinations.get(found.file);
-    return to && !planned.has(path.normalize(output)) ? [{ from: output, to }] : [];
-  });
-}
-
-// A skill an earlier install wrote under `.factory/skills` moves to the same path under the shared
-// root: the old route is retired once its successor is written, so Droid never loads both. Only
-// manifest-owned outputs are considered, so a skill the user placed under `.factory/skills` is
-// left alone.
-export function droidRelocatedRoutes(previousOutputs, plannedOutputs) {
-  const oldRoot = path.join(".factory", "skills") + path.sep;
-  const planned = new Set(plannedOutputs.map((output) => path.normalize(output)));
-  return previousOutputs.flatMap((output) => {
-    const from = path.normalize(output);
-    if (!from.startsWith(oldRoot)) return [];
-    const to = path.join(sharedAgentSkillRoot(), from.slice(oldRoot.length));
-    return planned.has(to) ? [{ from: output, to }] : [];
+  const plannedFiles = new Set(plannedOutputs.map(ruleFile));
+  return previousOutputs.filter((output) => {
+    const file = ruleFile(output);
+    return file !== undefined && plannedFiles.has(file) && !planned.has(path.normalize(output));
   });
 }
 
@@ -1300,11 +1215,6 @@ async function vsCodeProfileInstructionOutputs(context) {
 
 export async function vscodeStaticOutputs(_commands, context) {
   return vsCodeProfileInstructionOutputs(context);
-}
-
-// A route that exists only for Windows user installs made before a per-OS route; elsewhere none.
-function windowsUserRoute(context, route) {
-  return context.scope === "user" && (context.platform ?? process.platform) === "win32" ? route : null;
 }
 
 export function sourceKindPolicy(sourceKindsConfig, sourceKind) {
