@@ -1,26 +1,33 @@
 # Concept Zero · Grimoire discovery
 
-**PROPOSED** · 2026-12-30 · Scope limited to on-demand skill discovery in agent-surface.
+**ADOPTED** · 2026-12-30 · Scope limited to on-demand skill discovery in agent-surface.
 
 ## Decision
 
-Help a coding agent find and apply specialist guidance **before it commits to an approach**. Put one short instruction where the host already loads rules and name a known specialist at the workflow step that needs it. For unfamiliar work, search with concise technical terms, check the description and open a fitting result. This first release works with the current catalog.
+Use the native workflow and Grimoire together. Before relying on memory for product-specific syntax or specialist procedures, open a known specialist directly or search for one and check its description. Give the agent this choice in both the native rules and the opening line of the server instructions.
 
-**PROPOSAL** · Start with English descriptions and Simplified Chinese searches. Let maintainers batch the changed descriptions through an existing model or translator at pack review. Pins can advance even if translation is postponed. Keep original instructions and files intact. Ship the additional search text only if it helps on requests outside the pilot. No translation service runs at install or query time.
+The [paired trials](../roadmap.md#paired-results) showed a benefit on Docker Agent configuration. The generic guidance worked as well as a variant with named examples on those requests. Keep the existing migration workflow and search index. Reconsider a workflow cue or translated descriptions only when a missed step can be traced to timing or language.
 
 ## Problem and evidence
 
-A **trigger** is an agent choosing to consult Grimoire. A **hit** is a candidate returned by search. An **open** retrieves the procedure. **Use** means a relevant step is visible in the work. Success is a better task result at a tolerable cost. A direct open can succeed without a search.
+A **hit** is a search result. An **open** means the host delivered the requested procedure in full. An agent can open a known ID directly. **Use** requires an observable step in the work, such as a compatibility check before a schema change. Judge success by the task result and the cost of getting there.
 
 | ID | Evidence | What it establishes |
 |---|---|---|
-| E1 | **FACT** · [AB05](https://github.com/Lyther/agent-surface/blob/5881dea62b7dde58a739592c28b1c40aa0040f91/docs/evals/ab05-codex-luna.md#L29-L43) and [delivery summary](../deliverables/2026-12-18-four-layer-architecture-and-grimoire-v2.1.zh-CN.md) | Codex called Grimoire in 8 of 32 enabled trials. Both development arms passed 16 of 32, with two wins and two losses when adding Grimoire. The incremental task benefit remains uncertain. |
+| E1 | **FACT** · [AB05](https://github.com/Lyther/agent-surface/blob/5881dea62b7dde58a739592c28b1c40aa0040f91/docs/evals/ab05-codex-luna.md#L29-L64) and [delivery summary](../deliverables/2026-12-18-four-layer-architecture-and-grimoire-v2.1.zh-CN.md) | Codex called Grimoire in 8 of 32 enabled trials. Both development arms passed 16 of 32, with two wins and two losses when adding Grimoire. Both arms loaded `dev-feature` in 11 of 32 trials. The incremental task benefit remains uncertain. |
 | E2 | **FACT** · [Historical Droid trial](https://github.com/Lyther/agent-surface/blob/88c7567bc8272f34aae0bfed1bb12388ffafed78/docs/roadmap.md#L315) and [MCP initialization](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult) | Five completed comparisons saw no Grimoire use even though a direct query found the right entry first. Clients may omit server instructions. Verify visibility on each tested host. |
 | E3 | **FACT** · [Agent Skills specification](https://agentskills.io/specification#progressive-disclosure), [Skill-Use](https://arxiv.org/abs/2608.04828) and [Vercel's Next.js experiment](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals) | Descriptions help selection once visible. Whether an agent opens and follows a skill is a separate question. Vercel saw 56% of cases miss activation in one setup. Transfer to Grimoire needs a host trial. |
-| E4 | **FACT** · [Public registry](../../src/registry/optional-services.json), [indexer](../../mcps/grimoire/src/indexer.ts) and local rebuild at `d81b813` | The public index contained 16 first-party and 529 external skills. Descriptions account for 102,608 characters versus 3,536,222 in external bodies. Of 529 descriptions, 371 contain Han characters. The other 158 total 42,582 characters. Script detection estimates scope, it cannot certify language or quality. |
-| E5 | **FACT** · [Pin update](https://github.com/Lyther/agent-surface/compare/1b950df112912f470d7947d6f2c72830898e52ae...543d0e2562fced686e1cc0bead7a0e53ad6fab22) replayed through today's parser and each revision's selection rules | Among the 12 external packs served at both revisions and still served today, 280 IDs persisted. Two descriptions changed (1,434 characters). Ten more bodies changed with the same description. One update gives no forecast for a new pack. |
+| E4 | **FACT** · [Public registry](../../src/registry/optional-services.json), [indexer](../../mcps/grimoire/src/indexer.ts) and local rebuild at `d81b813` | The public index contained 16 first-party and 529 external entries. Descriptions account for 102,608 characters versus 3,536,222 in external bodies. Of 529 descriptions, 371 contain Han characters. The other 158 total 42,582 characters. Script detection alone cannot establish language or quality. |
+| E5 | **FACT** · [Pin update](https://github.com/Lyther/agent-surface/compare/1b950df112912f470d7947d6f2c72830898e52ae...543d0e2562fced686e1cc0bead7a0e53ad6fab22) replayed through the parser at `d81b813` and each revision's selection rules | Among the 12 external packs served at both revisions and still served at `d81b813`, 280 IDs persisted. Two descriptions changed (1,434 characters). Ten more bodies changed with the same description. One update gives no forecast for a new pack. |
+| E6 | **OBSERVATION** · [OpenCode pilot and replay](#discovery-pilot) | Most sessions that searched in the development subset made no request to open a result. The pilot cannot establish which guidance improves outcomes. |
 
-**INFERENCE** · A translated description only helps after a search. A visible workflow cue can help even when the host hides MCP instructions. A short English query is the lowest-maintenance comparison for multilingual retrieval.
+**INFERENCE** · First separate the value of the procedure from the agent's ability to find it. A native workflow cue depends on the agent loading that workflow in time. Translation can help only after a search.
+
+## Discovery pilot
+
+An exploratory OpenCode 1.18.32 run with `big-pickle` compared four rule variants on four specialist tasks and a copy edit, once per combination. All 16 specialist sessions reached the 70-second limit. The variant with a name list also included product examples. Only that variant requested the intended specialist, in two sessions. The logs captured calls and stopped at the first edit or timeout, so neither successful delivery nor task quality can be inferred. No variant called Grimoire on the copy edit.
+
+Across the schema, CI and Docker tasks, five of twelve sessions issued seven English searches in total. Four of those five sessions made no `grimoire_get` request. A separate replay through the stdio server at `032699f` (11 development packs, 72 entries) ranked the intended specialist first six times and second once. The replay cannot recover what the original model saw. Check what happens between a hit and an open before changing ranking.
 
 ## Users, goals and limits
 
@@ -28,8 +35,8 @@ A **trigger** is an agent choosing to consult Grimoire. A **hit** is a candidate
 |---|---|---|
 | G1 | Developers should get the specialist's useful step while the relevant decision is still open. | E1–E3. In a rolling column rename, verify old and new clients can coexist and rollback remains possible. |
 | G2 | An English or Chinese request should lead to a fitting original skill, including unfamiliar external tools. | Compare the retrieved procedure and the work it informs. Include requests with no relevant skill. |
-| G3 | A maintainer should handle an upstream update by reviewing a short diff. | E4–E5. Record changed descriptions, actual review effort, rejected outputs and cost. |
-| C1 | **USER_DECISION** · Keep discovery guidance positive and translate descriptions only. | Keep native workflows and specialists complementary. Never translate entire skills or change pinned sources. |
+| G3 | If translations prove necessary, a maintainer should only need to review changed descriptions. | E4–E5. Record changed descriptions, actual review effort, rejected outputs and cost. |
+| C1 | **USER_DECISION** · Keep discovery guidance positive. Limit any translation to descriptions. | Keep native workflows and specialists complementary. Never translate entire skills or change pinned sources. |
 | C2 | **PROPOSAL** · Protect users and upstream authors. Only eligible public skill descriptions may enter a translation batch. | Review source terms and notices before shipping. Keep private overlays, user prompts, lists, bodies and supporting files outside this path. |
 | N1 | No automatic execution of search hits, always-on catalog, new evaluation platform, routing service or general localization framework. | The host chooses how to act. Existing MCP tools and ordinary paired trials suffice. |
 
@@ -71,20 +78,16 @@ Ranks are original → local translation → independent model. A dash means out
 
 ## Alternatives and operating cost
 
-**Adopt** the existing workflow, [two Grimoire tools](../../mcps/grimoire/README.md) and local search. This is the simplest deployable option. It may already suffice when the agent naturally writes concise English keywords. **Adapt** the indexer only where observed Chinese searches still miss useful skills. Maintain the translated data alongside the pins. **Defer** prompt hooks and semantic search until a measured failure at the corresponding stage justifies their runtime cost.
+Try short English technical terms first, preserving product names. On a miss, try the source language where it differs. The pilot leaves little room for translation on those English queries. It says nothing about what an agent will type for a Chinese request.
 
-| Maintainer option checked 2026-12-30 | Evidence and decision |
-|---|---|
-| Existing low-cost model | Prefer a model already available to the maintainer. As a price reference, [GPT-6 Luna](https://developers.openai.com/api/docs/pricing) lists $0.10 input and $0.50 output per million short-context tokens. A hypothetical 100k tokens each way costs $0.06. The pilot did not test that API. |
-| Conventional hosted translation | [Google NMT](https://cloud.google.com/products/translate/pricing) lists a 500k-character monthly credit, then $20 per million source characters for one target. At that rate 42,582 characters cost about $0.85 before credit. [Billing](https://docs.cloud.google.com/translate/docs/setup) and [chunking](https://docs.cloud.google.com/translate/quotas) still apply. Use only with approved public inputs and an existing account. |
-| Offline CPU translation | The [Apache-2.0 model card](https://huggingface.co/Helsinki-NLP/opus-mt-en-zh) describes a [2020 checkpoint](https://huggingface.co/Helsinki-NLP/opus-mt-en-zh/raw/main/README.md). Local inference worked, but it rendered Lighthouse as 灯塔 and distorted framework names. Keep this option outside the product and review terminology. |
+If a language gap persists, compare one eligible public pack with and without Simplified Chinese descriptions in a disposable index. An existing model or a conventional translator can prepare a batch at pin review. The local model rendered Lighthouse as 灯塔 and distorted framework names. Review terminology, effort and actual cost before adopting either approach. Pin updates can proceed without translations.
 
-## First release and handoff
+## Quality scenarios
 
-The [architecture](../architecture.md#grimoire-discovery-proposal) and [roadmap](../roadmap.md) carry three quality scenarios forward.
+The [architecture](../architecture.md#grimoire-discovery) defines what hosts can expose. The [roadmap](../roadmap.md) records the trial outcomes and open questions.
 
-- **Q1 · Timely use** — In fresh host sessions, compare the same tasks with and without the cue. Check the first useful open, resulting work, unrelated opens and time. More calls alone cannot justify shipping.
-- **Q2 · Discovery** — Repeat the comparison with unseen bilingual requests on the actual pack set. Inspect any lost useful results and verify original descriptions, procedures and files. A misleading automatic selection or altered instructions are unacceptable.
-- **Q3 · Maintenance** — Rehearse a pin update, a missing translation and a rebuild without a translator. Stale text must disappear, private data must remain local and the original skill must stay available.
+- **Q1 · Timely use** — Supplying the procedure directly improves a task. In a fresh session the agent independently finds and uses the relevant step before the decision. Verify the resulting work and compare time, tokens and unrelated calls.
+- **Q2 · Discovery** — On unseen English and Chinese requests, check the actual queries and the original entries delivered. A known ID can bypass search. A task with no suitable specialist should finish without unrelated work.
+- **Q3 · Maintenance, if needed** — A pin update requires review only for new or changed descriptions. Missing or stale translations leave the original content available. Rebuilding without a translator must remain possible.
 
-**OPEN_QUESTION** · Do real agents still miss useful entries after the first release because of query language? The maintainer can answer from paired host runs. If they do, trial one approved pack. If they do not, keep the first release alone. Manual refresh at pin review is the proposed default. English searches for Chinese-only content would need a separate trial. The [current CI workflow](../../.github/workflows/ci.yml) runs on pushes and pull requests and requires no schedule change.
+**OPEN_QUESTION** · After visible guidance and a short query in the appropriate language, do agents still miss useful procedures for language reasons? Only observed misses justify the extra maintenance in Q3.
