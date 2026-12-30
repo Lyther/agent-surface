@@ -36,6 +36,7 @@ export function mcpLauncherInvocation({ platform = process.platform } = {}) {
 }
 
 export function renderMcpConfig(format, entries, rootProperties = {}) {
+  if (format === "vibe-toml") return mergeVibeMcpToml("", entries);
   if (YAML_MCP_FORMATS.has(format)) return renderYamlMcpConfig(format, entries);
   if (format === "json-settings") return `${JSON.stringify(rootProperties, null, 2)}\n`;
   if (format === "codex-toml") {
@@ -47,6 +48,7 @@ export function renderMcpConfig(format, entries, rootProperties = {}) {
   // No server to write leaves the key out, as the Codex render does, instead of a hollow container.
   if (entries.length === 0) return `${JSON.stringify(rootProperties, null, 2)}\n`;
   const servers = optionalServiceMcpServers(entries, format);
+  if (format === "openclaw") return `${JSON.stringify({ ...rootProperties, mcp: { servers } }, null, 2)}\n`;
   if (format === "vscode-servers") return `${JSON.stringify({ ...rootProperties, servers }, null, 2)}\n`;
   if (format === "zed-context-servers") return `${JSON.stringify({ ...rootProperties, context_servers: servers }, null, 2)}\n`;
   if (format === "local-command-map") return `${JSON.stringify({ ...rootProperties, mcp: servers }, null, 2)}\n`;
@@ -98,23 +100,26 @@ export function mergeJsonMcpConfig(
   if (!parsed.ok) throw new Error(`invalid JSON/JSONC: ${parsed.error.message}`);
   if (!isPlainObject(parsed.value)) throw new Error("config must be an object");
 
-  const key = mcpConfigRootKey(format);
+  const keys = mcpConfigRootPath(format);
   let content = text;
   const includeServices = options.includeServices !== false;
-  if (key !== null && includeServices && (Object.hasOwn(parsed.value, key) || entries.length > 0 || removeIds.length > 0)) {
-    const current = Object.hasOwn(parsed.value, key) ? parsed.value[key] : {};
-    if (!isPlainObject(current)) throw new Error(`${key} must be an object`);
+  if (keys && includeServices) {
+    let current = parsed.value;
+    for (const key of keys) {
+      current = Object.hasOwn(current, key) ? current[key] : {};
+      if (!isPlainObject(current)) throw new Error(`${key} must be an object`);
+    }
     // Each owned entry is edited at its own path, so the servers and comments beside it keep their bytes.
     for (const id of removeIds) {
-      if (Object.hasOwn(current, id)) content = removeJsoncValue(content, [key, id]);
+      if (Object.hasOwn(current, id)) content = removeJsoncValue(content, [...keys, id]);
     }
     for (const [id, server] of Object.entries(optionalServiceMcpServers(entries, format))) {
       // An id removed above is rewritten whole, as the TOML and YAML merges do.
       const existing = Object.hasOwn(current, id) && !removeIds.includes(id) ? current[id] : undefined;
       for (const [subpath, value] of ownedEntryEdits(existing, JSON.parse(JSON.stringify(server)))) {
         content = value === undefined
-          ? removeJsoncValue(content, [key, id, ...subpath])
-          : setJsoncPath(content, [key, id, ...subpath], value);
+          ? removeJsoncValue(content, [...keys, id, ...subpath])
+          : setJsoncPath(content, [...keys, id, ...subpath], value);
       }
     }
   }
@@ -208,12 +213,13 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function mcpConfigRootKey(format) {
+function mcpConfigRootPath(format) {
   if (format === "json-settings") return null;
-  if (format === "vscode-servers") return "servers";
-  if (format === "zed-context-servers") return "context_servers";
-  if (format === "local-command-map") return "mcp";
-  return "mcpServers";
+  if (format === "openclaw") return ["mcp", "servers"];
+  if (format === "vscode-servers") return ["servers"];
+  if (format === "zed-context-servers") return ["context_servers"];
+  if (format === "local-command-map") return ["mcp"];
+  return ["mcpServers"];
 }
 
 function yamlMcpRootKey(format) {
@@ -301,7 +307,7 @@ function yamlMappingDocument(text) {
   return document;
 }
 
-export function mergeCodexMcpToml(text, entries, removeIds = [], rootProperties = {}, options = {}) {
+function parseMcpToml(text) {
   let config;
   try {
     config = TOML.parse(text);
@@ -310,6 +316,30 @@ export function mergeCodexMcpToml(text, entries, removeIds = [], rootProperties 
     throw new Error(`invalid TOML: ${String(error.message).split("\n")[0].replace(/:$/, "")}`);
   }
   if (!isPlainObject(config)) throw new Error("TOML root must be a table");
+  return config;
+}
+
+// Vibe combines config.d fragments by server name. Keep the main config.toml untouched.
+export function mergeVibeMcpToml(text, entries, removeIds = []) {
+  const config = parseMcpToml(text);
+  const current = config.mcp_servers ?? [];
+  if (!Array.isArray(current) || current.some((server) => typeof server?.name !== "string")) {
+    throw new Error("mcp_servers must be an array of named tables");
+  }
+  const servers = current.filter((server) => !removeIds.includes(server.name));
+  for (const [name, server] of Object.entries(tomlMcpServers(entries))) {
+    const index = servers.findIndex((entry) => entry.name === name);
+    const entry = { name, transport: "stdio", ...server, command: [server.command] };
+    if (index < 0) servers.push(entry);
+    else servers[index] = ownedServerEntry(servers[index], entry);
+  }
+  config.mcp_servers = servers;
+  if (!text.trim()) return withTrailingNewline(TOML.stringify(config, tomlFormat()));
+  return withTrailingNewline(TOML.patch(text, config, tomlFormat(text)));
+}
+
+export function mergeCodexMcpToml(text, entries, removeIds = [], rootProperties = {}, options = {}) {
+  const config = parseMcpToml(text);
 
   for (const [property, value] of Object.entries(rootProperties)) {
     const current = config[property];

@@ -9,7 +9,7 @@ npm run install:grimoire        # compile, link grimoire-server + grimoire-index
 npm --prefix mcps/grimoire test # contract, indexer, store, server, and retrieval-floor suites
 ```
 
-`agent-surface install` wires `~/.local/bin/grimoire-server` into all 23 MCP-capable targets. It rebuilds the server and its index when the server's sources or the served packs changed after the last build.
+`agent-surface install` wires `~/.local/bin/grimoire-server` in [supported MCP scopes](../../docs/targets.md). It rebuilds the server and its index when the server's sources or the served packs changed after the last build.
 
 ## Served packs
 

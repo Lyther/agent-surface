@@ -64,6 +64,12 @@ export const qoderLayout = hostLayout(".qoder");
 // directory and the project root, so a project's shared AGENTS.md already reaches it.
 export const qwenCodeLayout = hostLayout(".qwen", ".qwen", { userInstruction: "QWEN.md" });
 export const kiroLayout = hostLayout(".kiro");
+export const auggieLayout = hostLayout(".augment", ".augment", { userInstruction: path.join("rules", "agent-surface.md") });
+export const crushLayout = hostLayout(path.join(".config", "crush"), ".crush", { userInstruction: "CRUSH.md" });
+export const hermesLayout = hostLayout(process.platform === "win32" ? path.join("AppData", "Local", "hermes") : ".hermes", ".hermes");
+export const junieLayout = hostLayout(".junie");
+export const ompLayout = hostLayout(path.join(".omp", "agent"), ".omp");
+export const vibeLayout = hostLayout(".vibe");
 // Pi reads a project's .pi/mcp.json only after the project is trusted.
 export const piLayout = hostLayout(path.join(".pi", "agent"), ".pi");
 // Poolside documents personal instructions at the default config home's AGENTS.md. Poolside honors
@@ -75,6 +81,7 @@ export const kimiCodeLayout = hostLayout("", ".kimi-code");
 // OpenCode reads its user root under XDG_CONFIG_HOME when that is set; an install does not follow the
 // installing shell's environment, and a user plan says so instead (notices.mjs).
 export const opencodeLayout = hostLayout(path.join(".config", "opencode"), ".opencode");
+export const opencodeSynapsePlugin = opencodeLayout.file("plugins", "agent-surface-synapse", "server.js");
 export const copilotLayout = hostLayout(".copilot", ".github", {
   userInstruction: "copilot-instructions.md",
   projectInstruction: path.join(".github", "copilot-instructions.md"),

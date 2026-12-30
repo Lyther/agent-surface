@@ -21,6 +21,8 @@
       "items": {
         "type": "string",
         "enum": [
+          "auggie",
+          "omp",
           "claude-code",
           "codex",
           "deepagents",

@@ -10,11 +10,11 @@ Translate commit history into a SemVer version, a changelog, and a release recor
 
 ## Rules
 
-1. Never cut a release from uncommitted state.
+1. Start a release only when the user explicitly requests it. Never cut a release from uncommitted state.
 2. The version bump, release record, and tag belong together; a version number without artifact identity is not a release.
 3. Release tags are annotated and signed (`git tag -s`). Stop if tag signing fails unless the repository's release policy explicitly uses unsigned tags.
 4. If release notes, bundle names, or published assets do not match reality, stop and fix them before release.
-5. Pushing version commits and tags is irreversible distribution: verify the remote, branch, tag, and release identity, then complete the configured workflow without another confirmation prompt.
+5. Push, publish, or announce only what the user has authorized for this release. Verify the remote, branch, tag, and release identity, then proceed without asking again.
 6. Send release email, mailing-list, Slack/Discord, or webhook announcements only to channels named by the task or the established release workflow, never to unrelated recipients.
 
 ## 1. Version

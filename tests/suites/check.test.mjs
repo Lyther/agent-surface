@@ -247,14 +247,14 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
   }
 }
 
-// Declared private L2 overlays (`skills/ops-server`, `skills/ops-swarm`, `skills/pentest-vuln-ctf`)
+// Declared private L2 overlays (`skills/ops-server`, `skills/ops-swarm`, `skills/pentest-run`)
 // and private L3 command overlays (`commands/pentest-init`, `commands/pentest-report`) carry only
 // their explicit allowlisted companions, never open/copy undeclared local files (even 0o000, scripts,
 // or .vscode), stay excluded from general/development installs, and install cleanly under `--category private`.
 {
   const opsServerDir = path.join(sandbox.root, "skills", "ops-server");
   const opsSwarmDir = path.join(sandbox.root, "skills", "ops-swarm");
-  const pentestSkillDir = path.join(sandbox.root, "skills", "pentest-vuln-ctf");
+  const pentestSkillDir = path.join(sandbox.root, "skills", "pentest-run");
   const pentestInitDir = path.join(sandbox.root, "commands", "pentest-init");
   const pentestReportDir = path.join(sandbox.root, "commands", "pentest-report");
   const opsServerNotes = path.join(opsServerDir, "notes.md");
@@ -283,7 +283,7 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
   writeFileSync(path.join(opsSwarmDir, ".vscode", "settings.json"), "{\"editor.tabSize\":2}\n");
   writeFileSync(
     path.join(pentestSkillDir, "SKILL.md"),
-    "---\nname: pentest-vuln-ctf\ndescription: \"Private security execution overlay.\"\n---\n## Objective\nSee `references/historical-experiences.md`, `references/ttps-cloud.md`, `references/ttps-linux.md`, `references/ttps-macos-ics.md`, `references/ttps-recon-ti.md`, and `references/ttps-windows.md`.\n",
+    "---\nname: pentest-run\ndescription: \"Private security execution overlay.\"\n---\n## Objective\nSee `references/historical-experiences.md`, `references/ttps-cloud.md`, `references/ttps-linux.md`, `references/ttps-macos-ics.md`, `references/ttps-recon-ti.md`, and `references/ttps-windows.md`.\n",
   );
   for (const ref of [
     "historical-experiences.md",
@@ -298,7 +298,7 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
   writeFileSync(path.join(pentestSkillDir, "references", "scratch.md"), "# Undeclared Scratch\n");
   writeFileSync(
     path.join(pentestInitDir, "SKILL.md"),
-    "---\nname: pentest-init\nphase: observe\ndescription: \"Private engagement bootstrap overlay.\"\n---\n## Objective\nInitialize workspace and hand off to `pentest-vuln-ctf` and `/pentest-report`.\n",
+    "---\nname: pentest-init\nphase: observe\ndescription: \"Private engagement bootstrap overlay.\"\n---\n## Objective\nInitialize workspace and hand off to `pentest-run` and `/pentest-report`.\n",
   );
   writeFileSync(path.join(pentestInitDir, "scripts", "sync-materials.mjs"), "console.log('undeclared script');\n");
   writeFileSync(
@@ -313,18 +313,18 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
     const listed = JSON.parse(sandbox.run(["skills", "--json"]));
     assert.equal(listed.skills.find((skill) => skill.name === "ops-server")?.model_invocation, true);
     assert.equal(listed.skills.find((skill) => skill.name === "ops-swarm")?.model_invocation, true);
-    assert.equal(listed.skills.find((skill) => skill.name === "pentest-vuln-ctf")?.model_invocation, true);
+    assert.equal(listed.skills.find((skill) => skill.name === "pentest-run")?.model_invocation, true);
     const listedCommands = JSON.parse(sandbox.run(["commands", "--json"]));
     assert.equal(listedCommands.commands.find((command) => command.name === "pentest-init")?.model_invocation, false);
     assert.equal(listedCommands.commands.find((command) => command.name === "pentest-report")?.model_invocation, false);
 
     sandbox.run(["install", "--target", "codex", "--no-mcps", "--dest", generalDest], { env: { ...process.env, HOME: generalDest, USERPROFILE: generalDest } });
-    for (const priv of ["ops-server", "ops-swarm", "pentest-vuln-ctf", "pentest-init", "pentest-report"]) {
+    for (const priv of ["ops-server", "ops-swarm", "pentest-run", "pentest-init", "pentest-report"]) {
       assert.equal(existsSync(path.join(generalDest, ".agents", "skills", priv)), false, `general install excluded ${priv}`);
     }
 
     sandbox.run(["install", "--target", "codex", "--category", "development", "--no-mcps", "--dest", devDest], { env: { ...process.env, HOME: devDest, USERPROFILE: devDest } });
-    for (const priv of ["ops-server", "ops-swarm", "pentest-vuln-ctf", "pentest-init", "pentest-report"]) {
+    for (const priv of ["ops-server", "ops-swarm", "pentest-run", "pentest-init", "pentest-report"]) {
       assert.equal(existsSync(path.join(devDest, ".agents", "skills", priv)), false, `development install excluded ${priv}`);
     }
 
@@ -333,7 +333,7 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
     assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-server", "notes.md")), false);
     assert.equal(existsSync(path.join(privateDest, ".dsh", "skills", "ops-server", "SKILL.md")), true);
     assert.equal(existsSync(path.join(privateDest, ".dsh", "skills", "ops-swarm", "SKILL.md")), true);
-    assert.equal(existsSync(path.join(privateDest, ".dsh", "skills", "pentest-vuln-ctf", "SKILL.md")), true);
+    assert.equal(existsSync(path.join(privateDest, ".dsh", "skills", "pentest-run", "SKILL.md")), true);
     assert.equal(existsSync(path.join(privateDest, ".dsh", "skills", "pentest-init")), false);
     assert.equal(existsSync(path.join(privateDest, ".dsh", "skills", "pentest-report")), false);
     assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-swarm", "references", "report-template.md")), true);
@@ -341,12 +341,12 @@ const sandbox = disposableCheckout({ linkSubmodules: true });
     assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-swarm", "references", "runtime-launch.md")), true);
     assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-swarm", "references", "local-draft.md")), false);
     assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "ops-swarm", ".vscode", "settings.json")), false);
-    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "pentest-vuln-ctf", "SKILL.md")), true);
-    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "pentest-vuln-ctf", "references", "historical-experiences.md")), true);
-    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "pentest-vuln-ctf", "references", "ttps-linux.md")), true);
-    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "pentest-vuln-ctf", "references", "scratch.md")), false);
+    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "pentest-run", "SKILL.md")), true);
+    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "pentest-run", "references", "historical-experiences.md")), true);
+    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "pentest-run", "references", "ttps-linux.md")), true);
+    assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "pentest-run", "references", "scratch.md")), false);
     assert.match(
-      readFileSync(path.join(privateDest, ".agents", "skills", "pentest-vuln-ctf", "agents", "openai.yaml"), "utf8"),
+      readFileSync(path.join(privateDest, ".agents", "skills", "pentest-run", "agents", "openai.yaml"), "utf8"),
       /^  allow_implicit_invocation: true$/m,
     );
     assert.equal(existsSync(path.join(privateDest, ".agents", "skills", "pentest-init", "SKILL.md")), true);

@@ -8,7 +8,7 @@ import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { parseJsonc, removeJsoncValue } from "../../src/compiler/jsonc.mjs";
 import { clineWindsurfExtensionMcpPath } from "../../src/compiler/roots.mjs";
-import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
+import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeVibeMcpToml, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
 import { writeShims } from "../../src/compiler/mcp-shims.mjs";
 import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher } from "../../src/compiler/synapse-hook.mjs";
 import { targets } from "../../src/compiler/targets.mjs";
@@ -19,7 +19,7 @@ import {
   hasLocalOpsServerSkill,
   hasLocalPentestInitCommand,
   hasLocalPentestReportCommand,
-  hasLocalPentestVulnCtfSkill,
+  hasLocalPentestRunSkill,
   installClineExtension,
   MAX_CAPTURE_BYTES,
   ownTempRoot,
@@ -56,6 +56,14 @@ const ownTmp = ownTempRoot("install");
     [["synapse", service]],
   )).mcp_servers.synapse;
   assert.deepEqual({ ...codex }, { command: "synapse-bridge", args: [], startup_timeout_sec: 20 });
+  const personal = '[[mcp_servers]]\nname = "personal" # mine\ncommand = [ "unchanged" ]\n';
+  const fragment = personal + '\n[[mcp_servers]]\nname = "synapse"\nurl = "http://example.test"\ntransport = "http"\ntimeout = 5 # keep\n';
+  const vibe = mergeVibeMcpToml(fragment, [["synapse", service]]);
+  assert.deepEqual({ ...TOML.parse(vibe).mcp_servers[1] }, { name: "synapse", transport: "stdio", timeout: 5, command: ["synapse-bridge"], args: [] });
+  assert.match(vibe, /timeout = 5 # keep/);
+  assert.equal(mergeVibeMcpToml(vibe, [["synapse", service]]), vibe);
+  assert.equal(mergeVibeMcpToml(vibe, [], ["synapse"]), personal);
+  assert.throws(() => mergeVibeMcpToml("[mcp_servers.synapse]\n", [["synapse", service]]), /array of named tables/);
   const json = parseJsonc(mergeJsonMcpConfig(
     "{\"mcpServers\":{\"synapse\":{\"type\":\"http\",\"url\":\"http://127.0.0.1:4319/mcp\",\"headers\":{\"X-Trace\":\"1\"},\"disabled\":false}}}",
     "mcpServers",
@@ -247,7 +255,7 @@ planLacks(qwenCodeDevelopmentPlan, [
   /ops-pentest-report/,
   /pentest-init/,
   /pentest-report/,
-  /pentest-vuln-ctf/,
+  /pentest-run/,
   /skills\/archify\//,
   /skills\/book-study\//,
   /skills\/ctf-ai-ml\//,
@@ -264,7 +272,7 @@ for (const id of ["fenjing", "openosint"]) {
   assert.match(retired.stderr, new RegExp("missing optional MCP service: " + id));
   assert.equal(existsSync(dest), false);
 }
-planLacks(qwenCodeCybersecurityPlan, [/skills\/dev-feature\//, /skills\/ctf-ai-ml\//, /pentest-ai/, /pentest-init/, /pentest-report/, /pentest-vuln-ctf/, /ida-pro-mcp/], "qwen-code cybersecurity isolation");
+planLacks(qwenCodeCybersecurityPlan, [/skills\/dev-feature\//, /skills\/ctf-ai-ml\//, /pentest-ai/, /pentest-init/, /pentest-report/, /pentest-run/, /ida-pro-mcp/], "qwen-code cybersecurity isolation");
 
 const qwenCodeChromePlan = dryRun("qwen-code", ["--category", "mcps", "--service", "chrome-devtools"]);
 planHas(qwenCodeChromePlan, [/\.qwen\/settings\.json MCP \+= chrome-devtools/], "qwen-code explicit Chrome DevTools MCP");
@@ -288,7 +296,7 @@ if (hasLocalOpsServerSkill) {
   const codexPrivatePlan = dryRun("codex", ["--category", "private"]);
   planHas(codexPrivatePlan, [
     /\.agents\/skills\/ops-server\/SKILL\.md <- skills\/ops-server\/SKILL\.md/,
-    ...(hasLocalPentestVulnCtfSkill ? [/\.agents\/skills\/pentest-vuln-ctf\/SKILL\.md <- skills\/pentest-vuln-ctf\/SKILL\.md/] : []),
+    ...(hasLocalPentestRunSkill ? [/\.agents\/skills\/pentest-run\/SKILL\.md <- skills\/pentest-run\/SKILL\.md/] : []),
     ...(hasLocalPentestInitCommand ? [/\.agents\/skills\/pentest-init\/SKILL\.md <- commands\/pentest-init\/SKILL\.md/] : []),
     ...(hasLocalPentestReportCommand ? [/\.agents\/skills\/pentest-report\/SKILL\.md <- commands\/pentest-report\/SKILL\.md/] : []),
   ], "codex private assets");
@@ -303,10 +311,10 @@ if (hasLocalOpsServerSkill) {
     );
     assert.equal(existsSync(path.join(dest, ".cursor", "skills", "ops-server", "SKILL.md")), true);
     assert.equal(existsSync(path.join(dest, ".dsh", "skills", "ops-server", "SKILL.md")), true);
-    if (hasLocalPentestVulnCtfSkill) {
-      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-vuln-ctf", "SKILL.md")), true);
-      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-vuln-ctf", "references", "ttps-linux.md")), true);
-      assert.equal(existsSync(path.join(dest, ".dsh", "skills", "pentest-vuln-ctf", "SKILL.md")), true);
+    if (hasLocalPentestRunSkill) {
+      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-run", "SKILL.md")), true);
+      assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-run", "references", "ttps-linux.md")), true);
+      assert.equal(existsSync(path.join(dest, ".dsh", "skills", "pentest-run", "SKILL.md")), true);
     }
     if (hasLocalPentestInitCommand) {
       assert.equal(existsSync(path.join(dest, ".agents", "skills", "pentest-init", "SKILL.md")), true);
@@ -381,7 +389,7 @@ planHas(kiroPlan, [
   /\.kiro\/settings\/mcp\.json MCP \+= grimoire, synapse/,
 ], "kiro");
 
-for (const retired of ["gemini-cli", "windsurf", "openhands"]) {
+for (const retired of ["gemini-cli", "windsurf"]) {
   const retiredPlan = status(["install", "--target", retired, "--dest", ownTmp(retired), "--dry-run"]);
   assert.notEqual(retiredPlan.status, 0);
   assert.match(`${retiredPlan.stdout}${retiredPlan.stderr}`, new RegExp(`unsupported install target: ${retired}`));
@@ -2314,8 +2322,8 @@ assert.equal(
   "skills/ops-server/SKILL.md",
 );
 assert.equal(
-  execFileSync("git", ["check-ignore", "skills/pentest-vuln-ctf/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
-  "skills/pentest-vuln-ctf/SKILL.md",
+  execFileSync("git", ["check-ignore", "skills/pentest-run/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
+  "skills/pentest-run/SKILL.md",
 );
 assert.equal(
   execFileSync("git", ["check-ignore", "mcps/grimoire/private-skills/pentest-security-mcps/SKILL.md"], { cwd: root, encoding: "utf8" }).trim(),
@@ -2477,9 +2485,44 @@ assert.equal([...packedPaths].some((file) => file.startsWith(".agent-surface/"))
   }
 }
 
+{
+  const project = ownTmp("agent-canvas");
+  run(["install", "--target", "openhands,openclaw,hermes,vibe", "--scope", "project", "--dest", project]);
+  const plugin = path.join(project, ".openhands/plugins/agent-surface");
+  const { mcpServers } = JSON.parse(readFileSync(path.join(plugin, ".mcp.json"), "utf8"));
+  const root = mcpServers.synapse.env.SYNAPSE_PROJECT.replace("${SKILL_ROOT}", plugin);
+  assert.equal(path.resolve(root), project, "Canvas starts Synapse in the conversation project even with a separate backend cwd");
+  assert.ok(mcpServers.grimoire.command);
+  assert.ok(existsSync(path.join(project, "AGENTS.md")));
+  for (const file of [".openclaw/openclaw.json", ".hermes/config.yaml", ".vibe/config.d/agent-surface.toml"]) {
+    assert.ok(!existsSync(path.join(project, file)), `${file} belongs to the user profile`);
+  }
+}
+
 const allTargetsDest = mkdtempSync(path.join(os.tmpdir(), "agent-surface-all-targets-"));
 try {
+  const clawConfig = path.join(allTargetsDest, ".openclaw", "openclaw.json");
+  mkdirSync(path.dirname(clawConfig));
+  writeFileSync(clawConfig, '{"mcp":{"servers":{"local":{"command":"keep"}}},"agents":{"defaults":{"workspace":"mine"}}}');
   const allTargetsInstall = run(["install", "--target", "all", "--scope", "user", "--dest", allTargetsDest]);
+  const read = (file) => readFileSync(path.join(allTargetsDest, file), "utf8");
+  const claw = JSON.parse(read(".openclaw/openclaw.json"));
+  assert.equal(claw.mcp.servers.local.command, "keep");
+  assert.equal(claw.agents.defaults.workspace, "mine");
+  assert.ok(claw.mcp.servers.synapse.command);
+  const hermesUser = process.platform === "win32" ? "AppData/Local/hermes" : ".hermes";
+  assert.ok(parseYaml(read(`${hermesUser}/config.yaml`)).mcp_servers.grimoire.command);
+  const vibe = TOML.parse(read(".vibe/config.d/agent-surface.toml"));
+  assert.ok(vibe.mcp_servers.some((server) => server.name === "synapse" && server.transport === "stdio"));
+  for (const file of [".augment/settings.json", ".omp/agent/mcp.json", ".junie/mcp/mcp.json"]) {
+    assert.ok(JSON.parse(read(file)).mcpServers.synapse.command, file);
+  }
+  const hands = read(".openhands/skills/ops-docs/SKILL.md");
+  const header = parseYaml(hands.split("---")[1]);
+  assert.deepEqual(header.triggers, ["/ops-docs"]);
+  assert.equal(header["disable-model-invocation"], true);
+  assert.ok(!existsSync(path.join(allTargetsDest, ".openhands/settings.json")), "Canvas owns its settings store");
+  assert.ok(!existsSync(path.join(allTargetsDest, ".openclaw/workspace/AGENTS.md")), "OpenClaw owns its workspace");
   const manifestRoot = path.join(allTargetsDest, ".agent-surface");
   const planTargets = (output) => [...output.matchAll(/^target: (\S+)$/gm)].map((match) => match[1]);
   const runtimeAllPlan = run(["install", "--runtime", "all", "--scope", "user", "--dest", allTargetsDest, "--dry-run"]);
@@ -2532,7 +2575,8 @@ try {
   const renderOnlyEnv = (home) => ({ HOME: home, USERPROFILE: home, PATH: toolBin });
   // Pure MCP wiring: a render without MCPs does not write these files at all. A category install holds
   // no root properties, so opencode's and claude-code's settings files only hold MCP or hook entries there.
-  const mcpOnlyFiles = (category) => new Set([".claude.json", ".codex/config.toml", ".codex/hooks.json", ".factory/hooks.json", ".factory/mcp.json", ...(category ? [".claude/settings.json", ".config/opencode/opencode.json"] : [])]);
+  const opencodePlugin = ".config/opencode/plugins/agent-surface-synapse/server.js";
+  const mcpOnlyFiles = (category) => new Set([".claude.json", ".codex/config.toml", ".codex/hooks.json", ".factory/hooks.json", ".factory/mcp.json", opencodePlugin, ...(category ? [".claude/settings.json", ".config/opencode/opencode.json"] : [])]);
   const rel = (dir) => files(dir).map((file) => path.relative(dir, file).split(path.sep).join("/")).sort();
   const checkoutState = () => {
     const stat = (dir) => (existsSync(dir) ? statSync(dir).mtimeMs : null);
@@ -2558,6 +2602,7 @@ try {
       delete parsed.generated_at;
       delete parsed.config_entries;
       delete parsed.hook_entries;
+      parsed.managed = parsed.managed.filter((item) => item.output !== opencodePlugin);
       return JSON.stringify(parsed);
     }
     return text;
@@ -2587,6 +2632,10 @@ try {
 
     const referenceFiles = rel(withMcps);
     const renderedFiles = rel(without);
+    if (target === "opencode" && extra.length === 0 && process.platform !== "win32") {
+      assert.ok(referenceFiles.includes(opencodePlugin));
+      assert.ok(!renderedFiles.includes(opencodePlugin));
+    }
     for (const file of renderedFiles) assert.ok(referenceFiles.includes(file), `${label}: ${file} exists without the switch too`);
     assert.deepEqual(
       referenceFiles.filter((file) => !renderedFiles.includes(file)),
@@ -2609,15 +2658,22 @@ try {
   // neither added nor pruned.
   {
     const dest = path.join(noMcpsRoot, "kept");
-    const first = status(["install", "--target", "claude-code", "--scope", "user", "--dest", dest]);
+    const install = ["install", "--target", "claude-code,opencode", "--scope", "user", "--dest", dest];
+    const first = status(install);
     assert.equal(first.status, 0, `wired install\n${first.stdout}${first.stderr}`);
-    const wired = [".claude.json", ".claude/settings.json"].map((file) => [file, readFileSync(path.join(dest, file), "utf8")]);
+    const files = [".claude.json", ".claude/settings.json"];
+    if (process.platform !== "win32") files.push(opencodePlugin);
+    const wired = files.map((file) => [file, readFileSync(path.join(dest, file), "utf8")]);
     assert.match(wired[0][1], /"synapse"/);
     assert.match(wired[1][1], /synapse-hook/);
     const home = emptyHome("kept");
-    const again = status(["install", "--target", "claude-code", "--scope", "user", "--dest", dest, "--no-mcps"], { env: renderOnlyEnv(home) });
+    const again = status([...install, "--no-mcps"], { env: renderOnlyEnv(home) });
     assert.equal(again.status, 0, `render-only reinstall\n${again.stdout}${again.stderr}`);
     for (const [file, text] of wired) assert.equal(readFileSync(path.join(dest, file), "utf8"), text, `${file} keeps its wired Synapse entry`);
+    if (process.platform !== "win32") {
+      const manifest = JSON.parse(readFileSync(path.join(dest, ".agent-surface/opencode-manifest.json"), "utf8"));
+      assert.ok(manifest.managed.some((item) => item.output === opencodePlugin), "the preserved plugin stays managed");
+    }
     assert.deepEqual(readdirSync(home), [], "the reinstall leaves HOME empty");
   }
 

@@ -1,6 +1,6 @@
 # synapse
 
-Local-first shared memory and advisory lease MCP server (`v0.5.0`, Node `>= 22.17`, `node:sqlite`). Each host session spawns its own stdio `synapse-bridge` process over WAL SQLite files under `~/.synapse` (`<project-hash>.sqlite` and `global.sqlite`), with no daemon, network listener, or token files. On Claude Code, Codex, and Droid, `synapse-hook` also delivers unseen records from other agents after each tool call, and announces any that wait when the agent is about to stop.
+Local-first shared memory and advisory lease MCP server (`v0.5.0`, Node `>= 22.17`, `node:sqlite`). Each host session spawns its own stdio `synapse-bridge` process over WAL SQLite files under `~/.synapse` (`<project-hash>.sqlite` and `global.sqlite`), with no daemon, network listener, or token files. On Claude Code, Codex, Droid, and OpenCode 2 (POSIX), `synapse-hook` also delivers unseen records from other agents after each tool call, and announces any that wait when the agent is about to stop.
 
 ## Build, install, and test
 
@@ -9,7 +9,9 @@ npm run install:synapse        # compile and link synapse-bridge + synapse-hook 
 npm --prefix mcps/synapse test # unit, server, roots-routing, multiprocess, and hook suites
 ```
 
-`agent-surface install` wires `~/.local/bin/synapse-bridge` across all 23 MCP-capable targets and registers `synapse-hook` for `PostToolUse` and `Stop` in Claude Code (`.claude/settings.json`), Codex (`.codex/hooks.json`, each entry requires one-time `/hooks` trust), and Droid (`.factory/hooks.json`, or the file that holds your own hooks for the event: a list in `hooks.json` replaces the one in `.factory/settings.json`). To verify live hook delivery after a host major upgrade, run `node mcps/synapse/scripts/host-acceptance.mjs [claude] [codex] [droid]`.
+`agent-surface install` wires `~/.local/bin/synapse-bridge` in [supported MCP scopes](../../docs/targets.md) and registers `synapse-hook` for `PostToolUse` and `Stop` in Claude Code (`.claude/settings.json`), Codex (`.codex/hooks.json`, each entry requires one-time `/hooks` trust), and Droid (`.factory/hooks.json`, or the file that holds your own hooks for the event: a list in `hooks.json` replaces the one in `.factory/settings.json`). To verify live hook delivery after a host major upgrade, run `node mcps/synapse/scripts/host-acceptance.mjs [claude] [codex] [droid]`.
+
+OpenCode 2 on POSIX uses a managed server plugin under `plugins/agent-surface-synapse/server.js`. It calls the same launcher after a completed tool call and at `experimental.idle`. OpenCode 1 skips that plugin.
 
 ## Tools
 

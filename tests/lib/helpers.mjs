@@ -10,12 +10,12 @@ export const cli = path.join(root, "src", "cli.mjs");
 export const stripAiAttributionHook = path.join(root, "src", "hooks", "strip-ai-attribution.sh");
 const opsServerSkillPath = path.join(root, "skills", "ops-server", "SKILL.md");
 const opsSwarmSkillPath = path.join(root, "skills", "ops-swarm", "SKILL.md");
-const pentestVulnCtfSkillPath = path.join(root, "skills", "pentest-vuln-ctf", "SKILL.md");
+const pentestRunSkillPath = path.join(root, "skills", "pentest-run", "SKILL.md");
 const pentestInitCommandPath = path.join(root, "commands", "pentest-init", "SKILL.md");
 const pentestReportCommandPath = path.join(root, "commands", "pentest-report", "SKILL.md");
 export const hasLocalOpsServerSkill = existsSync(opsServerSkillPath);
 export const hasLocalOpsSwarmSkill = existsSync(opsSwarmSkillPath);
-export const hasLocalPentestVulnCtfSkill = existsSync(pentestVulnCtfSkillPath);
+export const hasLocalPentestRunSkill = existsSync(pentestRunSkillPath);
 export const hasLocalPentestInitCommand = existsSync(pentestInitCommandPath);
 export const hasLocalPentestReportCommand = existsSync(pentestReportCommandPath);
 

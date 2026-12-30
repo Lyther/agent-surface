@@ -13,4 +13,9 @@ assert.match(opsNukeCommand, /### 4\. Explicit User Authentication/);
 assert.match(opsNukeCommand, /request the user's explicit approval/i);
 assert.match(opsNukeCommand, /Leave the original worktree untouched \(never run `stash push`, `reset`, `clean`, or `checkout` on it\)/i);
 
+// Some hosts let a model load manual skills without a user selecting them.
+const releaseRules = readFileSync(path.join(root, "commands", "ship-release.md"), "utf8").split("## 1. Version")[0];
+assert.match(releaseRules, /release only when the user explicitly requests/i);
+assert.match(releaseRules, /push.*publish.*only .*user.*authoriz.*this release/i);
+
 console.log("policy: ok");

@@ -1,4 +1,4 @@
-// The Synapse hook entries for the three hosts whose hooks can add context to the model: Claude Code,
+// JSON hook entries for the hosts with native PostToolUse and Stop events, Claude Code,
 // Codex and Droid (mcps/synapse/README.md). The install adds the entries wherever it wires the synapse
 // MCP server for those targets and removes them wherever it prunes that server. One JSON merge keeps
 // every other key and hook; this module handles no other kind of hook.

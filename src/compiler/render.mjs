@@ -120,15 +120,27 @@ export async function renderManualKimiCodeSkill(source) {
   ].join("\n");
 }
 
-// Deliberately names no invocation syntax. Several hosts read the very same generated file out of the
-// shared Agent Skills root and spell explicit invocation differently, so the body describes WHAT the
-// reader must do — choose it deliberately — and leaves HOW to the runtime. The explicit-only
-// guarantee is carried by `disable-model-invocation`, which is metadata the hosts read, not prose.
-export async function renderManualPortableSkill(source) {
+// Hosts sharing .agents/skills use different invocation syntax and vary in their enforcement.
+export function renderManualPortableSkill(source, extraFields = []) {
   return renderSkillMarkdown(source, {
     invocationPrefix: null,
     generatedFor: "compatible Agent Skills hosts",
-    frontmatter: ["disable-model-invocation: true"],
+    frontmatter: ["disable-model-invocation: true", ...extraFields],
+    hostInstruction: "This manual workflow must be selected explicitly.",
+  });
+}
+
+// Only Crush's own skill directories need this opt-in for its command palette.
+export function renderManualCrushSkill(source) {
+  return renderManualPortableSkill(source, ["user-invocable: true"]);
+}
+
+// Agent Canvas matches explicit user triggers even for skills hidden from the model.
+export function renderManualOpenHandsSkill(source) {
+  return renderSkillMarkdown(source, {
+    invocationPrefix: "/",
+    generatedFor: "OpenHands Agent Canvas",
+    frontmatter: ["disable-model-invocation: true", `triggers: ["/${source.name}"]`],
     hostInstruction: "This manual workflow must be selected explicitly.",
   });
 }

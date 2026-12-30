@@ -16,7 +16,7 @@ import {
   hasLocalOpsSwarmSkill,
   hasLocalPentestInitCommand,
   hasLocalPentestReportCommand,
-  hasLocalPentestVulnCtfSkill,
+  hasLocalPentestRunSkill,
   ownTempRoot, root, run, status, withUmask,
 } from "../lib/helpers.mjs";
 
@@ -118,32 +118,7 @@ assert.equal(generated.some((file) => file.includes(`${path.sep}verify-spec${pat
 assert.equal(generated.some((file) => file.includes(`${path.sep}arch-api${path.sep}`) || file.endsWith(`${path.sep}arch-api.md`)), false);
 assert.equal(generated.some((file) => file.includes(`${path.sep}arch-model${path.sep}`) || file.endsWith(`${path.sep}arch-model.md`)), false);
 assert.equal(generated.some((file) => file.includes(`${path.sep}.claude${path.sep}commands${path.sep}`)), false);
-for (const target of [
-  "antigravity-cli",
-  "claude-code",
-  "cline",
-  "codex",
-  "copilot",
-  "cursor",
-  "deepagents",
-  "droid",
-  "dsh",
-  "goose",
-  "grok-build",
-  "kiro",
-  "kilo",
-  "kimi-code",
-  "opencode",
-  "pi",
-  "pool",
-  "qoder",
-  "qwen-code",
-  "trae",
-  "trae-cn",
-  "trae-cli",
-  "vscode",
-  "zed",
-]) {
+for (const target of Object.keys(targets)) {
   const targetFiles = generated.filter((file) => file.includes(`${path.sep}dist${path.sep}${target}${path.sep}`));
   if (hasLocalOpsServerSkill) {
     const opsServer = targetFiles.find((file) => file.endsWith(`${path.sep}ops-server${path.sep}SKILL.md`));
@@ -153,9 +128,9 @@ for (const target of [
     const opsSwarm = targetFiles.find((file) => file.endsWith(`${path.sep}ops-swarm${path.sep}SKILL.md`));
     assert.ok(opsSwarm, `${target}: private ops-swarm skill missing`);
   }
-  if (hasLocalPentestVulnCtfSkill) {
-    const pentestSkill = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-vuln-ctf${path.sep}SKILL.md`));
-    assert.ok(pentestSkill, `${target}: private pentest-vuln-ctf skill missing`);
+  if (hasLocalPentestRunSkill) {
+    const pentestSkill = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-run${path.sep}SKILL.md`));
+    assert.ok(pentestSkill, `${target}: private pentest-run skill missing`);
   }
   if (hasLocalPentestInitCommand && target !== "dsh") {
     const pentestInit = targetFiles.find((file) => file.endsWith(`${path.sep}pentest-init${path.sep}SKILL.md`));
@@ -172,7 +147,8 @@ for (const target of [
     assert.match(report, /no internal links/i);
     assert.match(report, /in the section that relies on them/i);
     assert.match(report, /nested references/i);
-    assert.match(profiles, /^## Appendix — Supporting material$/m);
+    assert.match(profiles, /^## Attachments$/m);
+    assert.match(profiles, /^## References$/m);
     assert.doesNotMatch(report + profiles, /peer#\d+\/|reference external artifact paths|full capture at/i);
   }
   for (const servedSkill of [
@@ -204,6 +180,12 @@ for (const target of [
     `${target}: excluded sanyuan-skills code-review-expert leaked into native build`,
   );
   for (const explicitExternal of ["no-ai-slop", "book-study", "sigma", "skill-forge", "skill-review", "wiki-ingest"]) {
+    if (target === "openhands" || target === "crush") {
+      const file = targetFiles.find((candidate) => candidate.endsWith(path.join(explicitExternal, "SKILL.md")));
+      const meta = parseYaml(readFileSync(file, "utf8").split("---")[1]);
+      if (target === "openhands") assert.deepEqual(meta.triggers, [`/${explicitExternal}`]);
+      else assert.equal(meta["user-invocable"], true);
+    }
     assert.equal(
       targetFiles.some((file) => file.includes(`${path.sep}${explicitExternal}${path.sep}SKILL.md`)),
       target !== "dsh",
@@ -348,6 +330,8 @@ const roleNames = async (target) => (await subagentOutputs(targets[target])).map
 // Droid's built-in explorer and worker run on its light and medium subagent models, and a custom droid of
 // the same name replaces the built-in and runs on the parent's model (droid 1.12.1), so neither is generated.
 assert.deepEqual(await roleNames("droid"), ["researcher", "reviewer", "specifier"]);
+assert.deepEqual(await roleNames("omp"), ["explorer", "researcher", "specifier", "worker"], "keep Oh My Pi's built-in reviewer");
+assert.deepEqual(await roleNames("auggie"), await roleNames("deepagents"));
 assert.deepEqual(await roleNames("deepagents"), ["explorer", "researcher", "reviewer", "specifier", "worker"]);
 
 // First-party MCP auto-wire across host config families (sample of each shape).

@@ -1,6 +1,8 @@
 ---
 name: reviewer
 description: "Independently assess a patch, design, or claim for consequential mistakes, or check a completion claim by running it. Use for a focused second opinion, a counterexample to a specific assumption, or an acceptance run that merits a separate context."
+exclude_targets:
+  - omp
 ---
 
 # Reviewer

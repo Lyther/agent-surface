@@ -11,18 +11,18 @@ import { mcpLauncherInvocation, optionalServiceMcpServers, renderMcpConfig } fro
 import { normalizeExternalSkillFile } from "./postprocess.mjs";
 import { SKILL_RESOURCE_EXTENSIONS } from "./procedures.mjs";
 import { assetCategoryAllowed, assetCategoryFor, readAssetCategories, readOptionalServices, relative, root, selectedAssetCategories } from "./registry.mjs";
-import { firstHeading, foldedBlockScalar, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderCodexSubagent, renderCursorSubagent, renderInstructionDocument, renderKiloRuleDocument, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualKimiCodeSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderOpenCodeSubagent, renderVsCodeInstructionDocument } from "./render.mjs";
+import { firstHeading, foldedBlockScalar, renderAlwaysApplyRuleDocument, renderAntigravityCliRuleDocument, renderCodexSubagent, renderCursorSubagent, renderInstructionDocument, renderKiloRuleDocument, renderKiroRuleDocument, renderKiroSubagent, renderManualClaudeSkill, renderManualCrushSkill, renderManualKimiCodeSkill, renderManualOpenHandsSkill, renderManualPortableSkill, renderManualSlashSkill, renderMarkdownSubagent, renderOpenCodeSubagent, renderVsCodeInstructionDocument } from "./render.mjs";
 import {
-  antigravityCliStagedPlugin, claudeMcpPath, claudeRulesDocument, claudeSettingsPath,
+  antigravityCliStagedPlugin, auggieLayout, claudeMcpPath, claudeRulesDocument, claudeSettingsPath,
   clineCursorExtensionMcpPath, clineDevinExtensionMcpPath, clineMcpPath, clineRuleRoot,
   clineVsCodeExtensionMcpPath, clineWindsurfExtensionMcpPath, codexInstructionPath,
-  copilotLayout, copilotMcpPath, deepagentsLayout, deepagentsMcpPath,
-  deepagentsSubagentOutputName, droidInstructionPath, gooseMcpPath, grokBuildLayout,
+  copilotLayout, copilotMcpPath, crushLayout, deepagentsLayout, deepagentsMcpPath,
+  deepagentsSubagentOutputName, droidInstructionPath, gooseMcpPath, grokBuildLayout, hermesLayout,
   installRootAntigravityCli, installRootCodex, installRootHomeOnly, installRootKimiCode,
-  installRootUserOrProject, installRootVsCode, kiloConfigPath, kiloLayout, kimiCodeLayout,
-  kiroLayout, opencodeLayout, outputRootFor, piLayout, poolLayout, qoderLayout, qwenCodeLayout,
+  installRootUserOrProject, installRootVsCode, junieLayout, kiloConfigPath, kiloLayout, kimiCodeLayout,
+  kiroLayout, ompLayout, opencodeLayout, opencodeSynapsePlugin, outputRootFor, piLayout, poolLayout, qoderLayout, qwenCodeLayout,
   sharedAgentSkillRoot, traeCliConfigPath, traeCnLayout, traeMcpPath, traeRuleFolder,
-  traeRuleRoot, vsCodeUserRoot, zedInstructionPath, zedMcpPath,
+  traeRuleRoot, vibeLayout, vsCodeUserRoot, zedInstructionPath, zedMcpPath,
 } from "./roots.mjs";
 import { ignoreOutputs, parseSource, readRules, subagentOutputs } from "./source-primitives.mjs";
 import { SYNAPSE_ROUTING_ENV } from "./synapse-hook.mjs";
@@ -49,7 +49,82 @@ function rulesStaticOutputs({ title, label, relativeOutput }) {
   });
 }
 
+// These hosts already consume the same .agents/skills packages. Only their other routes differ.
+function sharedSkillsWithRules(name, layout) {
+  return {
+    label: `${name} skills and instructions`,
+    skillOutputRoot: sharedAgentSkillRoot,
+    renderCommand: renderManualPortableSkill,
+    staticOutputs: rulesStaticOutputs({
+      title: `AGENTS.md - agent-surface ${name} rules`,
+      label: `${name} instructions`,
+      relativeOutput: layout.instruction,
+    }),
+  };
+}
+
+// Keep the host's own global persona and workspace files intact.
+function projectInstructions(_catalog, context) {
+  return context.scope === "project" ? rulesDocumentOutputs(context, { relativeOutput: "AGENTS.md" }) : [];
+}
+
 export const targets = defineTargets({
+  auggie: {
+    ...sharedSkillsWithRules("Auggie", auggieLayout),
+    subagentOutputRoot: auggieLayout.agents,
+    mcpConfig: { relativeOutput: auggieLayout.file("settings.json"), format: "mcpServers" },
+  },
+  crush: {
+    label: "Crush skills and instructions",
+    skillOutputRoot: crushLayout.skills,
+    renderCommand: renderManualCrushSkill,
+    staticOutputs: rulesStaticOutputs({
+      title: "CRUSH.md - agent-surface Crush rules",
+      label: "Crush instructions",
+      relativeOutput: crushLayout.instruction,
+    }),
+  },
+  hermes: {
+    label: "Hermes Agent skills, project instructions and user MCP",
+    skillOutputRoot: hermesLayout.skills,
+    renderCommand: renderManualPortableSkill,
+    staticOutputs: projectInstructions,
+    mcpConfig: { relativeOutput: hermesLayout.file("config.yaml"), format: "poolside-mcp", scopes: ["user"] },
+  },
+  junie: {
+    ...sharedSkillsWithRules("Junie", junieLayout),
+    mcpConfig: { relativeOutput: junieLayout.file("mcp", "mcp.json"), format: "mcpServers" },
+  },
+  omp: {
+    ...sharedSkillsWithRules("Oh My Pi", ompLayout),
+    subagentOutputRoot: ompLayout.agents,
+    mcpConfig: { relativeOutput: ompLayout.file("mcp.json"), format: "mcpServers" },
+  },
+  openclaw: {
+    label: "OpenClaw skills, workspace instructions and user MCP",
+    skillOutputRoot: ({ scope }) => scope === "user" ? path.join(".openclaw", "skills") : sharedAgentSkillRoot(),
+    renderCommand: renderManualPortableSkill,
+    staticOutputs: projectInstructions,
+    mcpConfig: { relativeOutput: path.join(".openclaw", "openclaw.json"), format: "openclaw", scopes: ["user"] },
+  },
+  openhands: {
+    label: "OpenHands Agent Canvas skills, project instructions and project MCP",
+    skillOutputRoot: path.join(".openhands", "skills"),
+    renderCommand: renderManualOpenHandsSkill,
+    staticOutputs: projectInstructions,
+    // Canvas owns settings.json. A project plugin has its own server map and a portable
+    // root, even when the backend starts in a directory outside the conversation.
+    mcpConfig: {
+      relativeOutput: path.join(".openhands", "plugins", "agent-surface", ".mcp.json"),
+      format: "mcpServers",
+      scopes: ["project"],
+      serverEnv: { synapse: { SYNAPSE_PROJECT: "${SKILL_ROOT}/../../.." } },
+    },
+  },
+  vibe: {
+    ...sharedSkillsWithRules("Mistral Vibe", vibeLayout),
+    mcpConfig: { relativeOutput: vibeLayout.file("config.d", "agent-surface.toml"), format: "vibe-toml", scopes: ["user"] },
+  },
   "claude-code": {
     label: "Claude Code skills, rules, and subagents",
     subagentOutputRoot: ".claude/agents",
@@ -390,7 +465,7 @@ export const targets = defineTargets({
     label: "OpenCode skills, agents, and global instructions",
     subagentOutputRoot: opencodeLayout.agents,
     skillOutputRoot: opencodeLayout.skills,
-    renderCommand: renderManualSlashSkill,
+    renderCommand: renderManualPortableSkill,
     renderSubagent: renderOpenCodeSubagent,
     staticOutputs: rulesStaticOutputs({
       title: "AGENTS.md - agent-surface global OpenCode rules",
@@ -576,8 +651,7 @@ async function procedureOutputs(adapter, context, { kind, procedures, render, me
 const externalFileContents = new Map();
 
 function externalFileContent(file, relativeFile, skillName, options = {}) {
-  const { explicitOnly = false, kimiFlow = false } = options;
-  const key = `${file}\0${relativeFile}\0${skillName}\0${explicitOnly ? 1 : 0}\0${kimiFlow ? 1 : 0}`;
+  const key = `${file}\0${relativeFile}\0${skillName}\0${options.explicitOnly ? options.manualFormat : ""}`;
   let content = externalFileContents.get(key);
   if (!content) {
     content = readFile(file, "utf8").then((text) => normalizeExternalSkillFile(relativeFile, text, skillName, options));
@@ -604,7 +678,9 @@ export async function externalSkillOutputs(adapter, context) {
   const roots = await externalSkillRoots({ includeOptional, context });
   const outputRoot = outputRootFor(adapter.skillOutputRoot, context);
   const supportsCommands = Boolean(adapter.renderCommand);
-  const kimiFlow = adapter.renderCommand === renderManualKimiCodeSkill;
+  const manualFormat = adapter.renderCommand === renderManualKimiCodeSkill ? "kimi"
+    : adapter.renderCommand === renderManualOpenHandsSkill ? "openhands"
+      : adapter.renderCommand === renderManualCrushSkill ? "crush" : "default";
   const emitCodexManualPolicy = Boolean(adapter.additionalCommandOutputs?.includes(codexManualOpenAiAgentOutput));
 
   let totalBytes = 0;
@@ -654,7 +730,7 @@ export async function externalSkillOutputs(adapter, context) {
         renderKind: "external",
         source: relative(file),
         relativeOutput: path.join(outputRoot, skillName, relativeFile),
-        content: await externalFileContent(file, relativeFile, skillName, { explicitOnly, kimiFlow }),
+        content: await externalFileContent(file, relativeFile, skillName, { explicitOnly, manualFormat }),
         executable: (info.mode & 0o111) !== 0,
         assetCategory,
       });
@@ -683,9 +759,20 @@ export async function externalSkillOutputs(adapter, context) {
 }
 
 export async function optionalMcpOutputs(adapter, context) {
-  // An install merges MCP entries into the user's own config files instead (install.mjs).
-  if (context.mode === "install") return [];
   const outputs = [];
+  if (context.target === "opencode" && process.platform !== "win32"
+    && (!context.categoryFilter || context.categoryFilter.has("mcps") || selectedAssetCategories(context.categoryFilter).size > 0)
+    && (await selectedMcpServiceEntries(context)).some(([id]) => id === "synapse")) {
+    const source = "src/hooks/opencode-synapse.js";
+    outputs.push({
+      source,
+      relativeOutput: opencodeSynapsePlugin(context),
+      content: await readFile(path.join(root, source), "utf8"),
+      requiredForAssetCategories: true,
+    });
+  }
+  // An install merges MCP entries into the user's own config files instead (install.mjs).
+  if (context.mode === "install") return outputs;
   const categories = await readAssetCategories();
   for (const mcpConfig of adapterMcpConfigs(adapter)) {
     if (mcpConfig.emitOutput === false) continue;
