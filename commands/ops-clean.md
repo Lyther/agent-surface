@@ -37,7 +37,7 @@ Before deleting, moving, or refactoring:
 - **Design**: wrong premises patched around by guards, speculative abstractions/adapters/flags without callers, ungrounded caps/limits/duplicate validation layers, unused schema fields, multiple owners for one state.
 - **Code**: duplicated logic, dead branches, wrappers adding names without policy/isolation/reuse, hand-built parsers/protocols the existing stack or proven deps handle, unreachable defensive branches.
 - **Tests**: tautological assertions, unjustified substitutes, flaky/skipped residue, orphaned helpers, tests pinning removed dead paths. Never delete a failing test merely because it is inconvenient.
-- **Dependencies**: unused, duplicated, abandoned, vulnerable, or heavy packages (`ops-deps` in Grimoire for deep audit).
+- **Dependencies**: unused, duplicated, abandoned, vulnerable, or heavy packages (use the explicit `/ops-deps` command for a deeper audit when installed).
 - **Scripts & Docs & Structure**: one-off investigation scripts, redundant build wrappers, contradicting/stale docs or historical handoff clutter in living docs, abandoned modules, empty dirs, mis-committed generated/cache files.
 
 ## Method & Stop Conditions
