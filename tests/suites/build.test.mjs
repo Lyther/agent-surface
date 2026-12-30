@@ -147,7 +147,8 @@ for (const target of Object.keys(targets)) {
     assert.match(report, /no internal links/i);
     assert.match(report, /in the section that relies on them/i);
     assert.match(report, /nested references/i);
-    assert.match(profiles, /^## Appendix — Supporting material$/m);
+    assert.match(profiles, /^## Attachments$/m);
+    assert.match(profiles, /^## References$/m);
     assert.doesNotMatch(report + profiles, /peer#\d+\/|reference external artifact paths|full capture at/i);
   }
   for (const servedSkill of [
