@@ -1,6 +1,6 @@
 # Architecture
 
-`agent-surface` is a single-process Node CLI (`src/cli.mjs`, Node `>= 20.12`) that compiles canonical Markdown sources into native files and config merges for 24 agent hosts. Two standalone TypeScript MCP packages under `mcps/` (Node `>= 22.17`, `node:sqlite`) provide local shared memory and on-demand skill retrieval.
+`agent-surface` is a single-process Node CLI (`src/cli.mjs`, Node `>= 20.12`) that compiles canonical Markdown sources into native files and config merges for the [supported hosts](targets.md). Two standalone TypeScript MCP packages under `mcps/` (Node `>= 22.17`, `node:sqlite`) provide local shared memory and on-demand skill retrieval.
 
 ## Compiler pipeline
 
@@ -19,19 +19,19 @@ sources (rules/, skills/, commands/, subagents/, ignores/)
             file writes -> config/hook merges -> manifests
 ```
 
-`src/compiler/targets.mjs` declares the 24 target adapters; registries under `src/registry/` declare source kinds, optional services, and asset categories. `src/schemas/` holds the Draft 2020-12 JSON Schemas for registries and subagents.
+`src/compiler/targets.mjs` declares the target adapters; registries under `src/registry/` declare source kinds, optional services, and asset categories. `src/schemas/` holds the Draft 2020-12 JSON Schemas for registries and subagents.
 
 ## Target identity and scopes
 
 One target key maps to one set of native configuration roots. Editions that share roots share one key (Kiro IDE and CLI V3, Kimi Code CLI and extension, Kilo CLI and extensions). Editions that read different roots split into separate keys: `trae`, `trae-cn`, and `trae-cli` stay separate, with `trae` declaring `successors` handovers until each successor claims its paths. Devin CLI has no separate adapter because its default imports already read rules, skills, and MCP servers emitted by other targets.
 
-All 24 targets support both `build` and `install`. Seven are home-only at project scope unless named explicitly or paired with `--dest` (`antigravity-cli`, `codex`, `cursor`, `trae`, `trae-cn`, `trae-cli`, `vscode`), three emit project ignores (`cline`, `cursor`, `kilo`), and `dsh` emits skills only. See [docs/targets.md](targets.md) for routes and host quirks.
+All targets support both `build` and `install`. Seven are home-only at project scope unless named explicitly or paired with `--dest` (`antigravity-cli`, `codex`, `cursor`, `trae`, `trae-cn`, `trae-cli`, `vscode`), three emit project ignores (`cline`, `cursor`, `kilo`), and `dsh` emits skills only. See [docs/targets.md](targets.md) for routes and host quirks.
 
 ## Install ownership and write safety
 
 Each install writes `<installRoot>/.agent-surface/<target>-manifest.json` recording managed files, merged MCP server IDs, and Synapse hook entries. An install first builds each selected first-party MCP server whose launcher is missing or doesn't run a build of this checkout's current sources (`mcps/<id>/install.mjs`) and leaves out a server whose prerequisites cannot be found, then plans every target once. Before it writes to the install root, the planner loads every `<id>-manifest.json` in `<installRoot>/.agent-surface/` (including targets not in the current command) and stops if an existing file at a planned path has other content and no manifest claim (`UNOWNED_DESTINATION`), if a manifest cannot be parsed (`MANIFEST_UNREADABLE`), or if an output exceeds a host byte cap (`OUTPUT_LIMIT_EXCEEDED`).
 
-Shared files (such as `.agents/skills/*` and root `AGENTS.md`) stay on disk until the last owning manifest drops them. Adapters with `movedRoutes` retire owned legacy paths only after writing the replacement. There is no multi-file rollback. Each file is written whole, so if an install stops partway through, running it again takes over the files that already hold the planned content and finishes.
+Shared files (such as `.agents/skills/*` and root `AGENTS.md`) stay on disk until the last owning manifest drops them. Both `--dry-run` and live plans report `SHARED_OUTPUT_UPDATE` when a write changes a file claimed by an unselected target. Adapters with `movedRoutes` retire owned legacy paths only after writing the replacement. There is no multi-file rollback. Each file is written whole, so if an install stops partway through, running it again takes over the files that already hold the planned content and finishes.
 
 `src/compiler/merge.mjs` and `src/compiler/synapse-hook.mjs` update only managed MCP and hook entries using `jsonc-parser`, `@decimalturn/toml-patch`, and `yaml`, preserving sibling keys and comments. Symbolic links below the install root are followed, and a linked settings file stays a link. No target writes host approval, sandbox, or YOLO settings (the sole MCP exception is Codex `[mcp_servers.synapse]`, which sets `default_tools_approval_mode = "approve"` so Synapse writes work when the user sets `approval_policy = "never"`). A server whose launch command finds Node through `PATH` (npx, or a Windows `.cmd` launcher) starts through `src/compiler/mcp-env-launch.mjs`, which puts the Node that ran the install first on the server's `PATH`; `install` copies it to `~/.local/share/agent-surface`.
 
@@ -39,9 +39,9 @@ Live writes to a scope root require `--allow-scope-root` (or `--dest`). `src/com
 
 ## Verification and companion subsystems
 
-`npm run check` validates schemas, target/doc parity, submodule `commit` pins, Grimoire `served_by` rules, rules/ignores, companion links, duplicate procedure names, and the 24,000-byte skill body cap. `npm run check:generated` checks all 24 targets' rendered output and shared `.agents/skills` parity. `npm test` runs install, merge, ownership, prerequisite, and limits suites inside disposable homes.
+`npm run check` validates schemas, target/doc parity, submodule `commit` pins, Grimoire `served_by` rules, rules/ignores, companion links, duplicate procedure names, and the 24,000-byte skill body cap. `npm run check:generated` checks every target’s rendered output and shared `.agents/skills` parity. `npm test` runs install, merge, ownership, prerequisite, and limits suites inside disposable homes.
 
-First-party MCP packages [Synapse](../mcps/synapse/README.md) and [Grimoire](../mcps/grimoire/README.md) auto-merge into all 23 MCP-capable targets.
+First-party MCP packages [Synapse](../mcps/synapse/README.md) and [Grimoire](../mcps/grimoire/README.md) auto-merge in each target’s supported [MCP scopes](targets.md). OpenCode 2 loads Synapse through a managed server plugin on POSIX. The other hook integrations merge entries into host JSON files.
 
 ## Human notes
 

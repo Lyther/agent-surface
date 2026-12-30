@@ -28,9 +28,7 @@ export const outOfScopeTargets = new Set([
   "codex-plugin",
   "gemini-cli",
   "iflow-cli",
-  "openhands",
   "roo-code",
-  "vscodium",
   "windsurf",
   "xcode",
 ]);
@@ -639,7 +637,31 @@ export function validateGeneratedTarget(target, outputs) {
     errors.push("optional skill pack is not distributed: external/archify/");
   }
 
-  if (target === "claude-code") {
+  if (target === "auggie") {
+    requireContains(path.join(".augment", "rules", "agent-surface.md"), /^## core\.md$/m);
+    requirePath(path.join(".augment", "agents", "reviewer.md"));
+  } else if (target === "crush") {
+    requireContains(path.join(".config", "crush", "skills", "ops-docs", "SKILL.md"), /^user-invocable: true$/m);
+    requirePath(path.join(".config", "crush", "CRUSH.md"));
+  } else if (target === "hermes") {
+    const home = process.platform === "win32" ? path.join("AppData", "Local", "hermes") : ".hermes";
+    requireContains(path.join(home, "config.yaml"), /^mcp_servers:/m);
+    requirePath(path.join(home, "skills", "dev-feature", "SKILL.md"));
+  } else if (target === "junie") {
+    requirePath(path.join(".junie", "AGENTS.md"));
+    requireJson(path.join(".junie", "mcp", "mcp.json"));
+  } else if (target === "omp") {
+    requirePath(path.join(".omp", "agent", "agents", "worker.md"));
+    requireAbsent(path.join(".omp", "agent", "agents", "reviewer.md"));
+  } else if (target === "openclaw") {
+    const config = requireJson(path.join(".openclaw", "openclaw.json"));
+    if (!config?.mcp?.servers?.synapse?.command) errors.push("OpenClaw needs Synapse under mcp.servers");
+  } else if (target === "openhands") {
+    requireContains(path.join(".openhands", "skills", "ops-docs", "SKILL.md"), /^triggers: \["\/ops-docs"\]$/m);
+    requireAbsent(path.join(".openhands", "settings.json"));
+  } else if (target === "vibe") {
+    requireContains(path.join(".vibe", "config.d", "agent-surface.toml"), /^\[\[mcp_servers\]\]$/m);
+  } else if (target === "claude-code") {
     requireContains(path.join(".claude", "skills", "dev-feature", "SKILL.md"), /^---\nname: dev-feature\ndescription: "[^"]+"\n---\n/);
     requireNotContains(path.join(".claude", "skills", "dev-feature", "SKILL.md"), /disable-model-invocation/);
     requireContains(path.join(".claude", "skills", "ops-nuke", "SKILL.md"), /disable-model-invocation: true/);
@@ -650,7 +672,7 @@ export function validateGeneratedTarget(target, outputs) {
     }
   } else if (target === "codex") {
     // Companion link resolution and emitted-output presence for all first-party skills are enforced
-    // across all 24 targets by checkSkillMetadata and validateSkillResourceFidelity. Keep smoke checks
+    // across all targets by checkSkillMetadata and validateSkillResourceFidelity. Keep smoke checks
     // here for Codex-specific skill/sidecar/agent layout.
     requireContains(path.join(".agents", "skills", "qa-trace", "SKILL.md"), /references\/lenses-and-tooling\.md/);
     requireContains(path.join(".agents", "skills", "ops-docs", "SKILL.md"), /references\/sop\.md/);

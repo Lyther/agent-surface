@@ -7,21 +7,23 @@ import path from "node:path";
 
 const BOM = "\uFEFF";
 
-function injectManualFrontmatter(content, { kimiFlow = false } = {}) {
+function injectManualFrontmatter(content, skillName, format) {
   const match = content.match(/^(---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/);
   if (!match) return content;
   const [, open, body, close] = match;
   const lineEnding = open.includes("\r\n") ? "\r\n" : "\n";
-  const stripRe = kimiFlow
+  const stripRe = format === "kimi"
     ? /^(?:disable-model-invocation|disableModelInvocation|type)\s*:/i
     : /^(?:disable-model-invocation|disableModelInvocation)\s*:/i;
   const lines = body
     .split(/\r?\n/)
     .filter((line) => !stripRe.test(line));
-  if (kimiFlow) {
+  if (format === "kimi") {
     lines.push("type: flow", "disableModelInvocation: true");
   } else {
     lines.push("disable-model-invocation: true");
+    if (format === "crush" && !/^user-invocable:/m.test(body)) lines.push("user-invocable: true");
+    if (format === "openhands" && !/^triggers:/m.test(body)) lines.push(`triggers: ["/${skillName}"]`);
   }
   return `${open}${lines.join(lineEnding)}${close}${content.slice(match[0].length)}`;
 }
@@ -41,7 +43,7 @@ function injectCodexExplicitPolicy(content) {
 // and for `explicitOnly` packs inject host-appropriate manual invocation flags (`disable-model-invocation`
 // / Kimi `type: flow`, plus `allow_implicit_invocation: false` in `agents/openai.yaml`).
 export function normalizeExternalSkillFile(relativeFile, content, skillName, options = {}) {
-  const { explicitOnly = false, kimiFlow = false } = options;
+  const { explicitOnly = false, manualFormat } = options;
   let out = content.startsWith(BOM) ? content.slice(BOM.length) : content;
   if (path.basename(relativeFile) === "SKILL.md") {
     if (!out.startsWith("---")) {
@@ -49,7 +51,7 @@ export function normalizeExternalSkillFile(relativeFile, content, skillName, opt
       out = `---\nname: ${skillName}\ndescription: ${description}\n---\n\n${out}`;
     }
     if (explicitOnly) {
-      out = injectManualFrontmatter(out, { kimiFlow });
+      out = injectManualFrontmatter(out, skillName, manualFormat);
     }
     return out;
   }

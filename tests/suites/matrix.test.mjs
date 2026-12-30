@@ -17,6 +17,16 @@ for (const [target, adapter] of Object.entries(targets)) {
   // DSH has no surface for a skill that only runs when it is selected.
   for (const command of catalog.commands) {
     assert.equal(skillFiles.has(command.relativePath), target !== "dsh", `${target}: ${command.relativePath}`);
+    if (target === "crush") {
+      // Crush only adds user-invocable skills to its command palette.
+      assert.match(skillFiles.get(command.relativePath), /^user-invocable: true$/m);
+    }
+    if (target === "opencode") {
+      // V1 registers slash commands, while V2 completes skills as @mentions.
+      const skill = skillFiles.get(command.relativePath);
+      assert.match(skill, /^disable-model-invocation: true$/m);
+      assert.doesNotMatch(skill, /^Use explicit invocation: `\//m);
+    }
   }
 }
 

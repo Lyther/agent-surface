@@ -138,8 +138,45 @@ try {
     writeFileSync(path.join(dest, "AGENTS.md"), "rules edited after the droid install\n");
     const live = project(dest, "zed", ["--category", "rules"]);
     assert.equal(live.code, 0, live.out);
+    assert.match(live.out, /^  SHARED_OUTPUT_UPDATE: .*\bdroid\b/m);
     assert.equal(read(dest, "AGENTS.md"), read(rulesReference, "AGENTS.md"), "the shared file now holds the rules render");
     assert.ok(claims(dest, "droid", "AGENTS.md") && claims(dest, "zed", "AGENTS.md"), "both owners keep their claim");
+  }
+
+  // A single-target upgrade can change skills used by a host omitted from the command.
+  {
+    const dest = path.join(scratch, "shared-upgrade");
+    const user = (target, ...args) => install(["--target", target, "--scope", "user", "--dest", dest, "--no-mcps", ...args]);
+    assert.equal(user("codex").code, 0);
+    const skill = path.join(".agents", "skills", "ops-docs", "SKILL.md");
+    const original = read(dest, skill);
+    const old = `${original}\nEarlier version of this workflow.\n`;
+    writeFileSync(path.join(dest, skill), old);
+    const preview = user("auggie", "--dry-run");
+    assert.equal(preview.code, 0, preview.out);
+    assert.match(preview.out, /^  SHARED_OUTPUT_UPDATE: .*\bcodex\b/m);
+    assert.equal(read(dest, skill), old);
+    const joint = user("auggie,codex");
+    assert.equal(joint.code, 0, joint.out);
+    assert.doesNotMatch(joint.out, /SHARED_OUTPUT_UPDATE/);
+    assert.equal(read(dest, skill), original);
+  }
+
+  // Crush's command palette needs an extra flag. Keep it out of the shared skill root.
+  for (const [scope, crushRoot] of [["user", ".config/crush"], ["project", ".crush"]]) {
+    const dest = path.join(scratch, `crush-${scope}`);
+    const render = (target) => install(["--target", target, "--scope", scope, "--dest", dest, "--category", "development", "--no-mcps"]);
+    assert.equal(render("codex").code, 0);
+    const shared = path.join(dest, ".agents", "skills");
+    const before = snapshot(shared);
+    const crush = render("crush");
+    assert.equal(crush.code, 0, crush.out);
+    assert.deepEqual(snapshot(shared), before);
+    for (const name of ["ship-commit", "no-ai-slop"]) {
+      const file = path.join("skills", name, "SKILL.md");
+      assert.match(read(dest, path.join(crushRoot, file)), /^user-invocable: true$/m);
+      assert.doesNotMatch(read(dest, path.join(".agents", file)), /^user-invocable:/m);
+    }
   }
 
   // Shared file ownership: one owner's reset keeps what the other still claims, the last
@@ -149,6 +186,7 @@ try {
     assert.equal(project(dest, "droid", ["--category", "development", "--no-mcps"]).code, 0);
     const second = project(dest, "zed", ["--category", "development", "--no-mcps"]);
     assert.equal(second.code, 0, second.out);
+    assert.doesNotMatch(second.out, /SHARED_OUTPUT_UPDATE/, "identical files are left alone");
     assert.ok(claims(dest, "zed", "AGENTS.md") && claims(dest, "zed", devFeature), "identical shared bytes become co-owned");
 
     const zedReset = project(dest, "zed");

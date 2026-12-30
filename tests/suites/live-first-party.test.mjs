@@ -22,7 +22,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { mcpSession, minimalLaunchEnv } from "../lib/mcp-session.mjs";
 
 // Opt-in guard. NOT process.exit(): these suites are imported by the shared runner, so
@@ -47,7 +47,7 @@ if (enabled) {
   delete installEnv.GRIMOIRE_DIR;
   delete installEnv.SYNAPSE_DB_DIR;
   const install = (label) => {
-    const result = spawnSync(process.execPath, [cli, "install", "--target", "droid", "--dest", dest, "--category", "mcps", "--service", "synapse", "--service", "grimoire"], { encoding: "utf8", env: installEnv });
+    const result = spawnSync(process.execPath, [cli, "install", "--target", "droid,opencode", "--dest", dest, "--category", "mcps", "--service", "synapse", "--service", "grimoire"], { encoding: "utf8", env: installEnv });
     console.log(result.stdout);
     assert.equal(result.status, 0, `${label} failed: ${result.stderr || result.stdout}`);
     return result.stdout;
@@ -178,6 +178,45 @@ if (enabled) {
     assert.match(runHook("PostToolUse").hookSpecificOutput.additionalContext, /stored while a tool ran/);
     await remember("stored after the last tool call");
     assert.match(runHook("Stop").reason, /^Synapse: 1 new record /);
+
+    // Replay OpenCode 2's nested Code Mode events through the installed plugin and real launcher.
+    if (!windows) {
+      const { default: plugin } = await import(pathToFileURL(path.join(dest, ".opencode/plugins/agent-surface-synapse/server.js")));
+      const saved = new Map(["HOME", "SYNAPSE_DB_DIR", "SYNAPSE_PROJECT", "SYNAPSE_NAMESPACE"].map((key) => [key, process.env[key]]));
+      const hooks = new Map();
+      const hook = (name, callback) => hooks.set(name, callback);
+      const notices = [];
+      try {
+        for (const key of saved.keys()) delete process.env[key];
+        process.env.HOME = home;
+        await plugin.setup({ location: { directory: os.tmpdir() }, tool: { hook }, session: { hook, synthetic: (notice) => notices.push(notice) } });
+        const after = hooks.get("execute.after");
+        const idle = hooks.get("experimental.idle");
+        const sessionID = path.basename(dir);
+        const outer = { sessionID, status: "completed", tool: "execute", codemode: false, result: { content: [{ type: "text", text: "original" }] } };
+        await after(outer);
+        await remember("peer message during Code Mode");
+        const output = await remember("this session's write");
+        await after({ sessionID, status: "completed", tool: "synapse_memory_remember", codemode: true, result: { output } });
+        await after(outer);
+        assert.equal(outer.result.content[0].text, "original");
+        assert.match(outer.result.content[1].text, /peer message during Code Mode/);
+        assert.doesNotMatch(outer.result.content[1].text, /this session's write/);
+        await remember("record text stays out of the inbox");
+        await idle({ sessionID, background: [] });
+        await remember("arrived during continuation");
+        await idle({ sessionID, background: [] });
+        assert.equal(notices.length, 1);
+        assert.ok(notices[0].resume);
+        assert.match(notices[0].text, /^Synapse: 1 new record .*memory_recall/);
+        assert.doesNotMatch(notices[0].text, /record text stays out/);
+      } finally {
+        for (const [key, value] of saved) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+    }
 
     // Grimoire: retrieval over the combined pack corpus. A pack that failed to index would still
     // answer tools/list, so the claim worth testing is that the right skill comes back and that its

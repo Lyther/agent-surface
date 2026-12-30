@@ -12,13 +12,13 @@ import { exportableCatalog, outputSourceKindError, requireKnownSourceKind } from
 import { osDocumentsDir } from "./documents.mjs";
 import { mergeKiloInstructionJsonc, parseJsoncResult, setJsoncRootProperty } from "./jsonc.mjs";
 import { isBuildOutdated, run } from "./mcp-build.mjs";
-import { assertJsonPropertyType, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLauncherStub, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
+import { assertJsonPropertyType, MCP_ENV_LAUNCH_SCRIPT, mcpLauncherInvocation, mcpLauncherStub, mcpLaunchScriptCopy, mergeCodexMcpToml, mergeJsonMcpConfig, mergeVibeMcpToml, mergeYamlMcpConfig, optionalServiceMcpServers, renderMcpConfig, YAML_MCP_FORMATS } from "./merge.mjs";
 import { pinnedNodePath } from "./mcp-shims.mjs";
 import { planSynapseHook } from "./synapse-hook.mjs";
 import { formatNotice, localDate, planNotices } from "./notices.mjs";
 import { checkPrerequisites } from "./prerequisites.mjs";
 import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
-import { antigravityCliStagedPlugin, outputRootFor } from "./roots.mjs";
+import { antigravityCliStagedPlugin, opencodeSynapsePlugin, outputRootFor } from "./roots.mjs";
 import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
 import { argValue, exists, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, readFileIfExists, removeTree, splitArgValues, uniqueStrings } from "./util.mjs";
 
@@ -277,6 +277,16 @@ function protectCrossPlanLiveOutputs(plans) {
 function resolveSharedOwnership(plans) {
   const participants = new Map(plans.map((plan) => [participantKey(plan.installRoot, plan.target), plan]));
   for (const plan of plans) {
+    const affected = new Set();
+    for (const item of plan.writes) {
+      if (item.action !== "write") continue;
+      for (const { owner } of plan.rootClaims.byPath.get(claimKey(item.relativeOutput)) ?? []) {
+        if (!participants.has(participantKey(plan.installRoot, owner))) affected.add(owner);
+      }
+    }
+    if (affected.size) {
+      plan.warnings.push(`SHARED_OUTPUT_UPDATE: planned writes also change files managed by unselected targets (${[...affected].sort().join(", ")})`);
+    }
     for (const item of plan.staleRemovalActions) {
       if (item.action !== "remove") continue;
       const holders = uniqueStrings(otherClaims(plan, item.relativeOutput, participants));
@@ -676,8 +686,11 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   // kept while the successor holds it; a server ID the successor records on a handed-over config
   // route leaves this key's record unpruned (releaseSuccessorIds).
   const successors = adapter.successors ?? [];
-  const isHeld = (output) => successors.some((item) => (item.paths ?? []).some((prefix) => isPathInside(prefix, claimKey(output)))
-    && !(rootClaims.byPath.get(claimKey(output)) ?? []).some((claim) => claim.owner === item.target));
+  // OpenCode's hook is a managed file. Leave it in place when the MCP wiring is left alone.
+  const keepPlugin = target === "opencode" && (noMcps || excludeServices?.has("synapse"));
+  const isHeld = (output) => (keepPlugin && output === opencodeSynapsePlugin(outputContext))
+    || successors.some((item) => (item.paths ?? []).some((prefix) => isPathInside(prefix, claimKey(output)))
+      && !(rootClaims.byPath.get(claimKey(output)) ?? []).some((claim) => claim.owner === item.target));
   const staleManaged = (!partialInstall
     ? previousFileEntries.filter((item) => !liveOutputs.has(item.output))
     : partialStaleManaged)
@@ -1606,6 +1619,7 @@ function mergeMcpConfigContent(
   options = {},
 ) {
   if (format === "codex-toml") return mergeCodexMcpToml(text, entries, removeIds, rootProperties, options);
+  if (format === "vibe-toml") return mergeVibeMcpToml(text, entries, removeIds);
   if (YAML_MCP_FORMATS.has(format)) return mergeYamlMcpConfig(text, format, entries, removeIds);
   return mergeJsonMcpConfig(text, format, entries, removeIds, rootProperties, options);
 }
