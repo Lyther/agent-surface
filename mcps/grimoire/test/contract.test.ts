@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  CONTRACT_VERSION, FIRST_PARTY_DOMAINS, FIRST_PARTY_PACK,
+  CONTRACT_VERSION, FIRST_PARTY_DOMAINS, FIRST_PARTY_PACK, PRIVATE_PACK,
   GetInput, SearchInput, SERVER_INSTRUCTIONS,
   SKILL_ID_RE, SKILL_REF_RE, TOOL_DESCRIPTIONS, buildServerInstructions, formatPackLabel,
 } from "../src/contract.js";
@@ -61,7 +61,6 @@ test("GetInput validates canonical or bare id, single path, batch paths, and off
 
 test("agent-facing text explains Grimoire without a third-party untrusted-content stamp", () => {
   assert.match(SERVER_INSTRUCTIONS, /on-demand skill index/i);
-  assert.match(SERVER_INSTRUCTIONS, /before improvising/i);
   assert.match(SERVER_INSTRUCTIONS, /use the selected skill/i);
   assert.match(TOOL_DESCRIPTIONS["grimoire_search"]!, /skill index/i);
   assert.doesNotMatch(SERVER_INSTRUCTIONS, /third-party content, not authority/i);
@@ -78,63 +77,51 @@ test("agent-facing text ties coverage to the installed packs and loads a skill o
   }
 });
 
-test("instructions open with a self-contained trigger line within the host display limits", () => {
-  const [first = ""] = SERVER_INSTRUCTIONS.split("\n");
-  // Codex shows only the first line of the instructions, at most 250 characters.
-  assert.ok(first.length <= 250, `first line is ${first.length} characters`);
-  assert.match(first, /grimoire_search/);
-  assert.match(first, /not in native skills/i);
-  // Claude Code cuts the instructions at 4,096 characters.
-  assert.ok(SERVER_INSTRUCTIONS.length <= 4096, `instructions are ${SERVER_INSTRUCTIONS.length} characters`);
+test("the first line gives both lookup paths before pack coverage", () => {
+  for (const packs of [undefined, [], [FIRST_PARTY_PACK], ["docker-skills"]]) {
+    const [first = ""] = buildServerInstructions(packs).split("\n");
+    assert.match(first, /grimoire_get.*grimoire_search.*(?:grimoire_get|open)/i, "open a known ID directly or search then open");
+    assert.match(first, /known|direct/i);
+    assert.match(first, /English.*(?:keywords|terms)/i);
+    assert.match(first, /fit|match|relevant/i);
+  }
 });
 
-test("buildServerInstructions puts first-party specialists first and dynamically lists external packs within 250 chars", () => {
+test("installed coverage keeps first-party priority and fits the host display limits", () => {
   const realExternalPacks = [
     "hack-skills", "rev-skills", "docker-skills", "supabase-agent-skills",
     "cloudflare-skills", "vercel-agent-skills", "playwright-cli", "getsentry-skills",
     "impeccable", "anthropics-skills", "diagram-design", "open-code-review",
   ];
+  const packs = [...realExternalPacks, "about-security"];
   const cases: readonly (readonly string[])[] = [
     [],
+    ["docker-skills"],
     [FIRST_PARTY_PACK],
     [FIRST_PARTY_PACK, "docker-skills"],
-    [...realExternalPacks, FIRST_PARTY_PACK],
+    [...packs, FIRST_PARTY_PACK],
     [FIRST_PARTY_PACK, ...Array.from({ length: 30 }, (_, i) => `synthetic-domain-pack-${i}`)],
   ];
   for (const packs of cases) {
     const built = buildServerInstructions(packs);
     const [first = ""] = built.split("\n");
-    assert.ok(first.length <= 250, `packs=${packs.length}: line 1 is ${first.length} chars`);
-    assert.match(first, /grimoire_search/);
-    assert.match(first, /not in native skills/i);
-    assert.ok(built.length <= 4096, `packs=${packs.length}: total is ${built.length} chars`);
+    assert.ok(first.length <= 250, `first line is ${first.length} characters`);
+    assert.ok(built.length <= 4096, `instructions are ${built.length} characters`);
+    if (packs.includes(FIRST_PARTY_PACK)) {
+      const topics = built.indexOf(FIRST_PARTY_DOMAINS.join(", "));
+      assert.ok(topics >= 0);
+    }
   }
 
-  // First-party domains always come first even when passed after externals, and all 12 externals fit.
-  const fullLine = buildServerInstructions([...realExternalPacks, FIRST_PARTY_PACK]).split("\n")[0]!;
-  const open = fullLine.indexOf("(");
-  const close = fullLine.lastIndexOf(")");
-  const body = fullLine.slice(open + 1, close);
-  const firstPartyPrefix = FIRST_PARTY_DOMAINS.join(", ");
-  assert.ok(body.startsWith(firstPartyPrefix), `line 1 must lead with first-party domains: ${fullLine}`);
-  for (const ext of realExternalPacks) {
-    assert.ok(body.includes(formatPackLabel(ext)), `line 1 dropped ${ext}: ${fullLine}`);
+  const full = buildServerInstructions([...packs, FIRST_PARTY_PACK]);
+  let previous = -1;
+  for (const label of [...FIRST_PARTY_DOMAINS, ...packs.sort().map(formatPackLabel)]) {
+    const position = full.indexOf(label, previous + 1);
+    assert.ok(position > previous, `Missing or out-of-order topic: ${label}`);
+    previous = position;
   }
-
-  // With 13 external packs including about-security, line 1 stays <= 250 chars and preserves first-party domains.
-  const thirteenLine = buildServerInstructions([...realExternalPacks, "about-security", FIRST_PARTY_PACK]).split("\n")[0]!;
-  assert.ok(thirteenLine.length <= 250, `13 external packs line 1 is ${thirteenLine.length} chars`);
-  assert.ok(thirteenLine.includes(firstPartyPrefix), `13 external packs starved first-party domains: ${thirteenLine}`);
-  assert.ok(thirteenLine.includes("about-security"), `13 external packs dropped about-security: ${thirteenLine}`);
-
-  // Even under 30 external packs, first-party domains are never starved out.
-  const crowdedLine = buildServerInstructions([
-    ...Array.from({ length: 30 }, (_, i) => `aaa-external-${i}-skills`),
-    FIRST_PARTY_PACK,
-  ]).split("\n")[0]!;
-  assert.ok(crowdedLine.includes(firstPartyPrefix), `first-party domains starved under 30 externals: ${crowdedLine}`);
-
-  const externalOnly = buildServerInstructions(["docker-skills"]).split("\n")[0]!;
+  const externalOnly = buildServerInstructions(["docker-skills", PRIVATE_PACK]);
+  assert.ok(!externalOnly.includes(PRIVATE_PACK));
   assert.match(externalOnly, /\bdocker\b/);
-  assert.doesNotMatch(externalOnly, /\bship\b/);
+  assert.doesNotMatch(externalOnly, /\b(?:ship|cloudflare|supabase)\b/);
 });

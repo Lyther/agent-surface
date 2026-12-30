@@ -2,7 +2,7 @@
 
 ## Skills
 
-Always pick the suitable skills (native and Grimoire MCP) that fit your current task.
+Use native skills for the workflow. Before relying on memory for product-specific syntax or specialist procedures, consult Grimoire when available. Look up deferred tools first. Open a known skill with `grimoire_get` or search with `grimoire_search` using short English keywords and product names. Check the descriptions, open a fitting result with `grimoire_get` and apply it.
 
 ## Memory Management
 

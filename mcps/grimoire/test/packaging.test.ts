@@ -50,6 +50,10 @@ test("real stdio: the spawned grimoire-server serves search→get (skill & suppo
   const client = new Client({ name: "stdio-test", version: "0" });
   try {
     await client.connect(transport);
+    const instructions = client.getInstructions() ?? "";
+    assert.match(instructions, /fixture/, "initialize reflects the actual index");
+    assert.match(instructions, /INDEX_STALE/);
+    assert.match(instructions, /nextOffset/);
     const { tools } = await client.listTools();
     assert.equal(tools.length, 2, "2 tools over real stdio");
     assert.deepEqual(tools.map((t) => t.name).sort(), ["grimoire_get", "grimoire_search"]);
