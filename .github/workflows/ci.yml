@@ -88,7 +88,7 @@ jobs:
       - run: node tests/suites/mcp-build.test.mjs
       - run: node tests/suites/prerequisites.test.mjs
       - run: node tests/suites/prerequisites-install.test.mjs
-      # Native per-OS install routes, cleanup, and editor paths
+      # Native per-OS install routes and editor paths
       - run: node tests/suites/os-routes.test.mjs
 
   mcp:

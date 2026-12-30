@@ -19,7 +19,7 @@ import { formatNotice, localDate, planNotices } from "./notices.mjs";
 import { checkPrerequisites } from "./prerequisites.mjs";
 import { assetCategoryAllowed, assetCategoryFor, assetCategoryNames, packageVersion, readAssetCategories, readOptionalServices, readSourceKinds, profileAssetCategories, relative, root, selectedAssetCategories } from "./registry.mjs";
 import { antigravityCliStagedPlugin, opencodeSynapsePlugin, outputRootFor } from "./roots.mjs";
-import { adapterMcpConfigs, kiloRuleInstructionPaths, kiloRuleInstructionRoot, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
+import { adapterMcpConfigs, kiloRuleInstructionPaths, mcpConfigRootProperties, mcpConfigScopeAllows, outputAppliesToCategory, outputAppliesToScope, selectedMcpServiceEntries, targetAssetRoots, targetOutputs, targets, withMcpServerOverrides } from "./targets.mjs";
 import { argValue, exists, fail, hasSwitch, isPathInside, isSafeRelativePath, isSafeTargetName, readFileIfExists, removeTree, splitArgValues, uniqueStrings } from "./util.mjs";
 
 export async function build(args) {
@@ -203,7 +203,6 @@ async function buildInstallPlans({ selectedTargets, scope, dest, ...filters }) {
     }
   }
   addCrossPlanInstallConflicts(plans);
-  releaseSameRunHandovers(plans);
   protectCrossPlanLiveOutputs(plans);
   resolveSharedOwnership(plans);
   return plans;
@@ -229,27 +228,6 @@ function addCrossPlanInstallConflicts(plans) {
       if (item.content !== null && previous.content !== null && item.content === previous.content) continue;
       plan.blocked.push(`output ${item.relativeOutput} also planned by ${previous.target}`);
       previous.plan.blocked.push(`output ${previous.relativeOutput} also planned by ${plan.target}`);
-    }
-  }
-}
-
-// A successor taking part in this run is judged by its next manifest, like every other participant:
-// a handed-over path or server ID it now records leaves the former key's record in this run, and
-// the path is reported as kept for the successor rather than held.
-function releaseSameRunHandovers(plans) {
-  const participants = new Map(plans.map((plan) => [participantKey(plan.installRoot, plan.target), plan]));
-  for (const plan of plans) {
-    for (const successor of targets[plan.target]?.successors ?? []) {
-      const next = participants.get(participantKey(plan.installRoot, successor.target));
-      if (!next) continue;
-      const released = plan.manifest.managed.filter((entry) => next.nextEntries.has(claimKey(entry.output))
-        && (successor.paths ?? []).some((prefix) => isPathInside(prefix, claimKey(entry.output))));
-      plan.manifest.managed = plan.manifest.managed.filter((entry) => !released.includes(entry));
-      plan.nextEntries = new Map(plan.manifest.managed.map((entry) => [claimKey(entry.output), entry]));
-      for (const entry of released) {
-        plan.staleRemovalActions.push({ output: path.join(plan.installRoot, entry.output), relativeOutput: entry.output, action: "retain", retainedFor: [successor.target] });
-      }
-      plan.manifest.config_entries = releaseSuccessorIds(plan.manifest.config_entries, plan.handedRoutes, new Map([[successor.target, next.manifest]]));
     }
   }
 }
@@ -652,17 +630,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const liveOutputs = new Set(managed.map((item) => item.output));
   const previousFileEntries = manifestFileEntries(previousManifest, target);
   const selectedCategories = profileAssetCategories({ categoryFilter, fullProfile });
-  // A moved document keeps its identity: once a selection plans the new route, the owned old route
-  // is retired with it, so a client that reads both never loads two copies. An output the adapter
-  // relocates between installs, such as Cline's when the OS Documents folder moves, is a moved route too.
-  const movedRoutes = [
-    ...(adapter.movedRoutes ?? []).flatMap((route) => {
-      const from = route.from({ scope });
-      return from ? [{ from: claimKey(from), to: claimKey(route.to({ scope })) }] : [];
-    }),
-    ...(adapter.relocatedRoutes?.(previousFileEntries.map((item) => item.output), [...liveOutputs]) ?? [])
-      .map((route) => ({ from: claimKey(route.from), to: claimKey(route.to) })),
-  ];
   const staleExternalManaged = categoryFilter?.has("external")
     ? previousFileEntries.filter(
       (item) => item.asset_category === undefined
@@ -675,22 +642,17 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       (item) => selectedCategories.has(item.asset_category) && !liveOutputs.has(item.output),
     )
     : [];
-  const plannedOutputs = new Set([...liveOutputs].map(claimKey));
-  const retiredRoutes = new Set(movedRoutes.filter((route) => plannedOutputs.has(route.to)).map((route) => route.from));
-  const staleMovedRoutes = previousFileEntries.filter((item) => retiredRoutes.has(claimKey(item.output)));
+  // An output the adapter relocates between installs, such as Cline's when the OS Documents folder
+  // moves, keeps its identity: a selection that plans the new route retires the owned old one with it,
+  // so a client that reads both never loads two copies.
+  const relocated = new Set(adapter.relocatedRoutes?.(previousFileEntries.map((item) => item.output), [...liveOutputs]));
+  const staleRelocated = previousFileEntries.filter((item) => relocated.has(item.output));
   const partialStaleManaged = [...new Map(
-    [...staleExternalManaged, ...staleCategoryManaged, ...staleMovedRoutes].map((item) => [item.output, item]),
+    [...staleExternalManaged, ...staleCategoryManaged, ...staleRelocated].map((item) => [item.output, item]),
   ).values()];
-  // A split key keeps what it wrote for a successor claimed and untouched until the successor's own
-  // manifest in this root claims it. A path the successor claims is then ordinary stale output,
-  // kept while the successor holds it; a server ID the successor records on a handed-over config
-  // route leaves this key's record unpruned (releaseSuccessorIds).
-  const successors = adapter.successors ?? [];
   // OpenCode's hook is a managed file. Leave it in place when the MCP wiring is left alone.
   const keepPlugin = target === "opencode" && (noMcps || excludeServices?.has("synapse"));
-  const isHeld = (output) => (keepPlugin && output === opencodeSynapsePlugin(outputContext))
-    || successors.some((item) => (item.paths ?? []).some((prefix) => isPathInside(prefix, claimKey(output)))
-      && !(rootClaims.byPath.get(claimKey(output)) ?? []).some((claim) => claim.owner === item.target));
+  const isHeld = (output) => keepPlugin && output === opencodeSynapsePlugin(outputContext);
   const staleManaged = (!partialInstall
     ? previousFileEntries.filter((item) => !liveOutputs.has(item.output))
     : partialStaleManaged)
@@ -719,16 +681,12 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     noMcps,
   };
   // Only exact adapter-declared paths and formats for this scope authorize config cleanup.
-  const declaredConfigRoutes = [
-    ...adapterMcpConfigs(adapter),
-    ...(adapter.cleanupConfigRoutes ?? []),
-  ]
+  const declaredConfigRoutes = adapterMcpConfigs(adapter)
     .filter((mcpConfig) => mcpConfigScopeAllows(mcpConfig, scope))
     .map((mcpConfig) => ({
       relativeOutput: outputRootFor(mcpConfig.relativeOutput, configRouteContext),
       format: mcpConfig.format,
-    }))
-    .filter((route) => route.relativeOutput);
+    }));
   const categorySelectsMcp = selectedCategories.size > 0 && (
     (await selectedMcpServiceEntries(configRouteContext)).length > 0
     || previousConfigEntries.some((entry) => entry.ids.some(
@@ -775,17 +733,12 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     }
   }
 
-  const handedRoutes = new Map(successors.flatMap((item) => (item.configRoutes ?? []).map((route) => [
-    configEntryKey(outputRootFor(route.relativeOutput, configRouteContext), route.format),
-    item.target,
-  ])));
-  const keptConfigRoutes = new Set([...liveConfigRoutes, ...handedRoutes.keys()]);
   const pruneObsoleteConfigRoutes = !partialInstall && !noMcps;
   if (pruneObsoleteConfigRoutes) {
     await addObsoleteConfigRouteMerges(
       configMerges,
       previousConfigEntries,
-      keptConfigRoutes,
+      liveConfigRoutes,
       declaredConfigRoutes,
       installRoot,
       heldConfigIds,
@@ -804,7 +757,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
       installRoot,
       configMerges,
       previousLaunchers: previousHookEntries.map((entry) => entry.launcher),
-      previousConfigEntries,
     });
   } catch (error) {
     blocked.push(`synapse hook: ${error.message}`);
@@ -841,11 +793,11 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
   const retainedManaged = previousFileEntries.filter((item) => !liveOutputs.has(item.output)
     && (isHeld(item.output) || (partialInstall && !staleManagedOutputs.has(item.output))));
   const manifestManaged = [...retainedManaged, ...managed].sort((left, right) => left.output.localeCompare(right.output));
-  const nextConfigEntries = releaseSuccessorIds(mergedManifestConfigEntries(
+  const nextConfigEntries = mergedManifestConfigEntries(
     previousConfigEntries,
     configMerges,
-    pruneObsoleteConfigRoutes ? keptConfigRoutes : null,
-  ), handedRoutes, rootClaims.manifests);
+    pruneObsoleteConfigRoutes ? liveConfigRoutes : null,
+  );
   const nextHookEntries = hookMerges === null
     ? previousHookEntries
     : hookMerges.filter((hook) => hook.added.length > 0).map((hook) => ({ path: hook.relativeOutput, launcher: hook.launcher }));
@@ -881,26 +833,8 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     // Inputs to the cross-plan ownership decisions.
     rootClaims,
     previousConfigEntries,
-    handedRoutes,
     nextEntries: new Map(manifestManaged.map((entry) => [claimKey(entry.output), entry])),
   };
-}
-
-// Server IDs a successor's manifest records on a config route handed over to it leave the former
-// key's record; the former key never prunes that route.
-function releaseSuccessorIds(entries, handedRoutes, manifests) {
-  return entries.flatMap((entry) => {
-    const key = configEntryKey(entry.path, entry.format);
-    const successor = handedRoutes.get(key);
-    if (!successor) return [entry];
-    const taken = new Set(manifestConfigEntries(manifests.get(successor))
-      .filter((item) => configEntryKey(item.path, item.format) === key)
-      .flatMap((item) => item.ids));
-    const ids = entry.ids.filter((id) => !taken.has(id));
-    if (ids.length === 0) return [];
-    const categories = Object.fromEntries(Object.entries(entry.asset_categories ?? {}).filter(([id]) => ids.includes(id)));
-    return [{ path: entry.path, format: entry.format, ids, ...(Object.keys(categories).length > 0 ? { asset_categories: categories } : {}) }];
-  });
 }
 
 // Ownership claims on one install root: every <id>-manifest.json directly in its .agent-surface/
@@ -1279,7 +1213,6 @@ function isEmptyConfigNoop(merge) {
   }
   if (merge.kind === "kilo") {
     return merge.instructions.length === 0
-      && merge.legacyInstructions.length === 0
       && merge.mcpEntries.length === 0
       && (merge.removeIds ?? []).length === 0;
   }
@@ -1350,14 +1283,10 @@ function printInstallPlan(plan) {
         continue;
       }
       const addInstructions = item.addInstructions ?? item.instructions;
-      const removeInstructions = item.removeInstructions ?? [];
       const addMcpServers = item.addMcpServers ?? [];
       const removeMcpServers = item.removeMcpServers ?? [];
       if (addInstructions.length > 0) {
         console.log(`  ${item.relativeOutput} instructions += ${addInstructions.join(", ")}`);
-      }
-      if (removeInstructions.length > 0) {
-        console.log(`  ${item.relativeOutput} instructions -= ${removeInstructions.join(", ")}`);
       }
       if (addMcpServers.length > 0) {
         console.log(`  ${item.relativeOutput} MCP += ${addMcpServers.join(", ")}`);
@@ -1370,7 +1299,6 @@ function printInstallPlan(plan) {
         console.log(`  ${item.relativeOutput} ${property} := ${JSON.stringify(value)}`);
       }
       if (addInstructions.length === 0
-        && removeInstructions.length === 0
         && addMcpServers.length === 0
         && removeMcpServers.length === 0
         && Object.keys(item.rootProperties ?? {}).length === 0) {
@@ -1596,8 +1524,8 @@ async function prepareMcpConfigMerge(merge, previousConfigEntries, pruneCategori
     }
     return { ...merge, action: "blocked", error: `${merge.relativeOutput}: ${error.message}` };
   }
-  if (content === text) return { ...merge, action: "skip", addMcpServers: [], removeMcpServers: [], keptMcpServers, removeIds, previousContent: text, content };
-  return { ...merge, action: "merge", addMcpServers, removeMcpServers, keptMcpServers, removeIds, previousContent: text, content };
+  if (content === text) return { ...merge, action: "skip", addMcpServers: [], removeMcpServers: [], keptMcpServers, removeIds, content };
+  return { ...merge, action: "merge", addMcpServers, removeMcpServers, keptMcpServers, removeIds, content };
 }
 
 // A destination the planner cannot read blocks with a named line, as an unparsable config does,
@@ -1630,43 +1558,6 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
   const includeMcp = options.includeMcp === true;
   const includeRootProperties = options.includeRootProperties === true;
   const instructions = includeInstructions ? await kiloRuleInstructionPaths(scope) : [];
-  const ruleRoot = kiloRuleInstructionRoot(scope);
-  // The always-on rules the plain-Markdown rules replaced. Installs wrote each of them in the
-  // current form, so an entry naming one in that form is this installer's.
-  const replacedAlwaysOnRules = [
-    "00-precedence-and-safety",
-    "01-response-style",
-    "02-agent-workflow",
-    "03-project-defaults",
-    "05-tooling",
-    "06-test-policy",
-  ];
-  const retiredRuleNames = [
-    "agent-surface",
-    "00-core",
-    ...replacedAlwaysOnRules,
-    "04-cybersecurity",
-    "10-python",
-    "11-rust",
-    "12-go",
-    "13-typescript",
-    "14-shell",
-    "10-lang-python",
-    "11-lang-rust",
-    "12-lang-go",
-    "13-lang-typescript",
-    "14-lang-shell",
-  ];
-  // Earlier user-scope installs wrote `./rules/<rule>.md`, which Kilo resolves against the project
-  // directory instead of ~/.config/kilo, so those entries never loaded the installed rules. No
-  // install wrote a scoped rule in the home form, or a current rule in the `./rules/` form, so an
-  // entry like that is the operator's.
-  const legacyInstructions = scope === "user"
-    ? [
-      ...retiredRuleNames.map((name) => `./rules/${name}.md`),
-      ...replacedAlwaysOnRules.map((name) => `${ruleRoot}/${name}.md`),
-    ]
-    : retiredRuleNames.map((name) => `${ruleRoot}/${name}.md`);
   const mcpEntries = includeMcp ? await selectedMcpServiceEntries(options) : [];
   return {
     kind: "kilo",
@@ -1674,7 +1565,6 @@ async function kiloConfigMerge(installRoot, scope, options = {}) {
     relativeOutput,
     format: "local-command-map",
     instructions,
-    legacyInstructions: includeInstructions ? legacyInstructions : [],
     rootProperties: includeRootProperties
       ? { share: "disabled" }
       : {},
@@ -1692,7 +1582,6 @@ async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategor
   const removeMcpIds = merge.noMcps ? [] : previousMcpIds.filter((id) => !currentMcpIds.includes(id) && !merge.excludeServices?.has(id));
   const { deleteIds, kept: keptMcpServers } = splitHeldConfigIds(heldConfigIds, merge.relativeOutput, merge.format, removeMcpIds);
   if (merge.instructions.length === 0
-    && merge.legacyInstructions.length === 0
     && merge.mcpEntries.length === 0
     && deleteIds.length === 0
     && Object.keys(merge.rootProperties ?? {}).length === 0) {
@@ -1700,7 +1589,6 @@ async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategor
       ...merge,
       action: "skip",
       addInstructions: [],
-      removeInstructions: [],
       addMcpServers: [],
       removeMcpServers: [],
       keptMcpServers,
@@ -1721,7 +1609,6 @@ async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategor
       ...merge,
       action: "write",
       addInstructions: merge.instructions,
-      removeInstructions: [],
       addMcpServers: currentMcpIds,
       removeMcpServers: deleteIds,
       keptMcpServers,
@@ -1748,7 +1635,6 @@ async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategor
 
   let content = text;
   let missing = [];
-  let remove = [];
   if (merge.instructions.length > 0) {
     const instructions = Object.hasOwn(parsed.value, "instructions") ? parsed.value.instructions : [];
     if (!Array.isArray(instructions)) {
@@ -1758,10 +1644,7 @@ async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategor
       return { ...merge, action: "blocked", error: `${merge.relativeOutput}: instructions must contain only strings` };
     }
     missing = merge.instructions.filter((item) => !instructions.includes(item));
-    remove = merge.legacyInstructions.filter((item) => instructions.includes(item));
-    if (missing.length > 0 || remove.length > 0) {
-      content = mergeKiloInstructionJsonc(content, missing, remove);
-    }
+    if (missing.length > 0) content = mergeKiloInstructionJsonc(content, missing);
   }
 
   const addMcpServers = merge.mcpEntries
@@ -1783,8 +1666,8 @@ async function prepareKiloConfigMerge(merge, previousConfigEntries, pruneCategor
   }
 
   if (content === text) {
-    return { ...merge, action: "skip", addInstructions: [], removeInstructions: [], addMcpServers: [], removeMcpServers: [], keptMcpServers, removeIds: removeMcpIds };
+    return { ...merge, action: "skip", addInstructions: [], addMcpServers: [], removeMcpServers: [], keptMcpServers, removeIds: removeMcpIds };
   }
 
-  return { ...merge, action: "merge", addInstructions: missing, removeInstructions: remove, addMcpServers, removeMcpServers: deleteIds, keptMcpServers, removeIds: removeMcpIds, content };
+  return { ...merge, action: "merge", addInstructions: missing, addMcpServers, removeMcpServers: deleteIds, keptMcpServers, removeIds: removeMcpIds, content };
 }

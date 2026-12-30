@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { gooseMcpPath, ideUserDataRoot, traeMcpPath, vsCodeUserRoot, zedConfigRoot, zedInstructionPath, zedMcpPath } from "../../src/compiler/roots.mjs";
-import { targets } from "../../src/compiler/targets.mjs";
 
 assert.equal(
   ideUserDataRoot("Code", { platform: "win32", appData: "D:\\Profiles\\agent\\AppData\\Roaming" }),
@@ -38,18 +37,6 @@ for (const platform of ["darwin", "linux"]) {
   assert.equal(gooseMcpPath({ scope: "user", platform }), path.join(".config", "goose", "config.yaml"));
 }
 assert.equal(gooseMcpPath(windowsUser), "AppData\\Roaming\\Block\\goose\\config\\config.yaml");
-// The pre-fix Windows config routes exist only for Windows user installs; anywhere else the old path
-// is the live route or was never written, so no cleanup may name it.
-const windowsOnlyRoutes = [
-  targets.zed.cleanupConfigRoutes[0].relativeOutput,
-  targets.goose.cleanupConfigRoutes[0].relativeOutput,
-];
-for (const route of windowsOnlyRoutes) {
-  assert.notEqual(route({ scope: "user", platform: "win32" }), null);
-  for (const context of [{ scope: "user", platform: "darwin" }, { scope: "user", platform: "linux" }, { scope: "project", platform: "win32" }]) {
-    assert.equal(route(context), null, `${JSON.stringify(context)} has no pre-fix Windows route`);
-  }
-}
 // Each Trae IDE edition reads user MCP servers from mcp.json beside its per-OS User settings; a
 // scope-derived Windows install honors %APPDATA%, and a project keeps .trae/mcp.json.
 for (const [product, folder] of [["Trae", "Trae"], ["Trae CN", "Trae CN"]]) {

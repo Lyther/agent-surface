@@ -94,9 +94,8 @@ export async function planNotices(target, writes = [], installRoot = null, confi
 }
 
 // The written route is the config home under the install root, so a XDG_CONFIG_HOME that resolves
-// there is the same file and needs no notice. Only a merge that carries extensions counts: a
-// Windows user reinstall prunes this same legacy path while its own config lives under AppData,
-// which XDG_CONFIG_HOME has no part in.
+// there is the same file and needs no notice. Only a merge that carries extensions counts: one that
+// only prunes writes nothing for Goose to read.
 export function gooseXdgConfigNotice(target, configMerges, installRoot, env = process.env) {
   if (target !== "goose") return null;
   const route = path.join(".config", "goose", "config.yaml");

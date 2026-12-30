@@ -7,7 +7,6 @@ import os from "node:os";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { parseJsonc, removeJsoncValue } from "../../src/compiler/jsonc.mjs";
-import { clineWindsurfExtensionMcpPath } from "../../src/compiler/roots.mjs";
 import { mergeCodexMcpToml, mergeJsonMcpConfig, mergeVibeMcpToml, mergeYamlMcpConfig } from "../../src/compiler/merge.mjs";
 import { writeShims } from "../../src/compiler/mcp-shims.mjs";
 import { mergeSynapseHook, planSynapseHook, synapseHookCommand, synapseHookLauncher } from "../../src/compiler/synapse-hook.mjs";
@@ -576,43 +575,6 @@ if (process.platform !== "win32") {
   rmSync(lockedDest, { recursive: true, force: true });
 }
 
-// SUBSTITUTE_JUSTIFICATION
-// - substitute: a manifest and files left by an install made before Droid's skills moved roots
-// - replaces: a real earlier agent-surface release writing Droid skills under .factory/skills
-// - necessity: the current source can no longer produce the old layout, so its owned state is seeded
-// - real-option: the real installer, manifest and filesystem run unchanged
-// - proof-limit: does not show Droid itself loading one copy; `droid doctor` reporting no duplicates does
-// - real-proof: install for droid and a .agents/skills host into one HOME, then run `droid doctor`
-// Droid reads .agents/skills beside .factory/skills, so a skill an earlier install wrote under
-// .factory/skills must move to the shared root and leave no second copy, while a skill the user put
-// there is not agent-surface's to touch. The old entries carry no category, as manifests did before
-// categories existed, and the install is category-filtered: ordinary stale pruning would keep them,
-// so only the relocation retires the copy Droid would otherwise load twice.
-const relocateDest = mkdtempSync(path.join(os.tmpdir(), "agent-surface-droid-relocate-"));
-const oldSkillRel = path.join(".factory", "skills", "dev-feature", "SKILL.md");
-const oldReferenceRel = path.join(".factory", "skills", "dev-feature", "references", "stale-companion.md");
-const userSkillRel = path.join(".factory", "skills", "my-own-skill", "SKILL.md");
-for (const [rel, body] of [[oldSkillRel, "old copy\n"], [oldReferenceRel, "old companion\n"], [userSkillRel, "---\nname: my-own-skill\ndescription: mine\n---\nbody\n"]]) {
-  mkdirSync(path.dirname(path.join(relocateDest, rel)), { recursive: true });
-  writeFileSync(path.join(relocateDest, rel), body);
-}
-mkdirSync(path.join(relocateDest, ".agent-surface"), { recursive: true });
-writeFileSync(path.join(relocateDest, ".agent-surface", "droid-manifest.json"), `${JSON.stringify({
-  target: "droid",
-  managed: [
-    { target: "droid", source: "skills/dev-feature/SKILL.md", output: oldSkillRel, version: "test" },
-    { target: "droid", source: "skills/dev-feature/references/stale-companion.md", output: oldReferenceRel, version: "test" },
-  ],
-}, null, 2)}\n`);
-run(["install", "--target", "droid", "--dest", relocateDest, "--category", "development"]);
-assert.equal(existsSync(path.join(relocateDest, ".agents", "skills", "dev-feature", "SKILL.md")), true, "the skill is written under the shared root");
-assert.equal(existsSync(path.join(relocateDest, oldSkillRel)), false, "the owned .factory/skills copy is retired, so Droid loads one");
-assert.equal(existsSync(path.join(relocateDest, oldReferenceRel)), true, "an uncategorized companion with no successor is outside a category-filtered sync, as before");
-assert.equal(readFileSync(path.join(relocateDest, userSkillRel), "utf8").includes("name: my-own-skill"), true, "a skill the user placed is left alone");
-const relocatedManifest = JSON.parse(readFileSync(path.join(relocateDest, ".agent-surface", "droid-manifest.json"), "utf8"));
-assert.equal(relocatedManifest.managed.some((item) => item.output === oldSkillRel), false, "the manifest no longer claims the relocated copy");
-rmSync(relocateDest, { recursive: true, force: true });
-
 /*
 SUBSTITUTE_JUSTIFICATION
 - substitute: a disposable Qwen user root with previously owned categorized MCP ids
@@ -1124,14 +1086,6 @@ writeFileSync(
     "  \"instructions\": [",
     "    \"./existing-rule.md\",",
     "    \".kilo/rules/core.md\",",
-    "    \".kilo/rules/agent-surface.md\",",
-    "    \".kilo/rules/00-core.md\",",
-    "    \".kilo/rules/10-python.md\",",
-    "    \".kilo/rules/10-lang-python.md\",",
-    "    \".kilo/rules/14-shell.md\",",
-    "    \".kilo/rules/14-lang-shell.md\",",
-    "    \".kilo/rules/00-precedence-and-safety.md\",",
-    "    \".kilo/rules/06-test-policy.md\",",
     "  ],",
     "  \"marker\": \",]\",",
     "  \"share\": \"manual\",",
@@ -1149,19 +1103,11 @@ assert.match(mergedKiloConfig, /"\.\/existing-rule\.md"/);
 assert.doesNotMatch(mergedKiloConfig, /"skills"/);
 assert.deepEqual(parseJsonc(mergedKiloConfig).permission, { shell: "ask" }, "the operator's permission policy stays");
 assert.match(mergedKiloConfig, /"share": "disabled"/);
-assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/agent-surface\.md"/);
-assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/00-core\.md"/);
-assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/10-python\.md"/);
-assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/10-lang-python\.md"/);
-assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/00-precedence-and-safety\.md"/, "a replaced rule's entry goes");
-assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/06-test-policy\.md"/);
 assert.match(mergedKiloConfig, /"\.kilo\/rules\/agent-surface-core\.md"/);
 assert.match(mergedKiloConfig, /"\.kilo\/rules\/agent-surface-tool\.md"/);
 assert.match(mergedKiloConfig, /"\.kilo\/rules\/agent-surface-code\.md"/, "a general install registers every rule");
 assert.match(mergedKiloConfig, /"\.kilo\/rules\/core\.md"/, "the operator's entry stays");
 assert.equal(readFileSync(path.join(existingKiloDest, ".kilo", "rules", "core.md"), "utf8"), "the operator's core rule\n");
-assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/14-shell\.md"/);
-assert.doesNotMatch(mergedKiloConfig, /"\.kilo\/rules\/14-lang-shell\.md"/);
 rmSync(existingKiloDest, { recursive: true, force: true });
 
 const inlineKiloDest = ownTmp("kilo-inline");
@@ -1182,39 +1128,23 @@ assert.equal(inlineKiloConfig.share, "disabled");
 assert.deepEqual(inlineKiloConfig.mcp.synapse.command, [path.join(os.homedir(), ".local", "bin", "synapse-bridge")]);
 rmSync(inlineKiloDest, { recursive: true, force: true });
 
-// Kilo resolves a relative user-config instruction against the project directory, so the
-// `./rules/<rule>.md` entries earlier user installs wrote never loaded ~/.config/kilo/rules
-// (Kilo CLI 7.8.8). A user install swaps them for home paths and keeps the operator's own entries, a home-path one included.
-// It also drops the home-path entries earlier installs wrote for the rules the Markdown rules replaced,
-// and keeps a `./rules/<name>.md` entry that shares a current rule's name: no install wrote that form for it.
-const kiloUserMigrationRoot = ownTmp("kilo-user-migration");
-rmSync(kiloUserMigrationRoot, { recursive: true, force: true });
-mkdirSync(path.join(kiloUserMigrationRoot, ".config", "kilo"), { recursive: true });
-writeFileSync(path.join(kiloUserMigrationRoot, ".config", "kilo", "kilo.jsonc"), `${JSON.stringify({
-  instructions: [
-    "./my-rule.md",
-    "~/.config/kilo/rules/10-python.md",
-    "~/.config/kilo/rules/00-precedence-and-safety.md",
-    "./rules/core.md",
-    "./rules/00-precedence-and-safety.md",
-    "./rules/01-response-style.md",
-    "./rules/14-lang-shell.md",
-  ],
-}, null, 2)}\n`);
-const kiloUserMigrationConfig = () => JSON.parse(readFileSync(path.join(kiloUserMigrationRoot, ".config", "kilo", "kilo.jsonc"), "utf8")).instructions;
-const kiloUserMigration = run(["install", "--target", "kilo", "--scope", "user", "--category", "rules", "--dest", kiloUserMigrationRoot]);
-assert.match(kiloUserMigration, /kilo\.jsonc instructions -= .*\.\/rules\/00-precedence-and-safety\.md/);
-const kiloUserRules = [
-  "./my-rule.md",
-  "~/.config/kilo/rules/10-python.md",
-  "./rules/core.md",
-  ...kiloRuleNames.map((name) => `~/.config/kilo/rules/agent-surface-${name}.md`),
-];
-assert.deepEqual(kiloUserMigrationConfig(), kiloUserRules);
+// Kilo resolves a relative user-config instruction against the project directory (Kilo CLI 7.8.8), so a
+// user install adds its rules by home path, after the operator's own entries, which stay in any form.
+const kiloUserRoot = ownTmp("kilo-user-rules");
+rmSync(kiloUserRoot, { recursive: true, force: true });
+mkdirSync(path.join(kiloUserRoot, ".config", "kilo"), { recursive: true });
+const kiloUserOwnRules = ["./my-rule.md", "~/.config/kilo/rules/10-python.md", "./rules/core.md"];
+writeFileSync(path.join(kiloUserRoot, ".config", "kilo", "kilo.jsonc"), `${JSON.stringify({ instructions: kiloUserOwnRules }, null, 2)}\n`);
 // A development install registers the same rules, by the same home paths.
-run(["install", "--target", "kilo", "--scope", "user", "--category", "development", "--dest", kiloUserMigrationRoot]);
-assert.deepEqual(kiloUserMigrationConfig(), kiloUserRules);
-rmSync(kiloUserMigrationRoot, { recursive: true, force: true });
+for (const category of ["rules", "development"]) {
+  run(["install", "--target", "kilo", "--scope", "user", "--category", category, "--dest", kiloUserRoot]);
+  assert.deepEqual(
+    JSON.parse(readFileSync(path.join(kiloUserRoot, ".config", "kilo", "kilo.jsonc"), "utf8")).instructions,
+    [...kiloUserOwnRules, ...kiloRuleNames.map((name) => `~/.config/kilo/rules/agent-surface-${name}.md`)],
+    category,
+  );
+}
+rmSync(kiloUserRoot, { recursive: true, force: true });
 
 // Regression: MCP commands must be ABSOLUTE at install time. Hosts posix_spawn the stdio
 // command directly (no shell), so a literal "~" is never expanded → ENOENT on launch.
@@ -1281,71 +1211,6 @@ assert.deepEqual(ownedCursorManifest.config_entries, [
 ]);
 rmSync(ownedCursorMcpDest, { recursive: true, force: true });
 
-/*
-SUBSTITUTE_JUSTIFICATION
-- substitute: a disposable Antigravity profile containing the former direct-import manifest route
-- replaces: a real pre-migration plugin profile plus the runtime-owned import recreated by `agy plugin install`
-- necessity: exercising one-time cleanup against the real plugin root would temporarily disconnect its MCP servers
-- real-option: the production installer and config merger are used; only the disposable profile state is controlled
-- proof-limit: proves ownership handoff and repeat-install behavior, not native plugin activation
-- real-proof: `agy plugin validate`, `agy plugin install`, and `agy plugin list` against the real staged plugin
-*/
-{
-  const dest = mkdtempSync(ownTmp("antigravity-route-handoff-"));
-  const oldRoute = path.join("config", "plugins", "agent-surface", "mcp_config.json");
-  const currentRoute = path.join("antigravity-cli", "plugins", "agent-surface", "mcp_config.json");
-  const oldConfigPath = path.join(dest, oldRoute);
-  try {
-    mkdirSync(path.dirname(oldConfigPath), { recursive: true });
-    mkdirSync(path.join(dest, ".agent-surface"), { recursive: true });
-    writeFileSync(oldConfigPath, `${JSON.stringify({
-      mcpServers: {
-        existing: { command: "keep", args: [] },
-        grimoire: { command: "old-grimoire", args: [] },
-        synapse: { command: "old-synapse", args: [] },
-      },
-    }, null, 2)}\n`);
-    writeFileSync(
-      path.join(dest, ".agent-surface", "antigravity-cli-manifest.json"),
-      `${JSON.stringify({
-        target: "antigravity-cli",
-        scope: "user",
-        managed: [],
-        config_entries: [{ path: oldRoute, format: "mcpServers", ids: ["grimoire", "synapse"] }],
-      }, null, 2)}\n`,
-    );
-
-    run(["install", "--target", "antigravity-cli", "--scope", "user", "--dest", dest]);
-    const cleanedImport = JSON.parse(readFileSync(oldConfigPath, "utf8"));
-    assert.deepEqual(Object.keys(cleanedImport.mcpServers), ["existing"]);
-    const staged = JSON.parse(readFileSync(path.join(dest, currentRoute), "utf8"));
-    assert.deepEqual(Object.keys(staged.mcpServers).sort(), ["grimoire", "synapse"]);
-    const currentManifest = JSON.parse(readFileSync(
-      path.join(dest, ".agent-surface", "antigravity-cli-manifest.json"),
-      "utf8",
-    ));
-    assert.deepEqual(currentManifest.config_entries, [
-      { path: currentRoute, format: "mcpServers", ids: ["grimoire", "synapse"] },
-    ]);
-
-    writeFileSync(oldConfigPath, `${JSON.stringify({
-      mcpServers: {
-        existing: { command: "keep", args: [] },
-        grimoire: { command: "runtime-import", args: [] },
-        synapse: { command: "runtime-import", args: [] },
-      },
-    }, null, 2)}\n`);
-    run(["install", "--target", "antigravity-cli", "--scope", "user", "--dest", dest]);
-    assert.deepEqual(Object.keys(JSON.parse(readFileSync(oldConfigPath, "utf8")).mcpServers).sort(), [
-      "existing",
-      "grimoire",
-      "synapse",
-    ]);
-  } finally {
-    rmSync(dest, { recursive: true, force: true });
-  }
-}
-
 // Antigravity runs its own imported copy of the plugin, not the staged files, so an install that
 // changes them names the import command, and one that changes nothing stays quiet.
 {
@@ -1355,6 +1220,7 @@ SUBSTITUTE_JUSTIFICATION
     const install = () => run(["install", "--target", "antigravity-cli", "--scope", "user", "--dest", dest]);
     const first = install();
     assert.ok(existsSync(path.join(plugin, "plugin.json")), "the note names the staged plugin");
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(path.join(plugin, "mcp_config.json"), "utf8")).mcpServers).sort(), ["grimoire", "synapse"]);
     assert.ok(
       first.split("\n").some((line) => line.startsWith("NOTE: ") && line.endsWith(`agy plugin install "${plugin}"`)),
       `an install that writes the plugin prints its import step:\n${first.slice(-600)}`,
@@ -1365,76 +1231,13 @@ SUBSTITUTE_JUSTIFICATION
   }
 }
 
-/*
-SUBSTITUTE_JUSTIFICATION
-- substitute: seeded obsolete .cline/mcp.json and cline-manifest.json inputs for user- and project-scope migration cases
-- replaces: a historical Cline profile containing both agent-surface-owned entries and an unrelated user-owned MCP server
-- necessity: the current installer cannot create the retired route, and modifying an actual user profile to recreate stale ownership would risk destructive config changes
-- real-option: a disposable install from the current tree was considered, but it cannot produce the historical route; a live profile is unsafe and nondeterministic migration input
-- proof-limit: this diagnoses production migration logic on a real disposable filesystem but does not prove Cline task execution or either MCP server's health
-- real-proof: BLOCKED: requires an actual pre-migration profile; unblock by snapshotting one and authorizing migration of the isolated copy
-*/
-for (const scope of ["user", "project"]) {
-  const obsoleteClineMcpDest = ownTmp(`cline-obsolete-mcp-route-${scope}`);
-  rmSync(obsoleteClineMcpDest, { recursive: true, force: true });
-  mkdirSync(path.join(obsoleteClineMcpDest, ".cline"), { recursive: true });
-  mkdirSync(path.join(obsoleteClineMcpDest, ".agent-surface"), { recursive: true });
-  installClineExtension(obsoleteClineMcpDest);
-  writeFileSync(
-    path.join(obsoleteClineMcpDest, ".cline", "mcp.json"),
-    `${JSON.stringify({
-      mcpServers: {
-        existing: { command: "local-existing", args: ["--keep"] },
-        grimoire: { command: "old-grimoire", args: [] },
-        synapse: { command: "old-synapse", args: [] },
-      },
-    }, null, 2)}\n`,
-  );
-  writeFileSync(
-    path.join(obsoleteClineMcpDest, ".agent-surface", "cline-manifest.json"),
-    `${JSON.stringify({
-      target: "cline",
-      scope,
-      managed: [],
-      config_entries: [{ path: ".cline/mcp.json", format: "mcpServers", ids: ["grimoire", "synapse"] }],
-    }, null, 2)}\n`,
-  );
-  const installArgs = ["install", "--target", "cline", "--scope", scope, "--dest", obsoleteClineMcpDest];
-  const obsoleteClinePlan = run([...installArgs, "--dry-run"]);
-  assert.match(obsoleteClinePlan, /\.cline\/mcp\.json MCP -= grimoire, synapse/);
-  if (scope === "user") {
-    assert.match(obsoleteClinePlan, /\.cline\/data\/settings\/cline_mcp_settings\.json MCP \+= grimoire, synapse/);
-  } else {
-    assert.doesNotMatch(obsoleteClinePlan, /cline_mcp_settings\.json MCP \+=/);
-  }
-  run(installArgs);
-  const obsoleteClineMcp = JSON.parse(readFileSync(path.join(obsoleteClineMcpDest, ".cline", "mcp.json"), "utf8"));
-  assert.equal(obsoleteClineMcp.mcpServers.existing.command, "local-existing");
-  assert.equal(Object.hasOwn(obsoleteClineMcp.mcpServers, "grimoire"), false);
-  assert.equal(Object.hasOwn(obsoleteClineMcp.mcpServers, "synapse"), false);
-  const migratedClineManifest = JSON.parse(readFileSync(path.join(obsoleteClineMcpDest, ".agent-surface", "cline-manifest.json"), "utf8"));
-  if (scope === "user") {
-    const currentClineMcp = JSON.parse(readFileSync(path.join(obsoleteClineMcpDest, ".cline", "data", "settings", "cline_mcp_settings.json"), "utf8"));
-    assert.equal(currentClineMcp.mcpServers.grimoire.command, path.join(os.homedir(), ".local", "bin", "grimoire-server"));
-    assert.equal(currentClineMcp.mcpServers.synapse.command, path.join(os.homedir(), ".local", "bin", "synapse-bridge"));
-    assert.deepEqual(
-      migratedClineManifest.config_entries,
-      clineUserMcpRoutes.map((route) => ({ path: route, format: "mcpServers", ids: ["grimoire", "synapse"] })),
-    );
-  } else {
-    assert.equal(existsSync(path.join(obsoleteClineMcpDest, ".cline", "data", "settings", "cline_mcp_settings.json")), false);
-    assert.deepEqual(migratedClineManifest.config_entries, []);
-  }
-  rmSync(obsoleteClineMcpDest, { recursive: true, force: true });
-}
-
 // A per-editor Cline MCP file is read only by that editor's Cline, so its route is live only where the
 // editor's extensions folder holds Cline; extension storage is not a signal. A skipped route is listed
 // with its reason, and a full install prunes what agent-surface merged into a route whose editor has no Cline.
 // SUBSTITUTE_JUSTIFICATION
 // - substitute: empty Cline extension folders, Cline storage without an extension, and a stray
-//   per-editor settings file with the historical manifest entry that claimed it
-// - replaces: editors with and without Cline, and the pre-guard install that created the stray file
+//   per-editor settings file with the manifest entry that claims it
+// - replaces: editors with and without Cline, and one whose Cline was removed after an install wired it
 // - necessity: installing editors and Cline in a test would launch editor clients and download the
 //   extension
 // - real-option: the real CLI plans and applies against disposable roots
@@ -1465,6 +1268,23 @@ for (const scope of ["user", "project"]) {
     assert.match(presentPlan, added("Devin"));
     assert.doesNotMatch(presentPlan, added("Cursor"), "extension storage outlives an uninstall, so it is not a signal");
 
+    // A user install writes both servers to every live route and records them; a project has no Cline route.
+    const configEntries = (dest) => JSON.parse(readFileSync(path.join(dest, ".agent-surface", "cline-manifest.json"), "utf8")).config_entries;
+    for (const [scope, live] of [["user", clineUserMcpRoutes], ["project", []]]) {
+      const dest = path.join(guardRoot, `routes-${scope}`);
+      const install = () => run(["install", "--target", "cline", "--scope", scope, "--dest", dest]);
+      installClineExtension(dest);
+      install();
+      assert.deepEqual(configEntries(dest), live.map((route) => ({ path: route, format: "mcpServers", ids: ["grimoire", "synapse"] })));
+      assert.deepEqual(clineUserMcpRoutes.filter((route) => existsSync(path.join(dest, route))), live, scope);
+      for (const route of live) {
+        const { grimoire, synapse } = JSON.parse(readFileSync(path.join(dest, route), "utf8")).mcpServers;
+        assert.equal(grimoire.command, path.join(os.homedir(), ".local", "bin", "grimoire-server"), route);
+        assert.equal(synapse.command, path.join(os.homedir(), ".local", "bin", "synapse-bridge"), route);
+      }
+      assert.match(install(), /^counts: write 0, .*, remove 0, .*, config merges 0, blocked 0$/m, `a second ${scope} install changes nothing`);
+    }
+
     const strayDest = path.join(guardRoot, "stray");
     const stray = path.join(strayDest, perEditor("Cursor"));
     mkdirSync(path.dirname(stray), { recursive: true });
@@ -1480,53 +1300,7 @@ for (const scope of ["user", "project"]) {
     run(["install", "--target", "cline", "--scope", "user", "--dest", strayDest]);
     assert.deepEqual(JSON.parse(readFileSync(stray, "utf8")).mcpServers, { existing: { command: "keep" } }, "only the owned servers leave the stray file");
     assert.equal(existsSync(path.join(strayDest, clineIdeUserDataRoot("Devin"))), false, "without Cline in Devin, an install creates no Devin user data");
-    const strayManifest = JSON.parse(readFileSync(path.join(strayDest, ".agent-surface", "cline-manifest.json"), "utf8"));
-    assert.ok(!strayManifest.config_entries.some((entry) => entry.path === perEditor("Cursor")), "the pruned route is no longer claimed");
-
-    // Retired Windsurf Cline MCP routes recorded in an existing user manifest prune on upgrade instead
-    // of blocking, and stay untouched under --no-mcps.
-    const windsurfDest = path.join(guardRoot, "windsurf-retired");
-    const windsurfRel = clineWindsurfExtensionMcpPath({ scope: "user", relocateExternalRoutes: true });
-    const windsurfFile = path.join(windsurfDest, windsurfRel);
-    const windsurfSeedConfig = `${JSON.stringify({
-      mcpServers: {
-        existing: { command: "local-existing", args: ["--keep"] },
-        grimoire: { command: "old-grimoire", args: [] },
-        synapse: { command: "old-synapse", args: [] },
-      },
-    }, null, 2)}\n`;
-    const windsurfSeedEntries = [{ path: windsurfRel, format: "mcpServers", ids: ["grimoire", "synapse"] }];
-    mkdirSync(path.dirname(windsurfFile), { recursive: true });
-    mkdirSync(path.join(windsurfDest, ".agent-surface"), { recursive: true });
-    writeFileSync(windsurfFile, windsurfSeedConfig);
-    writeFileSync(path.join(windsurfDest, ".agent-surface", "cline-manifest.json"), `${JSON.stringify({
-      target: "cline",
-      scope: "user",
-      managed: [],
-      config_entries: windsurfSeedEntries,
-    }, null, 2)}\n`);
-    run(["install", "--target", "cline", "--scope", "user", "--dest", windsurfDest, "--no-mcps"]);
-    assert.equal(readFileSync(windsurfFile, "utf8"), windsurfSeedConfig, "--no-mcps keeps Windsurf MCP config intact");
-    assert.deepEqual(
-      JSON.parse(readFileSync(path.join(windsurfDest, ".agent-surface", "cline-manifest.json"), "utf8")).config_entries,
-      windsurfSeedEntries,
-      "--no-mcps keeps Windsurf config_entries intact",
-    );
-    const windsurfPlan = plan(windsurfDest, []);
-    assert.match(windsurfPlan, new RegExp(`${escaped(windsurfRel)} MCP -= grimoire, synapse`));
-    assert.match(windsurfPlan, /^counts: .*blocked 0$/m);
-    run(["install", "--target", "cline", "--scope", "user", "--dest", windsurfDest]);
-    assert.deepEqual(
-      JSON.parse(readFileSync(windsurfFile, "utf8")).mcpServers,
-      { existing: { command: "local-existing", args: ["--keep"] } },
-      "Windsurf cleanup removes only owned servers",
-    );
-    assert.equal(existsSync(path.join(windsurfDest, ".cline", "data", "settings", "cline_mcp_settings.json")), true);
-    const windsurfManifest = JSON.parse(readFileSync(path.join(windsurfDest, ".agent-surface", "cline-manifest.json"), "utf8"));
-    assert.ok(
-      !windsurfManifest.config_entries.some((entry) => entry.path === windsurfRel),
-      "retired Windsurf route is released from cline-manifest.json",
-    );
+    assert.ok(!configEntries(strayDest).some((entry) => entry.path === perEditor("Cursor")), "the pruned route is no longer claimed");
   } finally {
     rmSync(guardRoot, { recursive: true, force: true });
   }
@@ -2916,68 +2690,6 @@ try {
   checkHooks(".codex/hooks.json", (d) => d.hooks, "user-codex-hook");
   checkHooks(".factory/hooks.json", (d) => d, "user-droid-hook");
   rmSync(proj, { recursive: true, force: true });
-
-  // Pre-`hook_entries` manifest upgrade + device migration across all three hook hosts:
-  // simulate a pre-`hook_entries` manifest installed in `home1`, then migrate to `home2` and
-  // repeat; the retired `home1` hook must be replaced in place while user hooks (and
-  // user-wrapped launcher commands) stay untouched.
-  const legacyProj = ownTmp("f004-legacy-manifest-migration");
-  const legacyHome1 = path.join(legacyProj, "home1");
-  const legacyHome2 = path.join(legacyProj, "home2");
-  rmSync(legacyProj, { recursive: true, force: true });
-  writeFirstPartyLaunchers(legacyHome1);
-  writeFirstPartyLaunchers(legacyHome2);
-  const runLegacyHome = (home, extra = []) => status(
-    ["install", "--target", "claude-code,codex,droid", "--dest", legacyProj, ...extra],
-    { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config") } },
-  );
-  mkdirSync(path.join(legacyProj, ".claude"), { recursive: true });
-  mkdirSync(path.join(legacyProj, ".codex"), { recursive: true });
-  mkdirSync(path.join(legacyProj, ".factory"), { recursive: true });
-  const wrappedUserHook = `nice ${synapseHookLauncher(legacyHome1)}`;
-  writeFileSync(path.join(legacyProj, ".claude", "settings.json"), JSON.stringify({
-    hooks: { PostToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "user-claude-hook" }, { type: "command", command: wrappedUserHook }] }] },
-  }, null, 2));
-  writeFileSync(path.join(legacyProj, ".codex", "hooks.json"), JSON.stringify({
-    hooks: { PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "user-codex-hook" }] }] },
-  }, null, 2));
-  writeFileSync(path.join(legacyProj, ".factory", "hooks.json"), JSON.stringify({
-    PostToolUse: [{ matcher: "Write", hooks: [{ type: "command", command: "user-droid-hook" }] }],
-  }, null, 2));
-
-  assert.equal(runLegacyHome(legacyHome1).status, 0);
-  for (const target of ["claude-code", "codex", "droid"]) {
-    const manifestFile = path.join(legacyProj, ".agent-surface", `${target}-manifest.json`);
-    const data = JSON.parse(readFileSync(manifestFile, "utf8"));
-    delete data.hook_entries;
-    writeFileSync(manifestFile, `${JSON.stringify(data, null, 2)}\n`);
-  }
-  rmSync(legacyHome1, { recursive: true, force: true });
-
-  const upgraded = runLegacyHome(legacyHome2);
-  assert.equal(upgraded.status, 0, upgraded.stdout + upgraded.stderr);
-  const repeated = runLegacyHome(legacyHome2);
-  assert.equal(repeated.status, 0, repeated.stdout + repeated.stderr);
-
-  const legacyHome2Cmd = synapseHookCommand(legacyHome2);
-  const legacyHome1Launcher = synapseHookLauncher(legacyHome1);
-  const checkLegacyHooks = (file, readList, userCmds) => {
-    const groups = readList(JSON.parse(readFileSync(path.join(legacyProj, file), "utf8")));
-    const cmds = groups.flatMap((g) => (g.hooks ?? []).map((h) => h.command));
-    for (const userCmd of userCmds) assert.ok(cmds.includes(userCmd), `${file} preserves user hook ${userCmd}`);
-    assert.equal(cmds.filter((c) => c === legacyHome2Cmd).length, 1, `${file} has exactly one home2 Synapse hook: ${JSON.stringify(cmds)}`);
-    const unmanagedCmds = cmds.filter((c) => !userCmds.includes(c));
-    assert.equal(unmanagedCmds.some((c) => c.includes(legacyHome1Launcher)), false, `${file} removed retired home1 Synapse hook: ${JSON.stringify(cmds)}`);
-  };
-  checkLegacyHooks(".claude/settings.json", (d) => d.hooks.PostToolUse, ["user-claude-hook", wrappedUserHook]);
-  checkLegacyHooks(".codex/hooks.json", (d) => d.hooks.PostToolUse, ["user-codex-hook"]);
-  checkLegacyHooks(".factory/hooks.json", (d) => d.PostToolUse, ["user-droid-hook"]);
-  for (const target of ["claude-code", "codex", "droid"]) {
-    const manifestData = JSON.parse(readFileSync(path.join(legacyProj, ".agent-surface", `${target}-manifest.json`), "utf8"));
-    assert.ok(Array.isArray(manifestData.hook_entries) && manifestData.hook_entries.length === 1, `${target} records hook_entries after migration`);
-  }
-  rmSync(legacyProj, { recursive: true, force: true });
-
 }
 
 // --no-mcps ignores unrelated .env directories and skips empty MCP-only configs even if malformed.
@@ -3103,6 +2815,17 @@ try {
   const d1UserOnlyRes = status(["install", "--target", "cline", "--scope", "project", "--dest", d1UserOnlyRoot, "--dry-run"]);
   assert.notEqual(d1UserOnlyRes.status, 0, "F020: project-scope install must refuse Cline user-only obsolete MCP route");
   assert.match(d1UserOnlyRes.stdout + d1UserOnlyRes.stderr, /obsolete MCP config route is not declared for cleanup/);
+
+  // --no-mcps leaves such a route and its claim alone. Deleting the file ends the claim.
+  const d1UserOnlyFile = path.join(d1UserOnlyRoot, clineUserOnlyRel);
+  const d1UserOnlyConfig = readFileSync(d1UserOnlyFile, "utf8");
+  const d1UserOnlyClaims = () => JSON.parse(readFileSync(path.join(d1UserOnlyRoot, ".agent-surface", "cline-manifest.json"), "utf8")).config_entries;
+  run(["install", "--target", "cline", "--scope", "project", "--dest", d1UserOnlyRoot, "--no-mcps"]);
+  assert.equal(readFileSync(d1UserOnlyFile, "utf8"), d1UserOnlyConfig);
+  assert.deepEqual(d1UserOnlyClaims(), [{ path: clineUserOnlyRel, format: "mcpServers", ids: ["synapse"] }]);
+  rmSync(d1UserOnlyFile);
+  run(["install", "--target", "cline", "--scope", "project", "--dest", d1UserOnlyRoot]);
+  assert.deepEqual(d1UserOnlyClaims(), []);
 
   // F015 + F020: Windows-separator manifests keep co-owned files on shared-owner release and reinstall cleanly.
   const d2Shared = ownTmp("d2-cross-os-shared");

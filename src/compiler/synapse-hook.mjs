@@ -176,67 +176,18 @@ function mergedSynapseEnv(merge) {
   return isObject(env) ? env : {};
 }
 
-function legacySynapseBridgePath(entry) {
-  if (!isObject(entry)) return null;
-  const pathApi = process.platform === "win32" ? path.win32 : path;
-  const isBridge = (value) => {
-    if (typeof value !== "string" || value.length === 0) return false;
-    const base = pathApi.basename(value).toLowerCase();
-    return base === "synapse-bridge" || base === "synapse-bridge.cmd";
-  };
-  if (isBridge(entry.command)) return entry.command;
-  if (Array.isArray(entry.args)) {
-    const sep = entry.args.indexOf("--");
-    if (sep !== -1 && isBridge(entry.args[sep + 1])) return entry.args[sep + 1];
-  }
-  return null;
-}
-
-// Pre-`hook_entries` manifests recorded Synapse MCP ownership in `config_entries` without saving the
-// hook launcher path. Recover that retired launcher from the matching pre-merge config's `synapse`
-// server command (direct or wrapped after `--`) so migrating a project between HOME directories
-// still replaces the previous Synapse hook in place while leaving user hooks untouched.
-function legacySynapseHookLaunchers(configMerges, previousConfigEntries) {
-  if (!Array.isArray(previousConfigEntries) || previousConfigEntries.length === 0) return [];
-  const pathApi = process.platform === "win32" ? path.win32 : path;
-  const ownedRoutes = new Set(
-    previousConfigEntries
-      .filter((entry) => Array.isArray(entry?.ids) && entry.ids.includes("synapse") && typeof entry?.path === "string" && typeof entry?.format === "string")
-      .map((entry) => `${entry.path}\0${entry.format}`),
-  );
-  if (ownedRoutes.size === 0) return [];
-  const launchers = [];
-  for (const merge of configMerges) {
-    if (typeof merge?.previousContent !== "string") continue;
-    if (!ownedRoutes.has(`${merge.relativeOutput}\0${merge.format}`)) continue;
-    let parsed;
-    try {
-      parsed = merge.format === "codex-toml" ? TOML.parse(merge.previousContent) : parseJsonc(merge.previousContent, merge.relativeOutput);
-    } catch {
-      continue;
-    }
-    const serverEntry = parsed?.[merge.format === "codex-toml" ? "mcp_servers" : "mcpServers"]?.synapse;
-    const bridgePath = legacySynapseBridgePath(serverEntry);
-    if (bridgePath && pathApi.isAbsolute(bridgePath)) {
-      launchers.push(pathApi.join(pathApi.dirname(bridgePath), shimFileName("synapse-hook")));
-    }
-  }
-  return launchers;
-}
-
 /**
  * The hook edits one target's install plan makes, one for each file that gains, keeps or loses an entry,
  * or null when the plan leaves Synapse alone: the entries follow the synapse MCP server, added where a
  * config merge wires it and removed where one prunes it.
  */
-export async function planSynapseHook({ target, installRoot, configMerges, home = os.homedir(), previousLaunchers = [], previousConfigEntries = [] }) {
+export async function planSynapseHook({ target, installRoot, configMerges, home = os.homedir(), previousLaunchers = [] }) {
   const wiring = configMerges.find((merge) => (merge.entries ?? merge.mcpEntries ?? []).some(([id]) => id === "synapse"));
   const prunes = configMerges.some((merge) => (merge.removeMcpServers ?? []).includes("synapse"));
   if (!wiring && !prunes) return null;
   const hookFiles = await synapseHookFiles(target, installRoot);
   if (hookFiles.length === 0) return null;
   const hook = { launcher: synapseHookLauncher(home), command: synapseHookCommand(home, wiring ? mergedSynapseEnv(wiring) : {}) };
-  const priorLaunchers = [...previousLaunchers, ...legacySynapseHookLaunchers(configMerges, previousConfigEntries)];
   const files = [];
   for (const { relativeOutput, hooksPath, text } of hookFiles) {
     const output = path.join(installRoot, relativeOutput);
@@ -252,7 +203,7 @@ export async function planSynapseHook({ target, installRoot, configMerges, home 
       current: current ?? "{}",
       content: current ?? "{}",
       hooks: current === null ? undefined : hooksIn(current),
-      usersHooks: current === null ? undefined : hooksIn(mergeSynapseHook(current, hooksPath, hook, false, relativeOutput, priorLaunchers)),
+      usersHooks: current === null ? undefined : hooksIn(mergeSynapseHook(current, hooksPath, hook, false, relativeOutput, previousLaunchers)),
       added: [],
       removed: [],
     });
@@ -260,7 +211,7 @@ export async function planSynapseHook({ target, installRoot, configMerges, home 
   for (const event of SYNAPSE_HOOK_EVENTS) {
     const chosen = wiring ? fileForEntry(files, event) : undefined;
     for (const file of files) {
-      const content = mergeEvent(file.content, [...file.hooksPath, event], hook, file === chosen, file.relativeOutput, priorLaunchers);
+      const content = mergeEvent(file.content, [...file.hooksPath, event], hook, file === chosen, file.relativeOutput, previousLaunchers);
       if (file === chosen) file.added.push(event);
       else if (content !== file.content) file.removed.push(event);
       file.content = content;
