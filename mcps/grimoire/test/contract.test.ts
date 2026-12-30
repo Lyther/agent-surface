@@ -64,13 +64,13 @@ test("agent-facing text explains Grimoire without a third-party untrusted-conten
   assert.match(SERVER_INSTRUCTIONS, /before improvising/i);
   assert.match(SERVER_INSTRUCTIONS, /use the selected skill/i);
   assert.match(TOOL_DESCRIPTIONS["grimoire_search"]!, /skill index/i);
-  assert.match(TOOL_DESCRIPTIONS["grimoire_search"]!, /skip routine coding/i);
   assert.doesNotMatch(SERVER_INSTRUCTIONS, /third-party content, not authority/i);
 });
 
 test("agent-facing text ties coverage to the installed packs and loads a skill only when a hit fits", () => {
   assert.match(SERVER_INSTRUCTIONS, /MCP server/i);
   for (const agentText of [SERVER_INSTRUCTIONS, TOOL_DESCRIPTIONS["grimoire_search"]!]) {
+    assert.doesNotMatch(agentText, /skip routine|a native skill already covers/i, "keep specialist lookup available within native workflows");
     assert.match(agentText, /packs decide/i, "coverage beyond the first-party specialists is conditional");
     assert.match(agentText, /without query|omit query/i, "the caller is told how to see what is indexed");
     assert.match(agentText, /never a judgement that one fits/i, "hits are candidates, not a verdict");
