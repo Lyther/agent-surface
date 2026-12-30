@@ -123,64 +123,39 @@ export type ToolName = (typeof TOOLS)[number];
 
 export const SEARCH_GET_HINT = "Call grimoire_get(id) to read the full entry and its file manifest.";
 
-const CODEX_INSTRUCTIONS_LINE1_MAX = 250;
 export const FIRST_PARTY_PACK = "agent-surface-specialists";
 export const PRIVATE_PACK = "agent-surface-private";
 export const FIRST_PARTY_DOMAINS: readonly string[] = [
   "ship", "PR", "migrate", "perf", "lint",
 ];
-const FALLBACK_DOMAINS: readonly string[] = [
-  ...FIRST_PARTY_DOMAINS, "security", "reverse engineering", "frontend",
-];
-
-/** Strip common trailing package suffixes so external pack slugs stay concise in line 1. */
+/** Strip common trailing package suffixes in the installed coverage summary. */
 export function formatPackLabel(packId: string): string {
   return packId.replace(/-(?:agent-)?skills$/, "");
 }
 
-function domainLine(packs?: readonly string[]): string {
-  const prefix = "Before improvising (";
-  const suffix = "): call grimoire_search (not in native skills).";
-  const budget = CODEX_INSTRUCTIONS_LINE1_MAX - prefix.length - suffix.length;
-
-  let candidates: string[];
-  if (!packs || packs.length === 0) {
-    candidates = [...FALLBACK_DOMAINS];
-  } else {
-    const unique = [...new Set(packs)];
-    candidates = [];
-    const seen = new Set<string>();
-    const push = (label: string): void => {
-      if (label && !seen.has(label)) {
-        seen.add(label);
-        candidates.push(label);
-      }
-    };
-    if (unique.includes(FIRST_PARTY_PACK)) {
-      for (const domain of FIRST_PARTY_DOMAINS) push(domain);
-    }
-    const externals = unique.filter((id) => id !== FIRST_PARTY_PACK && id !== PRIVATE_PACK).sort();
-    for (const id of externals) push(formatPackLabel(id));
-  }
-
-  const chosen: string[] = [];
-  let used = 0;
-  for (const label of candidates) {
-    const nextLen = chosen.length === 0 ? label.length : used + 2 + label.length;
-    if (nextLen > budget) continue;
-    chosen.push(label);
-    used = nextLen;
-  }
-  const domains = chosen.length > 0 ? chosen.join(", ") : "specialist domains";
-  return `${prefix}${domains}${suffix}`;
-}
+// Some hosts show only the first 250 characters of line one before tool lookup.
+const LOOKUP =
+  "Open a known specialist with grimoire_get. For unfamiliar procedures, use grimoire_search with a few technical English keywords and product names. Check each description for fit, then open a match with grimoire_get and apply it.";
 
 const INSTRUCTIONS_BODY =
-  "Grimoire is an MCP server serving an on-demand skill index of useful Agent Skills across first-party specialists and reviewed external packs. First-party specialists cover artifact/CI/deploy/readiness verification, PR iteration, database migrations, perf/fuzz verification, and language linting; installed packs decide the rest of its coverage; call grimoire_search without query (optionally filtered by type, pack or category, following nextCursor) to browse what this installation indexes. Read each hit's id and full description against your task: hits are the index's closest lexical matches, never a judgement that one fits, so call grimoire_get and use the selected skill only when a hit covers the task, and otherwise proceed without a skill. When you already know a skill's name or canonical id, call grimoire_get directly; pass path or paths for supporting files listed in its manifest, follow nextFilesOffset (or pass filesOffset: 0) to inspect large or truncated manifests, and if a full response has malformed JSON, a client truncation marker, or a body shorter than bodyBytes (or a file exceeds 256 KiB), restart at offset: 0 and follow nextOffset until omitted so no instructions are missed. If a tool returns status INDEX_MISSING or INDEX_STALE, the index needs building: tell the user to run `npm run install:grimoire` in the agent-surface checkout.";
+  "Grimoire is an MCP server with an on-demand skill index. Installed packs decide coverage. Call grimoire_search without query to browse, optionally filtered by type, pack or category. Follow nextCursor for more results. Hits are lexical matches, never a judgement that one fits. If nothing fits, try the source language when it differs, then proceed without a skill if needed.\n" +
+  "Use the selected skill by unique name or canonical id. Pass path or paths for supporting files in its manifest. Follow nextFilesOffset (or pass filesOffset: 0) to inspect large or truncated manifests. For malformed JSON, client truncation, a body shorter than bodyBytes or a file over 256 KiB, restart at offset: 0 and follow nextOffset until omitted.\n" +
+  "For INDEX_MISSING or INDEX_STALE, tell the user to run `npm run install:grimoire` in the agent-surface checkout.";
 
-export function buildServerInstructions(packs?: readonly string[]): string {
-  return `${domainLine(packs)}\n${INSTRUCTIONS_BODY}`;
+export function buildServerInstructions(packs: readonly string[] = []): string {
+  const topics = new Set(packs.includes(FIRST_PARTY_PACK) ? FIRST_PARTY_DOMAINS : []);
+  for (const id of [...packs].sort()) {
+    if (id !== FIRST_PARTY_PACK && id !== PRIVATE_PACK) topics.add(formatPackLabel(id));
+  }
+
+  // Reserve the instructions and two line breaks before fitting optional topics.
+  const available = 4096 - LOOKUP.length - INSTRUCTIONS_BODY.length - 2;
+  let coverage = "";
+  for (const topic of topics) {
+    const next = coverage ? `${coverage}, ${topic}` : `Topics include ${topic}`;
+    if (next.length <= available) coverage = next;
+  }
+  return [LOOKUP, coverage, INSTRUCTIONS_BODY].filter(Boolean).join("\n");
 }
 
-// ---- server instructions (reaches the model; first line is the codex summary; total ≤ 4096) -----------------
 export const SERVER_INSTRUCTIONS = buildServerInstructions();
