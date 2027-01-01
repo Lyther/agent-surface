@@ -277,7 +277,7 @@ try {
 
     // A deletion one plan takes over from the other never overrides that plan's own record: a server
     // the keeper records under a category the run does not sync stays, whether it is planned first or
-    // last. Its manifest comes from a release that filed playwright under development.
+    // last. The test edits the keeper's manifest to file playwright under development.
     for (const [keeper, deleter] of [["claude-code", "copilot"], ["copilot", "claude-code"]]) {
       rmSync(dest, { recursive: true, force: true });
       optIn(keeper);
