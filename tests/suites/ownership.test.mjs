@@ -207,9 +207,10 @@ try {
     assert.equal(count(repeat.out, /^ {2}wrote: 0$/gm), 2, "a repeat install writes nothing");
   }
 
-  // Shared config routes: Claude Code and Copilot share a project's .mcp.json. One owner's reset
-  // keeps a server the other still records there, in either order, the last owner's reset deletes it,
-  // and a joint reset by both deletes it in that run. Playwright uses the Node and npx already present for this suite.
+  // Shared config routes: Claude Code and Copilot share a project's .mcp.json, Trae and Trae CN a
+  // .trae/mcp.json. One owner's reset keeps a server the other still records there, in either order,
+  // the last owner's reset deletes it, and a joint reset decides the file once for both. Playwright
+  // uses the Node and npx already present for this suite.
   {
     const dest = path.join(scratch, "shared-config-ids");
     const servers = () => Object.keys(JSON.parse(read(dest, ".mcp.json")).mcpServers);
@@ -239,6 +240,58 @@ try {
     const joint = install(["--target", "claude-code,copilot", "--scope", "project", "--dest", dest]);
     assert.equal(joint.code, 0, joint.out);
     assert.ok(!servers().includes("playwright"), "two participants that both stop recording a server both delete it");
+
+    // When only one of them opted in, the other holds no claim to the server, so a joint reset deletes
+    // it too, whichever of the two owns it: a run plans its targets in name order, so the owner is
+    // planned first in one case and last in the other. A joint run that selects the server keeps it
+    // for both.
+    const sharing = [
+      { owner: "claude-code", other: "copilot", file: ".mcp.json" },
+      { owner: "copilot", other: "claude-code", file: ".mcp.json" },
+      { owner: "trae", other: "trae-cn", file: path.join(".trae", "mcp.json") },
+      { owner: "trae-cn", other: "trae", file: path.join(".trae", "mcp.json") },
+    ];
+    const serversIn = (file) => Object.keys(JSON.parse(read(dest, file)).mcpServers).sort();
+    const recordsIn = (target, file) => manifest(dest, target)?.config_entries.find((entry) => entry.path === file)?.ids ?? [];
+    for (const { owner, other, file } of sharing) {
+      const label = `${owner} opted in`;
+      rmSync(dest, { recursive: true, force: true });
+      optIn(owner);
+      const reset = install(["--target", `${owner},${other}`, "--scope", "project", "--dest", dest]);
+      assert.equal(reset.code, 0, `${label}: ${reset.out}`);
+      assert.deepEqual(serversIn(file), ["grimoire", "synapse"], label);
+      for (const target of [owner, other]) assert.deepEqual(recordsIn(target, file).sort(), ["grimoire", "synapse"], `${label}: ${target}'s record`);
+      rmSync(dest, { recursive: true, force: true });
+      optIn(owner);
+      const both = install(["--target", `${other},${owner}`, "--scope", "project", "--dest", dest, "--category", "mcps", "--service", "playwright"]);
+      assert.equal(both.code, 0, both.out);
+      assert.ok(serversIn(file).includes("playwright"), `${owner}: a joint run that selects the server keeps it`);
+      for (const target of [owner, other]) assert.ok(recordsIn(target, file).includes("playwright"), `${owner}: ${target} records it`);
+    }
+    rmSync(dest, { recursive: true, force: true });
+    optIn("claude-code");
+    const everyTarget = install(["--target", "all", "--scope", "project", "--dest", dest, "--dry-run"]);
+    assert.equal(everyTarget.code, 0, everyTarget.out);
+    assert.doesNotMatch(everyTarget.out, /also planned by/);
+    assert.equal(count(everyTarget.out, /^ {2}\.mcp\.json MCP -= playwright$/gm), 2, "both writers of .mcp.json delete it");
+
+    // A deletion one plan takes over from the other never overrides that plan's own record: a server
+    // the keeper records under a category the run does not sync stays, whether it is planned first or
+    // last. Its manifest comes from a release that filed playwright under development.
+    for (const [keeper, deleter] of [["claude-code", "copilot"], ["copilot", "claude-code"]]) {
+      rmSync(dest, { recursive: true, force: true });
+      optIn(keeper);
+      optIn(deleter);
+      const keeperManifest = path.join(dest, ".agent-surface", `${keeper}-manifest.json`);
+      const saved = JSON.parse(readFileSync(keeperManifest, "utf8"));
+      const entry = saved.config_entries.find((item) => item.path === ".mcp.json");
+      entry.asset_categories = { ...entry.asset_categories, playwright: "development" };
+      writeFileSync(keeperManifest, `${JSON.stringify(saved, null, 2)}\n`);
+      const mcpsOnly = install(["--target", "claude-code,copilot", "--scope", "project", "--dest", dest, "--category", "mcps"]);
+      assert.equal(mcpsOnly.code, 0, `${keeper} keeps: ${mcpsOnly.out}`);
+      assert.ok(servers().includes("playwright"), `the server ${keeper} still records stays`);
+      assert.ok(records(keeper).includes("playwright") && !records(deleter).includes("playwright"), `${keeper} keeps its record, ${deleter} drops its own`);
+    }
   }
 
   // Every path several targets share renders identical bytes for one selection, so a joint plan
