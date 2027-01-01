@@ -2,7 +2,7 @@
 
 ## Actually Useful Tests
 
-Coverage is a floor, not the goal; each test has a concrete defect pattern that can happen in real-world scenarios.
+Coverage is a floor, not the goal; each test has a concrete defect pattern that can happen in real-world scenarios. A test must actually fail when its protected behavior breaks.
 
 Test Tiers:
 

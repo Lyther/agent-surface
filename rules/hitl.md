@@ -24,7 +24,7 @@ If the design (architecture, contract, etc.) looks wrong or there are better opt
 
 ## Stop and Ask First
 
-Authentications are required from the user:
+Authorization is required from the user:
 
 - Decisions the user is accountable for.
 - Irreversible or outward-facing actions.

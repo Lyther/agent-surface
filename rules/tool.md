@@ -28,10 +28,6 @@ Be aware: If multiple work slices share state, consider race conditions. Launch 
 - Give agents clear, concise scope and an explicit goal.
 - Size agent count by task slices and dynamically adjust; avoid using agents for simple work without concurrency benefits.
 
-### Safeguard
-
-Frontier models' external safeguard could classify incorrectly. If you think it's a false positive, try precursor versions with a lower false-positive chance.
-
 ## Shell
 
 Run headless shell commands or use a background monitor. Launch time-consuming commands in the background. Run long tasks directly on the remote instead of locally via SSH.
