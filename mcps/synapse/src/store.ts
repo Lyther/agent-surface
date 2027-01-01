@@ -369,7 +369,8 @@ export class Store implements IStore {
   release(q: { projectDbPath: string; agentId: string; glob: string }): { released: boolean } {
     const db = this.rwDb(q.projectDbPath);
     return writeTx(db, () => {
-      const res = db.prepare("DELETE FROM locks WHERE glob=? AND agent_id=?").run(q.glob, q.agentId);
+      // An expired lease is no longer held, whether or not a later acquire has purged it yet.
+      const res = db.prepare("DELETE FROM locks WHERE glob=? AND agent_id=? AND expires_at > ?").run(q.glob, q.agentId, this.clock.now());
       return { released: Number(res.changes) > 0 };
     });
   }

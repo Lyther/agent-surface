@@ -259,6 +259,20 @@ test("locks: conflict returns holder; release frees; expiry frees", () => {
   } finally { cleanup(); }
 });
 
+test("releasing a lease releases only one that has not expired yet", () => {
+  const { store, P, clock, cleanup } = setup();
+  try {
+    assert.equal(store.acquire({ projectDbPath: P, agentId: "a", glob: "src/live.ts", ttlMs: 1000 }).ok, true);
+    assert.equal(store.acquire({ projectDbPath: P, agentId: "a", glob: "src/lapsed.ts", ttlMs: 500 }).ok, true);
+    clock.advance(500); // the second lease ends now, as lock_list and lock_acquire count it
+    assert.deepEqual(store.release({ projectDbPath: P, agentId: "a", glob: "src/lapsed.ts" }), { released: false });
+    assert.deepEqual(store.release({ projectDbPath: P, agentId: "a", glob: "src/live.ts" }), { released: true });
+    assert.deepEqual(store.listLocks({ projectDbPath: P }), []);
+    assert.equal(store.acquire({ projectDbPath: P, agentId: "b", glob: "src/lapsed.ts", ttlMs: 1000 }).ok, true);
+    assert.equal(store.acquire({ projectDbPath: P, agentId: "b", glob: "src/live.ts", ttlMs: 1000 }).ok, true);
+  } finally { cleanup(); }
+});
+
 test("forget purges a superseded record without corrupting the FTS index", () => {
   const { store, P, cleanup } = setup();
   try {
