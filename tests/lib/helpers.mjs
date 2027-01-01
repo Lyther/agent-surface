@@ -1,8 +1,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { binEntries } from "../../src/compiler/mcp-build.mjs";
 import { shimFileName, writeShims } from "../../src/compiler/mcp-shims.mjs";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -271,16 +272,13 @@ export function writeExecutable(dir, name) {
 
 // The launchers this checkout's own builds would write, so that an install from it builds nothing. They are
 // dated ahead, so that a source edited while a suite runs doesn't start a build in this checkout either. An
-// install builds a server whose build is gone, so the builds must be there.
+// install builds a server whose build is gone, so the builds must be there: every entry point each package
+// declares, which the build links and the installer checks.
 export function writeFirstPartyLaunchers(home) {
   const binDir = path.join(home, ".local", "bin");
-  const script = (id, name) => path.join(root, "mcps", id, "dist", "src", name);
-  const entries = {
-    "synapse-bridge": script("synapse", "server.js"),
-    "synapse-hook": script("synapse", "hook.js"),
-    "grimoire-server": script("grimoire", "server.js"),
-  };
-  const missing = [...Object.values(entries), ...["synapse", "grimoire"].map((id) => path.join(root, "mcps", id, "node_modules"))].filter((file) => !existsSync(file));
+  const packages = ["synapse", "grimoire"].map((id) => path.join(root, "mcps", id));
+  const entries = Object.assign({}, ...packages.map((dir) => binEntries(dir, JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")))));
+  const missing = [...Object.values(entries), ...packages.map((dir) => path.join(dir, "node_modules"))].filter((file) => !existsSync(file));
   if (missing.length > 0) throw new Error(`build both first-party servers first (see CONTRIBUTING.md): ${missing.join(", ")} not found`);
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
   for (const launcher of writeShims({ binDir, nodeBin: process.execPath, entries, override: "TEST_NODE" })) utimesSync(launcher, tomorrow, tomorrow);
