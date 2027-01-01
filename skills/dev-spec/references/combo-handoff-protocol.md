@@ -42,7 +42,7 @@ In staged multi-turn or runner-orchestrated workflows, retain the last complete,
 
 ## 3. Bounded Cold-Start `Spec Breaker` Subagent Brief (High-Risk Specs Only, `<= 1` Pass)
 
-Before finalizing the Spec Seal on **High-Risk specs** (authz/security, money/quotas, persistence/migrations, concurrency, or breaking public contracts—or when explicitly requested), dispatch **at most 1 automatic fresh zero-history, strictly read-only subagent** under session model/permission defaults (`rules/tool.md`, disclosing a sequential cold pass if delegation is unavailable). After applying confirmed fixes, re-run the dual-track gate directly without launching recursive re-audits.
+Before finalizing the Spec Seal on **High-Risk specs** (authz/security, money/quotas, persistence/migrations, concurrency, or breaking public contracts—or when explicitly requested), dispatch **at most 1 automatic fresh zero-history, strictly read-only subagent** with a model picked by assignment difficulty (`rules/tool.md`, disclosing a sequential cold pass if delegation is unavailable). After applying confirmed fixes, re-run the dual-track gate directly without launching recursive re-audits.
 
 **Input**: User requirement + mid-session user decisions + task-scoped diff covering **staged (`git diff --cached`), unstaged (`git diff`), and task-scoped untracked new test/fixture/seam files** relative to the task baseline (excluding unrelated user edits) + `RED`/`GREEN` runner output with executed test IDs.
 

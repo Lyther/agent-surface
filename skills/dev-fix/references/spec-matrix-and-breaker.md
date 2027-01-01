@@ -29,7 +29,7 @@ If the answer is no, sharpen Cell 2 variants and Cell 4 state assertions before 
 
 ## 3. Bounded Cold-Start `Patch & Spec Breaker` Brief (`Tier L` / Explicit Request, `<= 1` Pass)
 
-Use an inline sham-patch and sibling-bypass check for `Tier S/M` fixes. For `Tier L` fixes (cross-subsystem corruption, concurrency/TOCTOU, security/taint, recurring flakes, or explicit user request), dispatch **at most 1 automatic fresh zero-history, strictly read-only subagent** under session model/permission defaults (`rules/tool.md`, disclosing a sequential cold pass if delegation is unavailable). Never launch recursive `"Reaudit"` subagents after applying fixes.
+Use an inline sham-patch and sibling-bypass check for `Tier S/M` fixes. For `Tier L` fixes (cross-subsystem corruption, concurrency/TOCTOU, security/taint, recurring flakes, or explicit user request), dispatch **at most 1 automatic fresh zero-history, strictly read-only subagent** with a model picked by assignment difficulty (`rules/tool.md`, disclosing a sequential cold pass if delegation is unavailable). Never launch recursive `"Reaudit"` subagents after applying fixes.
 
 **Strict Context Isolation**:
 Pass *only*:

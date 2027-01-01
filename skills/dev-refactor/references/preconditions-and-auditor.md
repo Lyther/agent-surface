@@ -28,7 +28,7 @@ Passing existing unit tests does not automatically prove behavior preservation�
 
 ## 2. Bounded Cold-Start `Equivalence & Complexity Auditor` Brief (`High-Risk` / Explicit Request, `<= 1` Pass)
 
-Use an inline semantic-precondition check for routine `Focused` / `Standard` refactors. For `High-Risk` refactors (wire/persisted schemas, concurrency/locks, hot paths, or wide cross-module seams—or explicit user request), dispatch **at most 1 automatic fresh zero-history, strictly read-only subagent** under session model/permission defaults (`rules/tool.md`, disclosing a sequential cold pass if delegation is unavailable). Never launch recursive `"Reaudit"` subagents after applying fixes.
+Use an inline semantic-precondition check for routine `Focused` / `Standard` refactors. For `High-Risk` refactors (wire/persisted schemas, concurrency/locks, hot paths, or wide cross-module seams—or explicit user request), dispatch **at most 1 automatic fresh zero-history, strictly read-only subagent** with a model picked by assignment difficulty (`rules/tool.md`, disclosing a sequential cold pass if delegation is unavailable). Never launch recursive `"Reaudit"` subagents after applying fixes.
 
 **Input**: Accepted refactor goal + mid-session user decisions + task-scoped diff covering **staged (`git diff --cached`), unstaged (`git diff`), and task-scoped untracked new files** relative to the task baseline (e.g., extracted modules; excluding unrelated user edits) + touched files + baseline/post-refactor test output + read-only access to untouched callers and repository contracts. *(Strip author planning notes.)*
 

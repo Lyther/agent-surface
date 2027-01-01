@@ -4,7 +4,7 @@ Use these cold-start briefs in **Multi-Lens** and **Full Audit** reviews so disc
 
 ## Cold-Start Dispatch Rules
 
-1. **Zero Author Bias & Read-Only Scope**: Dispatch every lens subagent **strictly read-only** under session model/permission defaults (`rules/tool.md`; never editing repository files). Give subagents *only*:
+1. **Zero Author Bias & Read-Only Scope**: Dispatch every lens subagent **strictly read-only** with a model picked by assignment difficulty (`rules/tool.md`; never editing repository files). Give subagents *only*:
    - Original user requirements, mid-session user corrections, and settled contract decisions (PR goal / commit intent)
    - Assigned file list or task-scoped diff covering **staged (`git diff --cached`), unstaged (`git diff`), and task-scoped untracked files** relative to the review base (excluding unrelated dirty-tree edits) + repository path
    - Output from deterministic shell gates (compiler, linter, test, audit logs)

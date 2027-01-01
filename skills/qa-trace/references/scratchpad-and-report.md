@@ -2,14 +2,14 @@
 
 ## 1. Subagent Offloading Briefs (Protecting Lead Context)
 
-Pass **only compact facts and the 4-slot Path State Vector** to subagents—omit your conversational history so subagents start cold and focused. All three roles run **strictly read-only** under session model/permission defaults (`rules/tool.md`) and never edit repository files.
+Pass **only compact facts and the 4-slot Path State Vector** to subagents—omit your conversational history so subagents start cold and focused. All three roles run **strictly read-only**, each with a model picked by assignment difficulty (`rules/tool.md`), and never edit repository files.
 
 ### A. `Spur Probe` Brief (Lateral Anomaly / Unwind / Race Branch)
 
 Dispatch whenever the Lead spots a suspicious side branch while tracing a primary trunk:
 
 ```markdown
-ROLE: qa-trace Spur Probe (Max Depth: 4 hops — Strictly Read-Only, Session Model Defaults)
+ROLE: qa-trace Spur Probe (Max Depth: 4 hops — Strictly Read-Only)
 
 Trunk Origin: <file:line> inside <fn_name>
 Inherited Path State Vector:
@@ -35,7 +35,7 @@ Instructions:
 Dispatch when a trunk hits a large callee (250+ LOC) whose full source would pollute the Lead's window:
 
 ```markdown
-ROLE: qa-trace Lossless Callee Summarizer (Strictly Read-Only, Session Model Defaults)
+ROLE: qa-trace Lossless Callee Summarizer (Strictly Read-Only)
 Target Symbol: <fn_name> at <file:line>
 Caller Context: <held locks, execution context, argument constraints>
 
@@ -48,7 +48,7 @@ Extract ONLY ground-truth facts (cite exact `file:line` for each) and return the
 
 ### C. `Cold Falsifier` Brief (Mandatory Gate for Static `Critical`/`High` `C2` Candidates)
 
-Dispatch to a fresh zero-history, **strictly read-only** subagent under session model/permission defaults (`rules/tool.md`; using a separate model family only when explicitly configured/requested). Include **zero persuasion or confidence labels**:
+Dispatch to a fresh zero-history, **strictly read-only** subagent with a model picked by assignment difficulty (`rules/tool.md`; using a separate model family only when explicitly configured/requested). Include **zero persuasion or confidence labels**:
 
 ```markdown
 ROLE: Independent Adversarial Falsifier (Strictly Read-Only)

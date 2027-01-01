@@ -37,7 +37,7 @@ The Lead integrates entrypoint wiring, verifies zero stubs remain anywhere in th
 
 ## 2. Bounded Cold-Start `Spec & Deslop Auditor` Brief (`High-Risk` / Explicit Request, `<= 1` Pass)
 
-Use inline self-review for routine `Focused` / `Standard` changes. For `High-Risk` features (shared contracts, authz/security, concurrency, persistence/migrations—or explicit user request), dispatch **at most 1 automatic fresh zero-history, strictly read-only subagent** under session model/permission defaults (`rules/tool.md`, disclosing a sequential cold pass if delegation is unavailable). Never launch recursive `"Reaudit"` subagents after applying fixes.
+Use inline self-review for routine `Focused` / `Standard` changes. For `High-Risk` features (shared contracts, authz/security, concurrency, persistence/migrations—or explicit user request), dispatch **at most 1 automatic fresh zero-history, strictly read-only subagent** with a model picked by assignment difficulty (`rules/tool.md`, disclosing a sequential cold pass if delegation is unavailable). Never launch recursive `"Reaudit"` subagents after applying fixes.
 
 **Strict Context Isolation**:
 Pass *only*:
