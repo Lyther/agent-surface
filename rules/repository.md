@@ -14,12 +14,12 @@ When implementing new features or components:
 
 ## Documentation
 
-- Create a new doc only when asked or when the repository's layout calls for one. Reports, summaries, and plans go in chat.
-- Docs describe current state and open decisions; history lives in git and `CHANGELOG.md`.
+- Create a new doc only when asked or when the repository's layout calls for one.
+- Docs describe current state; history lives in git.
 - Keep each contract in one canonical place and link rather than duplicating.
 - Follow existing repository conventions for doc naming and navigation links.
 
 ## Repository
 
-- Replace instead of forking: no `_v2`, `_new`, or `_old` copies.
-- Keep temporary files and one-off scripts in OS temp directories; outside tracked project trees unless preserving them as tooling.
+- Replace instead of forking: no `_v2` copies.
+- Keep temporary files in separate temp directories, outside tracked project trees.

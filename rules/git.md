@@ -19,3 +19,7 @@ When creating PRs:
 3. Draft a concise PR summary covering behavior changes and risk.
 4. Record the verification commands run and their results (and note anything not run).
 5. Push with `-u` when publishing a new branch.
+
+## Version Numbers
+
+Use SemVer. Use v1.0.0 or later only when the project reaches SOTA and the user approves.
