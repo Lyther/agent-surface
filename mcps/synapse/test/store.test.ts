@@ -65,6 +65,57 @@ test("since cursor returns only newer records", () => {
   } finally { cleanup(); }
 });
 
+// Runs `write` once, as the next statement that reads the highest id is prepared: where another
+// process's commit lands between a page's rows and its cursor. The returned function restores
+// prepare and says whether the write ran.
+function beforeNextMaxId(write: () => void): () => boolean {
+  const prepare = DatabaseSync.prototype.prepare;
+  let ran = false;
+  DatabaseSync.prototype.prepare = function (this: DatabaseSync, sql: string) {
+    if (!ran && sql.includes("MAX(id)")) { ran = true; write(); }
+    return prepare.call(this, sql);
+  };
+  return () => { DatabaseSync.prototype.prepare = prepare; return ran; };
+}
+
+test("a recall cursor never passes a record another writer commits while the page is read", () => {
+  const { store, dir, P, cleanup } = setup();
+  const related = join(dir, "related-project");
+  mkdirSync(related);
+  const writer = new Store({ clock: new FakeClock(5000), dbDir: dir, globalDbPath: join(dir, "global.sqlite") });
+  // The reader's connection in each case: a read-only one it opens for the call, the writable one it
+  // keeps once it writes there itself, and the read-only one it keeps for a related project.
+  const cases: { name: string; db: string; project?: string; before?: () => void }[] = [
+    { name: "unwritten", db: P },
+    { name: "written", db: P, before: () => { store.remember({ projectDbPath: P, agentId: "reader", content: "reader keeps a writable connection" }); } },
+    { name: "related", db: resolveProjectRef(related, dir), project: related },
+  ];
+  const contents = (results: (CompactMemory | FullMemory)[]) => results.map((r) => (r as FullMemory).content);
+  try {
+    for (const c of cases) {
+      c.before?.();
+      for (const query of [undefined, "cursor race"]) {
+        const label = `${c.name} ${query ?? "browse"}`;
+        writer.remember({ projectDbPath: c.db, agentId: "writer", content: `cursor race page ${label}` });
+        const restore = beforeNextMaxId(() => { writer.remember({ projectDbPath: c.db, agentId: "writer", content: `cursor race late ${label}` }); });
+        let page;
+        try {
+          page = store.recall(recall(P, { project: c.project, query, mode: "full" }));
+        } finally {
+          assert.equal(restore(), true, `${label}: the write lands before the cursor is read`);
+        }
+        assert.ok(contents(page.results).includes(`cursor race page ${label}`), label);
+        assert.ok(!contents(page.results).includes(`cursor race late ${label}`), `${label}: the page was read before the write`);
+        const next = store.recall(recall(P, { project: c.project, query, since: page.cursor, mode: "full" }));
+        assert.deepEqual(contents(next.results), [`cursor race late ${label}`], `${label}: the next page starts with what the cursor did not cover`);
+      }
+    }
+    // The reader's connections end their reads: its own next write and read both go through.
+    store.remember({ projectDbPath: P, agentId: "reader", content: "cursor race after" });
+    assert.ok(contents(store.recall(recall(P, { query: "cursor race after", mode: "full" })).results).includes("cursor race after"));
+  } finally { writer.close(); cleanup(); }
+});
+
 test("memory_get expands ids to full content", () => {
   const { store, P, cleanup } = setup();
   try {

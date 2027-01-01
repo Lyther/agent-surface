@@ -198,8 +198,11 @@ export class Store implements IStore {
       if (opened.ephemeral) ephemeralDbs.push(opened.db);
       return opened.db;
     };
-    try {
     const primaryDb: DatabaseSync | null = q.project ? this.readDb(resolveProjectRef(q.project, this.dbDir)) : openRo(q.projectDbPath);
+    try {
+    // The project's rows and the cursor come from one read: a write another process commits between
+    // them would otherwise sit below the cursor without having been returned.
+    primaryDb?.exec("BEGIN");
     // A recall that carries a cursor, with or without a query, is a forward drain: page the
     // project ASCending by id so delivered rows form a contiguous block above `since` and the
     // cursor can advance without ever skipping the sub-window (DESC/rank + MAX(id) would strand it).
@@ -282,6 +285,7 @@ export class Store implements IStore {
     const pageTruncated = truncated || sourceCapped;
     return { results, truncated: pageTruncated, cursor: q.query && pageTruncated ? 0 : browseCursor };
     } finally {
+      if (primaryDb?.isTransaction) primaryDb.exec("ROLLBACK");
       for (const db of ephemeralDbs) db.close();
     }
   }
