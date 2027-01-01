@@ -2,7 +2,7 @@
 
 **Implemented** · 2026-12-30 · [Concept and pilots](context/concept-zero.md) · [Architecture](architecture.md#grimoire-discovery)
 
-Keep the generic discovery guidance. The observed benefit is limited to the tested tasks, host and model.
+Keep the generic discovery guidance in the server instructions. The native rule now sends the agent to Grimoire only when no native skill fits, a setup the trial did not test. The observed benefit is limited to the tested tasks, host and model.
 
 ## P0 · Does the specialist improve the result?
 
@@ -12,7 +12,7 @@ Keep the generic discovery guidance. The observed benefit is limited to the test
 
 ## P1 · Can the agent find and use the procedure?
 
-- [x] **P1.1 · Keep shared guidance.** Both the [native rule](../rules/tool.md) and [server instructions](../mcps/grimoire/src/contract.ts) describe the path to a specialist. The combined change recovered the useful procedure on both tasks.
+- [x] **P1.1 · Test shared guidance.** In the trial, both the [native rule](../rules/tool.md) and [server instructions](../mcps/grimoire/src/contract.ts) described the path to a specialist. The combined change recovered the useful procedure on both tasks.
 - [x] **P1.2 · Omit named examples.** Adding two first-party names to the server instructions yielded no additional correct configurations. Neither configuration task targeted those two specialists, and the migration sessions never opened one. There is no evidence here for maintaining a name list.
 
 ### Paired results

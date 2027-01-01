@@ -36,7 +36,7 @@ Both tools set `readOnlyHint: true` and never mutate state. Machine-readable Zod
 
 Every response returns typed `structuredContent` plus a pure JSON mirror in `content[0].text`. Non-empty `grimoire_search` responses append a hint to read the full entry and its file manifest in `content[1].text`.
 
-The first line of the server instructions fits within 250 characters. It tells the agent to open a known specialist directly with `grimoire_get`, or to use short English keywords and product names with `grimoire_search`, check the description and open a fitting match. On a miss, the agent can retry in the source language. Some hosts defer the tool definitions, so the [native rule](../../rules/tool.md) also explains how to reach Grimoire.
+The first line of the server instructions fits within 250 characters. It tells the agent to open a known specialist directly with `grimoire_get`, or to use short English keywords and product names with `grimoire_search`, check the description and open a fitting match. On a miss, the agent can retry in the source language. Some hosts defer the tool definitions, so the [native rule](../../rules/tool.md) also names Grimoire as the place to look when no native skill fits.
 
 The next line summarizes topics from `index.sqlite` when available. First-party domains precede sorted external pack labels. The private overlay stays out of the summary. Only topics that fit within the 4,096-character instruction budget appear. Browse without a query for the complete index.
 

@@ -45,7 +45,7 @@ First-party MCP packages [Synapse](../mcps/synapse/README.md) and [Grimoire](../
 
 ## Grimoire discovery
 
-The [native rule](../rules/tool.md) directs the agent to consult Grimoire before relying on memory for product-specific syntax or specialist procedures. The [MCP contract](../mcps/grimoire/src/contract.ts) gives the same choice on the first line of the server instructions. A known specialist can be opened directly. For unfamiliar work the agent searches, checks descriptions, opens a fitting result and applies the relevant steps.
+The [native rule](../rules/tool.md) ranks native skills (layer 2 of the [four-layer model](../README.md#four-layer-model)) above Grimoire (layer 4). Before the actual work, except on simple assignments, the agent picks a fitting native skill and consults Grimoire only when none fits. The first line of the server instructions in the [MCP contract](../mcps/grimoire/src/contract.ts) says how to reach a specialist. A known specialist can be opened directly. For unfamiliar work the agent searches, checks descriptions, opens a fitting result and applies the relevant steps.
 
 ### Current boundary
 
