@@ -270,7 +270,8 @@ export function writeExecutable(dir, name) {
 }
 
 // The launchers this checkout's own builds would write, so that an install from it builds nothing. They are
-// dated ahead, so that a source edited while a suite runs doesn't start a build in this checkout either.
+// dated ahead, so that a source edited while a suite runs doesn't start a build in this checkout either. An
+// install builds a server whose build is gone, so the builds must be there.
 export function writeFirstPartyLaunchers(home) {
   const binDir = path.join(home, ".local", "bin");
   const script = (id, name) => path.join(root, "mcps", id, "dist", "src", name);
@@ -279,6 +280,8 @@ export function writeFirstPartyLaunchers(home) {
     "synapse-hook": script("synapse", "hook.js"),
     "grimoire-server": script("grimoire", "server.js"),
   };
+  const missing = [...Object.values(entries), ...["synapse", "grimoire"].map((id) => path.join(root, "mcps", id, "node_modules"))].filter((file) => !existsSync(file));
+  if (missing.length > 0) throw new Error(`build both first-party servers first (see CONTRIBUTING.md): ${missing.join(", ")} not found`);
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
   for (const launcher of writeShims({ binDir, nodeBin: process.execPath, entries, override: "TEST_NODE" })) utimesSync(launcher, tomorrow, tomorrow);
   return binDir;

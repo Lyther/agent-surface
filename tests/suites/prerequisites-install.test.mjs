@@ -119,8 +119,8 @@ try {
 
   // ---- a first-party server is built when it is missing or not built from the current sources ----
   // SUBSTITUTE_JUSTIFICATION
-  // - substitute: in a disposable checkout, mcps/{synapse,grimoire}/install.mjs only write their
-  //   launchers, and exit 3 while HOME holds a file named fail-<server>
+  // - substitute: in a disposable checkout, mcps/{synapse,grimoire}/install.mjs only write empty entry
+  //   points, a node_modules folder and their launchers, and exit 3 while HOME holds a file named fail-<server>
   // - replaces: npm ci and tsc in both packages, and Grimoire's index build
   // - necessity: npm test runs offline
   // - real-option: the real CLI, registry, lookups and config merges run around them
@@ -129,15 +129,21 @@ try {
   //   fails and recovers with the real scripts
   const checkout = disposableCheckout();
   try {
-    for (const [id, launchers] of [["synapse", ["synapse-bridge", "synapse-hook"]], ["grimoire", ["grimoire-server"]]]) {
+    for (const id of ["synapse", "grimoire"]) {
       writeFileSync(path.join(checkout.root, "mcps", id, "install.mjs"), `
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { binEntries } from "../../src/compiler/mcp-build.mjs";
 import { writeShims } from "../../src/compiler/mcp-shims.mjs";
 if (existsSync(path.join(os.homedir(), "fail-${id}"))) process.exit(3);
-const entries = ${JSON.stringify(launchers)}.map((name) => [name, path.join(import.meta.dirname, "dist", "src", name + ".js")]);
-writeShims({ binDir: path.join(os.homedir(), ".local", "bin"), nodeBin: process.execPath, entries: Object.fromEntries(entries), override: "TEST_NODE" });
+const entries = binEntries(import.meta.dirname, JSON.parse(readFileSync(path.join(import.meta.dirname, "package.json"), "utf8")));
+for (const entry of Object.values(entries)) {
+  mkdirSync(path.dirname(entry), { recursive: true });
+  writeFileSync(entry, "");
+}
+mkdirSync(path.join(import.meta.dirname, "node_modules"), { recursive: true });
+writeShims({ binDir: path.join(os.homedir(), ".local", "bin"), nodeBin: process.execPath, entries, override: "TEST_NODE" });
 `);
     }
     const { home, dest, install } = machine("first-party", checkout.status);
@@ -165,6 +171,17 @@ writeShims({ binDir: path.join(os.homedir(), ".local", "bin"), nodeBin: process.
     assert.equal(retry.status, 0, retry.stdout + retry.stderr);
     assert.deepEqual(builds(retry), ["grimoire"], "what is already built is not built again");
     assert.deepEqual(Object.keys(wiredServers(dest)).sort(), ["grimoire", "synapse"]);
+
+    // A clean removes a build and leaves its launchers, which would then start nothing.
+    rmSync(path.join(checkout.root, "mcps", "grimoire", "dist"), { recursive: true });
+    rmSync(path.join(checkout.root, "mcps", "synapse", "node_modules"), { recursive: true });
+    const cleaned = install(...args, "--dry-run");
+    assert.equal(cleaned.status, 0, cleaned.stdout + cleaned.stderr);
+    assert.deepEqual(lines(cleaned, "mcp server"), ["grimoire", "synapse"].map((id) => `mcp server ${id}: not built from the current sources; the install runs ${script(id)} first`));
+    const rebuilt = install(...args);
+    assert.equal(rebuilt.status, 0, rebuilt.stdout + rebuilt.stderr);
+    assert.deepEqual(builds(rebuilt), ["grimoire", "synapse"]);
+    assert.deepEqual(builds(install(...args)), [], "a build that is there again is not built again");
 
     // An update changes Synapse's sources and removes a Grimoire skill. The hooks are still those of a
     // version without the Stop entry. The old build would answer a Stop as if it were a tool call, so it

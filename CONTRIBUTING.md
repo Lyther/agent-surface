@@ -7,6 +7,7 @@
 ```bash
 git submodule update --init --recursive
 npm ci
+for id in synapse grimoire; do npm --prefix "mcps/$id" ci && npm --prefix "mcps/$id" run build; done
 npm run check && npm test
 ```
 
@@ -14,7 +15,7 @@ Tooling requirements:
 
 - Compile and `npm run check`: Node `>= 20.12` and initialized submodules.
 - `npm run install:mcps` and MCP package suites (`npm --prefix mcps/synapse test`, `npm --prefix mcps/grimoire test`): Node `>= 22.17` (`node:sqlite`).
-- Offline `npm test` requires `python3 >= 3.11` on `PATH` for stdlib `tomllib` checks and `xdg-user-dir` (`xdg-user-dirs`) on Linux.
+- Offline `npm test` requires `python3 >= 3.11` on `PATH` for stdlib `tomllib` checks, `xdg-user-dir` (`xdg-user-dirs`) on Linux, and both first-party servers built as above: its installs take those builds as installed.
 - Live networked acceptances stay skipped during `npm test` unless enabled with `AGENT_SURFACE_LIVE_*=1`.
 
 ## Development loop
