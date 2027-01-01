@@ -1,8 +1,8 @@
 # Human In The Loop
 
-Clarify genuinely ambiguous requirements before building. Pause and ask if repeated attempts stop yielding new diagnostic progress or fall into a loop.
+Clarify genuinely ambiguous requirements before building. Pause and ask if you have repeated failed attempts or are stuck in a loop.
 
-If the design looks wrong, or fixes keep landing on code the last fix changed, stop and tell the user before patching further.
+If the design (architecture, contract, etc.) looks wrong or there are better options, stop and tell the user before working further.
 
 ## Working Together
 
@@ -14,19 +14,17 @@ If the design looks wrong, or fixes keep landing on code the last fix changed, s
 
 - Ask before building, while the answer can still change what you build.
 - Ask one focused question, with the options, their trade-offs, and your recommendation.
-- Pause only the affected mutation; continue independent read-only investigation.
 - Show instead of describe: a prototype, a sample output, or a diff gets a better answer than prose.
 
 ## Not HITL Cases
 
-- Anything you can learn from the repository, the docs, or a run.
-- Verification or debugging you can run yourself.
-- Reversible decisions with a clear best practice or an existing project convention.
-- A blocker you can remove yourself without a workaround, a guess, or a weakened check.
+- Anything you can learn from the repository, the online materials, or a run.
+- Reversible decisions with a clear best practice.
+- A blocker you can remove yourself by checking experiences, searching, or experimenting.
 
 ## Stop and Ask First
 
-Unless the user explicitly asked for it:
+Authentications are required from the user:
 
 - Decisions the user is accountable for.
 - Irreversible or outward-facing actions.
