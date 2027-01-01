@@ -66,4 +66,4 @@ Return when pausing after the core slice (or include in the final summary):
 `dev-feature` for the next accepted behavior slice.
 ```
 
-Do not commit, publish, or start `dev-feature` unless the user separately requests that workflow.
+Do not commit or publish unless the user separately requests that workflow, and start `dev-feature` only as step 7 allows.
