@@ -2,6 +2,8 @@
 
 **ADOPTED** · 2026-12-30 · Scope limited to on-demand skill discovery in agent-surface.
 
+**PARTLY REPLACED** · 2027-01-01 · The [native rule](../../rules/tool.md) now puts native skills first, exempts simple assignments and names Grimoire only for work no native skill fits. The opening line of the server instructions still follows the decision below. The trials did not test this combination.
+
 ## Decision
 
 Use the native workflow and Grimoire together. Before relying on memory for product-specific syntax or specialist procedures, open a known specialist directly or search for one and check its description. Give the agent this choice in both the native rules and the opening line of the server instructions.
