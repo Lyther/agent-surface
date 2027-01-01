@@ -802,7 +802,6 @@ async function installPlan(target, adapter, installRoot, scope, rootSource, opti
     manifest,
     // Inputs to the cross-plan ownership decisions.
     rootClaims,
-    previousConfigEntries,
     nextEntries: new Map(manifestManaged.map((entry) => [claimKey(entry.output), entry])),
     // Inputs to completeInstallPlan.
     staleManaged,
