@@ -887,7 +887,7 @@ async function externalSkillRoots({ includeOptional, context }) {
   for (const serviceName of declaredPacks) {
     if (!existing.some((candidate) => candidate.serviceName === serviceName)) {
       fail(
-        `external skill pack ${serviceName} is unavailable; initialize every registered pack with git submodule update --init --recursive`,
+        `external skill pack ${serviceName} is unavailable; initialize every registered pack with git submodule update --init`,
       );
     }
   }

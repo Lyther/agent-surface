@@ -1,6 +1,6 @@
 # Targets
 
-All targets support `build` and `install`. Paths below are user-scope relative to `HOME`; targets marked `(home-only)` skip project-scope `--target all` unless named explicitly or paired with `--dest`.
+All targets support `build` and `install`. Paths below are user-scope relative to `HOME`; targets marked `(home-only)` have no project layout, so at project scope they need `--dest`: without it, `--target all` skips them and naming one fails.
 
 | Target | Skills & explicit workflows | Rules / instructions | Subagents (`development`) | MCP config / extras |
 |---|---|---|---|---|

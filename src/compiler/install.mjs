@@ -122,7 +122,7 @@ export async function install(args) {
     ? `no selected targets have installable outputs for categories: ${[...categoryFilter].sort().join(", ")}`
     : null;
   for (const target of homeOnlyExcluded) {
-    console.log(`${target}: excluded from --target all at project scope (no project layout); use --scope user or --dest, or name --target ${target}`);
+    console.log(`${target}: excluded from --target all at project scope (no project layout); use --scope user or --dest`);
   }
   for (const plan of plans) {
     printInstallPlan(plan);

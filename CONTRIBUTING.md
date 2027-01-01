@@ -5,7 +5,7 @@
 ## Clean-clone setup
 
 ```bash
-git submodule update --init --recursive
+git submodule update --init
 npm ci
 for id in synapse grimoire; do npm --prefix "mcps/$id" ci && npm --prefix "mcps/$id" run build; done
 npm run check && npm test
